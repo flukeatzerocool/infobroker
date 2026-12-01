@@ -1,6 +1,7 @@
 // @implements REQ-020 REQ-021 REQ-021k REQ-076a
 import { matchQuality, type MatchQuality } from "./rerank.js";
 import { canonicalUrl } from "./source-family.js";
+import type { ResearchGroup } from "./research.js";
 import type { SearchResult } from "./types.js";
 export const MAX_BATCH_INPUTS = 5;
 
@@ -104,7 +105,10 @@ export function coerceStringArray(value: unknown, options: CoerceOptions = {}): 
 interface EnvelopeOk {
   status: "ok";
   provider: string;
-  results: Array<{ url?: string; provider?: string; [k: string]: unknown }>;
+  /** REQ-020i: a research envelope carries its payload in `groups` and has no top-level `results`. */
+  results?: Array<{ url?: string; provider?: string; [k: string]: unknown }>;
+  /** REQ-020f/REQ-020i: grouped research payload, one entry per query variant. */
+  groups?: ResearchGroup[];
   meta?: Record<string, unknown>;
   /** REQ-021b: the question a question-mode item was ranked against. */
   question?: string;
@@ -166,6 +170,8 @@ export interface PerInputMeta {
   note?: string;
   /** REQ-002: the error for a failed item in a partially successful batch. */
   error?: { code: string; message: string; remediation?: string };
+  /** REQ-020i: a research element's grouped payload. */
+  groups?: ResearchGroup[];
 }
 
 export interface BatchItem {
@@ -201,10 +207,13 @@ export function mergeItems(items: BatchItem[]): Envelope {
     }
     if (env.status === "ok") {
       okItems.push({ query: item.query, env });
+      // REQ-020i: a research element has no top-level `results`; its grouped
+      // payload is carried in per-input metadata and must not crash the merge.
+      const envResults = env.results ?? [];
       const blockedCount = env.meta?.["blocked_count"];
       // REQ-020i: `search_web` deep puts ranked passages on each result rather
       // than on the envelope, so both shapes count toward the element's total.
-      const resultPassages = env.results.flatMap((result) =>
+      const resultPassages = envResults.flatMap((result) =>
         Array.isArray((result as { passages?: unknown }).passages)
           ? ((result as { passages: NonNullable<PerInputMeta["passages"]> }).passages)
           : []
@@ -226,7 +235,10 @@ export function mergeItems(items: BatchItem[]): Envelope {
         ...(HTTP_URL_RE.test(item.query) ? { url: item.query } : {}),
         provider: env.provider,
         status: "ok",
-        result_count: env.results.length,
+        result_count: env.groups
+          ? env.groups.reduce((sum, group) => sum + group.results.length, 0)
+          : envResults.length,
+        ...(env.groups ? { groups: env.groups } : {}),
         ...(env.truncated ? { truncated: true, output_path: env.output_path } : {}),
         ...(typeof blockedCount === "number" ? { blocked_count: blockedCount } : {}),
         ...(env.extraction_mode ? { extraction_mode: env.extraction_mode } : {}),
@@ -268,7 +280,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
   // provider (search_web) is preserved.
   const results = dedupeByUrl(
     okItems.flatMap((o) =>
-      o.env.results.map((r) => ({
+      (o.env.results ?? []).map((r) => ({
         ...r,
         provider: r.provider ?? o.env.provider,
         ...(o.env.snippets ? { snippets: o.env.snippets } : {}),

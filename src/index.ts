@@ -300,7 +300,7 @@ async function doWebSearch(
     );
     const merged = mergeItems(queries.map((q, i) => ({ query: q, envelope: envelopes[i] })));
     // REQ-127: analysis describes the merged result set, not the first query.
-    if (analyze && merged.status === "ok" && merged.results.length > 0) {
+    if (analyze && merged.status === "ok" && (merged.results?.length ?? 0) > 0) {
       merged.meta = { ...(merged.meta ?? {}), analysis: analyzeResults(merged.results as unknown as SearchResult[], getConfig().analysis) };
     }
     return merged.status === "ok" ? `[OK] ${json(merged)}` : `[ERROR] ${json(merged)}`;
@@ -368,6 +368,9 @@ async function doWebSearch(
       status: "ok",
       provider: "research",
       query,
+      // REQ-020i: a research envelope has no top-level results; the grouped
+      // payload is `groups`. The empty array keeps a batch element mergeable.
+      results: [],
       groups,
       meta: {
         query_time_ms: 0,

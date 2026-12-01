@@ -438,6 +438,72 @@ describe("all-fail batch metadata (REQ-020i)", () => {
   });
 });
 
+// @implements REQ-020i research-groups
+// A research compile has no top-level `results`; its grouped payload must ride
+// in per-input metadata and must not crash the merge.
+describe("research elements in a batch (REQ-020i)", () => {
+  const researchEnv = (groups: unknown[]) =>
+    `[OK] ${JSON.stringify({ status: "ok", provider: "research", query: "q", groups, meta: { research: true } })}`;
+  const group = (variant: string, urls: string[]) => ({
+    variant,
+    status: "ok",
+    results: urls.map((url) => ({ title: url, url, snippet: "s" })),
+    pages_read: urls.length,
+  });
+
+  it("research element carries groups", () => {
+    const merged = mergeItems([
+      {
+        query: "q",
+        envelope: researchEnv([
+          group("v1", ["https://a.example/1", "https://a.example/2"]),
+          group("v2", ["https://b.example/3"]),
+        ]),
+      },
+    ]) as unknown as {
+      status: string;
+      results: unknown[];
+      meta: {
+        per_query: Array<{
+          result_count: number;
+          groups?: Array<{ variant: string; results: unknown[] }>;
+        }>;
+      };
+    };
+
+    expect(merged.status).toBe("ok");
+    expect(merged.results).toEqual([]);
+    expect(merged.meta.per_query[0]?.groups?.map((g) => g.variant)).toEqual(["v1", "v2"]);
+    expect(merged.meta.per_query[0]?.result_count).toBe(3);
+  });
+
+  it("mixed batch keeps research and failure separate", () => {
+    const merged = mergeItems([
+      { query: "q1", envelope: researchEnv([group("v1", ["https://a.example/1"])]) },
+      {
+        query: "q2",
+        envelope: `[OK] ${JSON.stringify({ status: "ok", provider: "duckduckgo", results: [{ title: "t", url: "https://c.example/2", snippet: "s" }] })}`,
+      },
+      {
+        query: "q3",
+        envelope: `[ERROR] ${JSON.stringify({ status: "error", provider: "mojeek", error: { code: "provider_unavailable", message: "x" } })}`,
+      },
+    ]) as unknown as {
+      status: string;
+      results: Array<{ url: string }>;
+      meta: {
+        per_query: Array<{ status: string; groups?: unknown[]; error?: { code: string } }>;
+      };
+    };
+
+    expect(merged.status).toBe("ok");
+    expect(merged.results.map((r) => r.url)).toEqual(["https://c.example/2"]);
+    expect(merged.meta.per_query.map((row) => row.status)).toEqual(["ok", "ok", "error"]);
+    expect(merged.meta.per_query[0]?.groups).toHaveLength(1);
+    expect(merged.meta.per_query[2]?.error?.code).toBe("provider_unavailable");
+  });
+});
+
 // F-R3-26 / REQ-020i: a deep element carries its ranked passages on each
 // result, so per-input metadata reports the passage count.
 describe("deep batch passage counts (REQ-020i)", () => {
