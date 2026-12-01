@@ -66,6 +66,7 @@ import { advertisedSchemaBytes, medianOfWindow, type RegisteredTool } from "./to
 import { withTimeout } from "./lib/timeout.js";
 import { buildDirection, ambiguousRequirements, REPORT_AUDIENCES } from "./lib/direction.js";
 import { buildProcessing, processingEntry, processingForUrls } from "./processing.js";
+import { fuseResults } from "./fusion.js";
 import { applyDomainPolicy, matchesPolicy, type DomainPolicy } from "./source-quality.js";
 import { extractStructured, extractLinks, isSameOrigin } from "./extract.js";
 import { applyFactsToEnvelope, enrichStructuredFacts } from "./structured-fact.js";
@@ -698,6 +699,7 @@ async function doWebSearch(
         return null;
       }
 
+      for (const result of filtered) result.provider = result.provider ?? slug;
       return { slug, filtered, elapsed };
     } catch (e) {
       // REQ-031b: a cancelled loser is not a provider failure — no error
@@ -748,6 +750,39 @@ async function doWebSearch(
       return null;
     }
   };
+
+  // REQ-139: opt-in quality mode fans out to independent providers, fuses
+  // their lists by reciprocal rank, and reports consensus via `found_by`.
+  if (priority === "quality" && config.quality?.enabled !== false) {
+    const started = Date.now();
+    const fanout = chain.slice(0, config.quality?.fuse_providers ?? 3);
+    const settled = await Promise.all(fanout.map((slug) => attempt(slug)));
+    const groups = settled
+      .filter((entry): entry is { slug: string; filtered: SearchResult[]; elapsed: number } => entry !== null)
+      .map((entry) => ({ provider: entry.slug, results: entry.filtered }));
+    if (groups.length > 0) {
+      const maxLatency = config.quality?.max_latency_ms ?? 4000;
+      const fused = fuseResults(groups, {
+        k: config.quality?.rrf_k ?? 60,
+        maxResults,
+        lambda: config.quality?.mmr_lambda ?? 0.7,
+      });
+      const elapsed = Date.now() - started;
+      return `[OK] ${json(ok("fusion", fused, {
+        query_time_ms: elapsed,
+        fallback_used: groups.length > 1,
+        task_type: taskType,
+        direction: direction(chain),
+        quality: {
+          mode: "quality",
+          providers: groups.map((group) => group.provider),
+          max_latency_ms: maxLatency,
+          within_latency: elapsed <= maxLatency,
+        },
+        ...(attemptTrail.length > 0 ? { attempts: attemptTrail } : {}),
+      }))}`;
+    }
+  }
 
   // Shape the winner's results into the response. `fallback_used` now means
   // "the serving provider was not the chain's first-choice provider" (the

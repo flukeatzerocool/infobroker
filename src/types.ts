@@ -198,6 +198,16 @@ export interface Config {
       jitter_ratio: number;
     };
   };
+  /** REQ-139: opt-in quality fusion over several provider lists. */
+  quality?: {
+    enabled?: boolean;
+    /** Independent providers fanned out for fusion (2–3). */
+    fuse_providers?: number;
+    rrf_k?: number;
+    mmr_lambda?: number;
+    /** Latency ceiling for a fused response. */
+    max_latency_ms?: number;
+  };
   /** REQ-020h: source-quality ordering and domain blocklist. */
   source_quality?: {
     enabled?: boolean;

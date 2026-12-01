@@ -661,5 +661,12 @@
     "archive": true,
     "max_sources_per_finding": 3,
     "max_bytes": 2000000
+  },
+  "quality": {
+    "enabled": true,
+    "fuse_providers": 3,
+    "rrf_k": 60,
+    "mmr_lambda": 0.7,
+    "max_latency_ms": 4000
   }
 }
