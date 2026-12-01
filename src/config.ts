@@ -1216,6 +1216,20 @@ export function getConfig(): Config {
   return cachedConfig;
 }
 
+/**
+ * REQ-020a: a self-hosted SearXNG deployment may publish several instances.
+ * The URL variable accepts a comma-separated list; the provider fails over in
+ * order. A single URL keeps the previous behavior.
+ */
+export function getSearxngUrls(): string[] {
+  const raw = getEnvVar("searxng", "_URL");
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((entry) => entry.trim().replace(/\/+$/, ""))
+    .filter((entry) => entry.length > 0);
+}
+
 export function getEnvVar(providerSlug: string, suffix: "_API_KEY" | "_URL"): string | undefined {
   const key = `INFOBROKER_${providerSlug.toUpperCase()}${suffix}`;
   return process.env[key];

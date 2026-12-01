@@ -2,6 +2,21 @@
 
 ## Active Decisions
 
+### D-147: Yep Joins the Reserve Tier Behind the Auth Filter (2026.12.01)
+
+The general-web chain had no keyed backstop: every provider was keyless, so
+when the free tier was blocked from a host the whole search failed. Yep is the
+remaining keyed general-search provider, and its terms do not prohibit
+caching or storage the way some search APIs do — clause 5.4 puts
+responsibility for third-party rights on the caller and clause 11.4 grants use
+for the documented API purpose. The server stores the same snippets it stores
+for every provider, under the same content-policy gate. Decision: `yep` is
+enabled in `dispatch.general_web` and `dispatch.reserve`, and dispatch includes
+it only when `INFOBROKER_YEP_API_KEY` is present. A keyless install is
+unchanged; a keyed install has a backstop while the keyless chain is open.
+SearXNG remains the self-hosted alternative, and its URL variable now accepts
+a comma-separated instance list with in-order failover (REQ-020a).
+
 ### D-126: The Intelligence Process Is the Organizing Model; §D Is the Maintenance Index (2026.11.15)
 
 §1 listed six design goals that mixed three kinds of statement — constraints

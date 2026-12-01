@@ -400,7 +400,7 @@ describe("cooldown notice on tool responses (REQ-111a)", () => {
         output?: { rate_limit_cooldown_ms?: number; circuit?: { rate_limit_bench_ms?: number[] } };
       }
     ).output;
-    const cooldownWindow = window?.circuit?.rate_limit_bench_ms?.[0] ?? window?.rate_limit_cooldown_ms;
+    const cooldownWindow = (window?.circuit?.rate_limit_bench_ms?.[0] ?? window?.rate_limit_cooldown_ms) as number;
     expect(typeof cooldownWindow).toBe("number");
     expect(cooldownWindow).toBeGreaterThan(0);
 

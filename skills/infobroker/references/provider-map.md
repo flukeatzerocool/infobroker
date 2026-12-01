@@ -8,7 +8,7 @@ dispatch chain, falling back in order.
 
 | Task type | Primary | Fallback 1 | Fallback 2 |
 |-----------|---------|-----------|-----------|
-| General web search | DuckDuckGo | Marginalia | Mojeek, Wiby |
+| General web search | DuckDuckGo | Marginalia | Mojeek, Wiby, Yep (if keyed) |
 | Small web / blogs / non-commercial | Marginalia | Mojeek | Wiby, DuckDuckGo |
 | Encyclopedia article | Wikipedia | DuckDuckGo | — |
 | Word definition / etymology | Wiktionary | DuckDuckGo | — |

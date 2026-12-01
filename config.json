@@ -340,7 +340,7 @@
         "per_month": 1000
       },
       "auth_env": "INFOBROKER_YEP_API_KEY",
-      "enabled": false,
+      "enabled": true,
       "priority": 30,
       "resells": true
     },
@@ -360,7 +360,8 @@
       "duckduckgo",
       "marginalia",
       "mojeek",
-      "wiby"
+      "wiby",
+      "yep"
     ],
     "small_web": [
       "marginalia",

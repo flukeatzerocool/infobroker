@@ -861,6 +861,41 @@ describe("keyed provider activation (REQ-031)", () => {
   });
 });
 
+// @implements REQ-020a yep-auth-gate
+describe("Yep joins the general pool only with a key (REQ-020a)", () => {
+  const savedYep = process.env["INFOBROKER_YEP_API_KEY"];
+  afterEach(() => {
+    if (savedYep === undefined) delete process.env["INFOBROKER_YEP_API_KEY"];
+    else process.env["INFOBROKER_YEP_API_KEY"] = savedYep;
+  });
+
+  it("yep is excluded without a key and included with one", async () => {
+    const base: Config = {
+      ...BASE,
+      providers: {
+        ...BASE.providers,
+        yep: {
+          tier: "keyed_http",
+          capabilities: ["web_search"],
+          rate_limit: {},
+          auth_env: "INFOBROKER_YEP_API_KEY",
+          enabled: true,
+          priority: 30,
+        },
+      },
+      dispatch: { ...BASE.dispatch, general_web: ["duckduckgo", "yep"] },
+    };
+    await loadWithOverlay(base, {});
+    const mod = await import("./config.js");
+
+    delete process.env["INFOBROKER_YEP_API_KEY"];
+    expect(mod.getDispatchChain("general_web")).not.toContain("yep");
+
+    process.env["INFOBROKER_YEP_API_KEY"] = "yep-test-key";
+    expect(mod.getDispatchChain("general_web")).toContain("yep");
+  });
+});
+
 // @implements REQ-015
 describe("disabled provider exclusion in dispatch (REQ-015)", () => {
   it("omits a disabled provider even when the chain lists it, keeping the usable tail", async () => {
