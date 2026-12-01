@@ -58,6 +58,8 @@ export interface ChainExhaustionOptions {
   rateLimited: boolean;
   /** Providers whose daily quota was exhausted, with their remaining count. */
   quotaExhausted?: Record<string, number>;
+  /** REQ-038a: per-attempt provenance so a degraded error names every try. */
+  attempts?: Array<{ provider: string; outcome: string; ms?: number }>;
   /** Every provider tried, including the cross-task fallback chain. */
   attempted?: string[];
   /** Cooldown remaining resolver; defaults to the live cooldown registry. */
@@ -87,5 +89,6 @@ export function chainExhaustion(chain: string[], opts: ChainExhaustionOptions): 
     quota_exhausted: quotaExhausted,
     ...(maxRemaining > 0 ? { retry_after_ms: maxRemaining } : {}),
     ...(coolingDown.length > 0 ? { cooling_down: coolingDown } : {}),
+    ...(opts.attempts && opts.attempts.length > 0 ? { attempts: opts.attempts } : {}),
   });
 }

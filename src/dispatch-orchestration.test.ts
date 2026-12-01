@@ -1,6 +1,8 @@
 // @implements REQ-031 REQ-031a REQ-034 REQ-038 REQ-015 REQ-027a REQ-111a
 // @implements REQ-031b win-cancel
 // @implements REQ-031b exhaustion
+// @implements REQ-038a panic
+// @implements REQ-038a provenance
 // Dispatch orchestration is asserted through the spawned server against
 // loopback providers, so the hedge switch, cross-task fallback, empty-vs-error
 // distinction, exhaustion skip, and cooldown skip are measured on the real
@@ -316,6 +318,43 @@ describe("hedge, cross-task fallback and cooldown (REQ-031, REQ-031a, REQ-038)",
     });
   });
 
+  test("forced cooldown serves from a healthy peer", async () => {
+    const a = await stub("rate_limited");
+    const b = await stub("ok");
+    const { cfg } = await setup([provider("stub_a", a.url), provider("stub_b", b.url)], {
+      chains: { general_web: ["stub_a", "stub_b"] },
+    });
+
+    await withServer({ env: cfg.env }, async (call) => {
+      const first = await search(call, { query: "forced cooldown one" });
+      expect(first.status).toBe("ok");
+      expect(first.provider).toBe("stub_b");
+      const afterFirst = a.requests;
+
+      const second = await search(call, { query: "forced cooldown two" });
+      expect(second.status).toBe("ok");
+      expect(second.provider).toBe("stub_b");
+      // The cooled-down peer is skipped without another outbound call.
+      expect(a.requests).toBe(afterFirst);
+    });
+  });
+
+  test("a degraded error names every attempt", async () => {
+    const a = await stub("error");
+    const b = await stub("error");
+    const { cfg } = await setup([provider("stub_a", a.url), provider("stub_b", b.url)], {
+      chains: { general_web: ["stub_a", "stub_b"] },
+    });
+
+    await withServer({ env: cfg.env }, async (call) => {
+      const payload = await search(call, { query: "all attempts" });
+      expect(payload.status).toBe("error");
+      const attempts = (payload.error?.details as { attempts?: Array<{ provider: string; outcome: string }> })?.attempts ?? [];
+      expect(attempts.map((entry) => entry.provider)).toEqual(expect.arrayContaining(["stub_a", "stub_b"]));
+      expect(attempts.every((entry) => entry.outcome.length > 0)).toBe(true);
+    });
+  });
+
   test("a provider in cooldown is skipped without a new outbound call", async () => {
     const a = await stub("rate_limited");
     const { cfg } = await setup([provider("stub_a", a.url)]);
@@ -358,11 +397,11 @@ describe("cooldown notice on tool responses (REQ-111a)", () => {
     });
     const window = (
       JSON.parse(readFileSync(join(cfg.root, "config.json"), "utf-8")) as {
-        output?: { rate_limit_cooldown_ms?: number };
+        output?: { rate_limit_cooldown_ms?: number; circuit?: { rate_limit_bench_ms?: number[] } };
       }
-    ).output?.rate_limit_cooldown_ms;
-    expect(typeof window).toBe("number");
-    const cooldownWindow = window as number;
+    ).output;
+    const cooldownWindow = window?.circuit?.rate_limit_bench_ms?.[0] ?? window?.rate_limit_cooldown_ms;
+    expect(typeof cooldownWindow).toBe("number");
     expect(cooldownWindow).toBeGreaterThan(0);
 
     await withServer({ env: cfg.env }, async (call) => {

@@ -10,12 +10,13 @@ import { loadConfig, reloadConfig, getConfig, getDispatchChain, providerUsable, 
 import { configureAllProviders, throttle } from "./rate-limiter.js";
 import { increment, checkQuota, loadQuotaState, getQuotaStatePath } from "./quota.js";
 import { PROVIDERS, resolveProvider, resetGenericProviderCache } from "./providers/index.js";
-import { retryWithBackoff, ParseError, RetryableError } from "./retry.js";
+import { retryWithBackoff, ParseError, RetryableError, BotChallengeError } from "./retry.js";
 import { corroborate, UnusableProviderError } from "./corroborate.js";
 import { snapshotSource } from "./preservation.js";
-import { ignoredParams, selectChain, demoteQuotaWarnings, crossTaskFallbackChain, preferLanguageCapable, languageUnsupportedProviders, rescueChain } from "./chain.js";
+import { ignoredParams, selectChain, demoteQuotaWarnings, crossTaskFallbackChain, preferLanguageCapable, languageUnsupportedProviders, rescueChain, orderByHealth, appendReserveChain } from "./chain.js";
 import { ignoredOperators, parseQuery } from "./query.js";
-import { shouldCooldown, markCooldown, inCooldown, cooldownRemainingMs, cooldownDurationMs, activeCooldowns } from "./cooldown.js";
+import { shouldCooldown, markCooldown, inCooldown, cooldownRemainingMs, cooldownDurationMs, activeCooldowns, circuitState, circuitOpenCount, markCircuitSuccess, panicPick } from "./cooldown.js";
+import { decideCircuit, DEFAULT_CIRCUIT_POLICY, type CircuitErrorClass, type CircuitPolicyConfig } from "./circuit-policy.js";
 import { recordAttempt, recordTool, callLogTarget } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
 import { filterBlocked, isBlocked, qualityScore } from "./source-quality.js";
@@ -30,7 +31,7 @@ import { checkContent, disposition, policyMode, policyMeta } from "./content-pol
 import { audit } from "./audit-log.js";
 import type { ProviderConfig, SearchResult, ToolOkResponse, ToolErrorResponse, SearchOptions } from "./types.js";
 import { assembleHealthReport } from "./provider-health.js";
-import { recordProviderSuccess, recordProviderError, recordSearchYield, bumpFailureStreak, providerHistory } from "./provider-history.js";
+import { recordProviderSuccess, recordProviderError, recordSearchYield, bumpFailureStreak, providerHistory, providerSuccessRate } from "./provider-history.js";
 import { assessProvider, selectActiveRows, keyPoolRow, type ProviderStatusInput, type ProviderAssessment } from "./provider-status.js";
 import { maybeTruncate } from "./truncate.js";
 import { blendResponseMeta, capInputs, coerceStringArray, mergeItems, mergeKnowledgeBaseResults, parseEnvelope, type KbRecallState } from "./batch.js";
@@ -542,6 +543,22 @@ async function doWebSearch(
     checkQuota(slug, config.providers[slug]?.rate_limit).warning
   );
 
+  // REQ-038: move a half-open provider behind healthy ones and an open
+  // provider last, then append the configured reserve tier when the primary is
+  // not healthy. The reserve is gated on primary health, not tried always.
+  const circuitPolicy: CircuitPolicyConfig = config.output.circuit ?? DEFAULT_CIRCUIT_POLICY;
+  chain = orderByHealth(chain, (slug) => {
+    const state = circuitState(slug);
+    return state === "closed" ? "healthy" : state;
+  });
+  chain = appendReserveChain(
+    chain,
+    config.dispatch["reserve"] ?? [],
+    circuitState(chain[0] ?? "") === "closed",
+    (slug) => providerUsable(slug, config),
+    Math.max(chain.length, config.output.fallback_depth),
+  );
+
   if (chain.length === 0) {
     return `[ERROR] ${json(err("none", "config_error", "No active search providers configured", "Check config.json"))}`;
   }
@@ -556,6 +573,20 @@ async function doWebSearch(
   const quotaAudited = new Set<string>();
 
   const primarySlug = chain[0];
+  // REQ-038a: when every provider is open, proceed with the most likely to
+  // answer instead of failing the whole request. Its open state is bypassed
+  // for this one panic probe.
+  const panicSlug = chain.length > 1 && chain.every((slug) => circuitState(slug) === "open")
+    ? panicPick(
+        chain.map((slug) => ({
+          slug,
+          successRate: providerSuccessRate(slug),
+          p95Ms: latency.p95(slug),
+        })),
+      )
+    : undefined;
+  if (panicSlug) chain = [panicSlug, ...chain.filter((slug) => slug !== panicSlug)];
+  const attemptTrail: Array<{ provider: string; outcome: string; ms?: number }> = [];
   const hedgeConf = config.output;
   const hedgeEnabled = hedgeConf.hedge_enabled !== false;
   const hedgeMinMs = hedgeConf.hedge_min_delay_ms ?? 200;
@@ -576,11 +607,12 @@ async function doWebSearch(
     // REQ-038: a provider in cooldown is skipped without a new outbound call,
     // even when it is the chain primary. The skip is recorded as a rate-limit
     // failure so a fully-cooled chain reports exhaustion rather than empty.
-    if (inCooldown(slug)) {
+    if (inCooldown(slug) && slug !== panicSlug) {
       rateLimited = true;
       lastError = err(slug, "rate_limited", "Provider is cooling down", providerRemediation("Retry after the cooldown window"));
       sessionStats.recordAttempt(slug, "cooldown");
       recordAttempt(slug, "cooldown");
+      attemptTrail.push({ provider: slug, outcome: "cooldown" });
       return null;
     }
     let start = 0;
@@ -638,10 +670,12 @@ async function doWebSearch(
       const elapsed = Date.now() - start;
       increment(slug, config.providers[slug]?.rate_limit);
       latency.track(slug, elapsed);
-      recordProviderSuccess(slug);
+      recordProviderSuccess(slug, Date.now(), elapsed);
       recordSearchYield(slug, results.length);
+      markCircuitSuccess(slug);
       sessionStats.recordAttempt(slug, "ok");
       recordAttempt(slug, "ok", elapsed);
+      attemptTrail.push({ provider: slug, outcome: "ok", ms: elapsed });
 
       // REQ-031: an empty result set is a failure for chain advancement, not a
       // successful answer. Fall through to the next provider — but keep a
@@ -651,6 +685,7 @@ async function doWebSearch(
         recordProviderError(slug, "empty result set");
         sessionStats.recordAttempt(slug, "empty");
         recordAttempt(slug, "empty", elapsed);
+        attemptTrail.push({ provider: slug, outcome: "empty", ms: elapsed });
         return null;
       }
 
@@ -659,6 +694,7 @@ async function doWebSearch(
         recordProviderError(slug, "content_type filter removed all results");
         sessionStats.recordAttempt(slug, "empty");
         recordAttempt(slug, "empty", elapsed);
+        attemptTrail.push({ provider: slug, outcome: "empty", ms: elapsed });
         return null;
       }
 
@@ -671,14 +707,26 @@ async function doWebSearch(
       recordProviderError(slug, msg);
       // REQ-038: a rate-limit or bot-challenge failure puts the provider in
       // cooldown so a burst of requests stops re-hammering it.
-      if (shouldCooldown(e)) {
-        markCooldown(slug, cooldownDurationMs(config.output.rate_limit_cooldown_ms));
-      } else {
-        // A persistent 5xx or timeout is cooled down after three in a row.
-        const status = (e as { status?: unknown }).status;
-        if ((typeof status !== "number" || status >= 500) && bumpFailureStreak(slug) >= 3) {
-          markCooldown(slug, cooldownDurationMs(config.output.rate_limit_cooldown_ms));
-        }
+      // REQ-038/REQ-038a: classify the failure and bench it on the configured
+      // ladder; the open count escalates the bench on repeated failures.
+      const status = (e as { status?: unknown }).status;
+      const errorClass: CircuitErrorClass =
+        e instanceof RetryableError && e.status === 429
+          ? "rate_limit"
+          : status === 401 || status === 403
+            ? "auth"
+            : e instanceof BotChallengeError
+              ? "captcha"
+              : e instanceof ParseError
+                ? "parse"
+                : status === 408
+                  ? "timeout"
+                  : typeof status === "number" && status >= 500
+                    ? "server"
+                    : "timeout";
+      const decision = decideCircuit(errorClass, bumpFailureStreak(slug), circuitOpenCount(slug), circuitPolicy);
+      if (decision.action === "bench" && decision.bench_ms !== undefined) {
+        markCooldown(slug, decision.bench_ms);
       }
       if (e instanceof RetryableError && e.status === 429) {
         rateLimited = true;
@@ -696,6 +744,7 @@ async function doWebSearch(
             : "provider_unavailable";
       sessionStats.recordAttempt(slug, "error", code);
       recordAttempt(slug, "error", start > 0 ? Date.now() - start : 0, code);
+      attemptTrail.push({ provider: slug, outcome: code, ms: start > 0 ? Date.now() - start : 0 });
       return null;
     }
   };
@@ -851,6 +900,7 @@ async function doWebSearch(
         ...rescueMeta,
         direction: direction(chain),
         pages_read: deepMeta.pages_read,
+        ...(slug !== primarySlug ? { attempts: attemptTrail } : {}),
         processing: processingForUrls(deepMeta.results.map((result) => result.url), collapsedCount),
         ...(domainPolicyResult && (domainPolicyResult.excluded > 0 || domainPolicyResult.matched > 0)
           ? { include_domains: { mode: domainPolicy?.mode ?? "restrict", matched: domainPolicyResult.matched, excluded: domainPolicyResult.excluded } }
@@ -874,6 +924,7 @@ async function doWebSearch(
       ignored_operators: ignoredOperators(slug, parsedQuery),
       ...(languageUnsupported.length > 0 ? { language_unsupported: languageUnsupported } : {}),
       ...rescueMeta,
+      ...(slug !== primarySlug ? { attempts: attemptTrail } : {}),
       ...kbMeta,
       ...(config.source_quality?.enabled !== false ? { blocked_count: blockedCount } : {}),
       ...(analyze && finalResults.length > 0 ? { analysis: analyzeResults(finalResults, config.analysis) } : {}),
@@ -995,6 +1046,7 @@ async function doWebSearch(
         rateLimited,
         quotaExhausted,
         attempted: [...attemptedBeforeRescue, ...rescued],
+        attempts: attemptTrail,
       })
     )}`;
   }

@@ -155,3 +155,15 @@ export async function raceFirstSuccess<T>(
     }
   });
 }
+
+/**
+ * REQ-031: the speculative delay uses the primary's p95 rather than its mean,
+ * so one slow tail sample does not starve the hedge and one fast sample does
+ * not start it too early. Same clamp as the mean-based delay.
+ */
+export function computeHedgeDelayFromP95(p95LatencyMs: number, opts: HedgeDelayOptions): number {
+  if (p95LatencyMs > 0) {
+    return Math.min(opts.maxMs, Math.max(opts.minMs, p95LatencyMs));
+  }
+  return opts.minMs;
+}

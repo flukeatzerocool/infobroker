@@ -17,7 +17,12 @@ export interface ProviderHistoryEntry {
   zeroResultStreak?: number;
   /** REQ-038: consecutive 5xx/timeout failures, reset by a success. */
   consecutiveFailures?: number;
+  /** REQ-038a: bounded recent outcomes, newest last, for the panic pick. */
+  outcomes?: Array<{ ok: boolean; ms?: number }>;
 }
+
+/** REQ-038a: outcomes retained per provider. */
+export const OUTCOME_WINDOW = 20;
 
 const history = new Map<string, ProviderHistoryEntry>();
 
@@ -31,10 +36,27 @@ function entryFor(slug: string): ProviderHistoryEntry {
 }
 
 /** Record a provider request that returned usable results. */
-export function recordProviderSuccess(slug: string, timestamp: number = Date.now()): void {
+export function recordProviderSuccess(slug: string, timestamp: number = Date.now(), ms?: number): void {
   const entry = entryFor(slug);
   entry.lastSuccess = timestamp;
   entry.consecutiveFailures = 0;
+  recordOutcome(slug, true, ms);
+}
+
+/** REQ-038a: append one bounded outcome; the window is the panic-pick basis. */
+export function recordOutcome(slug: string, ok: boolean, ms?: number): void {
+  const entry = entryFor(slug);
+  const outcomes = entry.outcomes ?? [];
+  outcomes.push(ms === undefined ? { ok } : { ok, ms });
+  if (outcomes.length > OUTCOME_WINDOW) outcomes.splice(0, outcomes.length - OUTCOME_WINDOW);
+  entry.outcomes = outcomes;
+}
+
+/** REQ-038a: success share over the bounded window; 0 when unmeasured. */
+export function providerSuccessRate(slug: string): number {
+  const outcomes = history.get(slug)?.outcomes;
+  if (!outcomes || outcomes.length === 0) return 0;
+  return outcomes.filter((outcome) => outcome.ok).length / outcomes.length;
 }
 
 /** REQ-038: count a persistent failure; returns the new consecutive count. */
@@ -59,6 +81,7 @@ export function recordSearchYield(slug: string, resultCount: number, timestamp: 
 /** Record a provider request that failed, with its message (never key material). */
 export function recordProviderError(slug: string, message: string, timestamp: number = Date.now()): void {
   entryFor(slug).lastError = { message, timestamp };
+  recordOutcome(slug, false);
 }
 
 /** Read the recorded history for one provider, if any. */

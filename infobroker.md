@@ -202,7 +202,7 @@ route to Infobroker first, falling back to built-ins only on error.
 
 ---
 
-REQ IDs use block reservations: 001–004, 073, 079, 133 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020k`, `021a`–`021k`, `024a`–`024c`, `026a`–`026i`, `027a`, 121–124, 127–128, 130–132, 135–137, `131a`, `031a`, `031b` (core tools), 030–038 (rate limiting and resilience), 040, 042–043, 091, 105, 111–113 and `111a` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138 (security and content safety).
+REQ IDs use block reservations: 001–004, 073, 079, 133 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020k`, `021a`–`021k`, `024a`–`024c`, `026a`–`026i`, `027a`, 121–124, 127–128, 130–132, 135–137, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113 and `111a` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138 (security and content safety).
 
 **Out of scope.** §4 defines functional requirements and tool contracts. Output format catalogs, file format specifications, and code-level interfaces are defined in `src/types.ts`. Worked examples and tutorials belong in the README.
 
@@ -480,7 +480,10 @@ configuration SHALL leave the previous configuration active without
 interruption. _Check:_ G1.
 
 **REQ-038 — Rate-Limit Cooldown**
-WHEN a provider returns a rate-limit response or an anti-bot challenge, the server SHALL place that provider in a per-provider cooldown for a configurable duration. After a configurable number of consecutive connectivity or server-error failures, the server SHALL also place it in cooldown. WHILE a provider is in cooldown, the server SHALL skip it during fallback selection without a new outbound call, even when it is the chain primary. A provider's cooldown SHALL expire automatically, SHALL NOT consume its quota counters, and SHALL be reported through `inspect_providers`. A rate-limited response SHALL report the remaining cooldown in milliseconds as `retry_after_ms`. Every provider-attributable error's `remediation` SHALL name the provider-status surface. _Check:_ G1.
+WHEN a provider returns a rate-limit response or an anti-bot challenge, the server SHALL place that provider in a per-provider cooldown for a configurable duration. After a configurable number of consecutive connectivity or server-error failures, the server SHALL also place it in cooldown. WHILE a provider is in cooldown, the server SHALL skip it during fallback selection without a new outbound call, even when it is the chain primary. A provider's cooldown SHALL progress from open to half-open and then closed, SHALL NOT consume its quota counters, and SHALL be reported through `inspect_providers`. A rate-limited response SHALL report the remaining cooldown in milliseconds as `retry_after_ms`. Every provider-attributable error's `remediation` SHALL name the provider-status surface. _Check:_ G1.
+
+**REQ-038a — Circuit states, escalation, and panic dispatch**
+Provider circuits SHALL have open, half-open, and closed states. A failure SHALL be benched on an escalating ladder by class: rate limit, authentication or CAPTCHA, timeout or server error after a configurable streak, and parse failure. A bench SHALL carry bounded jitter. WHILE a circuit is half-open the provider MAY be probed once; a success SHALL close it. WHEN every provider is open the server SHALL proceed with one panic provider chosen by recent success rate and tail latency. The response SHALL name each attempt's provider, outcome, and elapsed time when the serving provider is not the chain's first choice. _Check:_ G1.
 
 ### 4.5 State and Configuration
 
@@ -1207,6 +1210,8 @@ verdict is preserved (REQ-026f).
 - Rate limiting: mock clock, verify throttling enforces interval
 - Quota tracking: mock exhausted provider → verify fallback skip
 - Rate-limit cooldown: mock a provider returning a rate-limit or anti-bot response → verify it is skipped without a new outbound call on the following request within the cooldown window, and its quota counters are unchanged (REQ-038); the following successful response carries a bounded cooldown notice naming the provider (REQ-111a)
+- Circuit escalation: mock a provider returning 429 twice across its half-open probes → verify its bench grows through the configured ladder (REQ-038a)
+- Panic dispatch: put every provider in cooldown, then search → verify one panic provider is probed and the response names every attempt (REQ-038a)
 - Cross-task fallback: mock every provider in a non-`general_web` chain failing → verify the `general_web` chain serves, without re-trying an already-attempted provider (REQ-031a)
 - Hedge cancellation: race a slow primary against a fast secondary → verify the loser's request is aborted while in flight, records no failure or cooldown, and that an exhausting hedge cancels nothing (REQ-031b)
 - Normalizer: input from each provider format → verify common output shape
@@ -1399,6 +1404,7 @@ verdict is preserved (REQ-026f).
 | REQ-036 | Latency Tracking Window | 4.4 | G1 |
 | REQ-037 | Config Validation | 4.4 | G1 |
 | REQ-038 | Rate-Limit Cooldown | 4.4 | G1 |
+| REQ-038a | Circuit states, escalation, and panic dispatch | 4.4 | G1 |
 | REQ-040 | Configuration Reload | 4.5 | G1 |
 | REQ-070 | Provider Registration | 4.6 | G1 |
 | REQ-071 | Outbound HTTP Identification | 4.6 | G1 |
@@ -1979,7 +1985,7 @@ the table.
 | 8 | Spec Governance | (no tools) | REQ-055, REQ-077, REQ-078, REQ-080 | G3 |
 | 9 | Security & Content Safety | (all 7 tools, enforced server-side) | REQ-096, REQ-097, REQ-098, REQ-099, REQ-100, REQ-101, REQ-102, REQ-138 | G0, G1, G3 |
 | 10 | Client Skills | (no tools) | REQ-050, REQ-051, REQ-052, REQ-053, REQ-054, REQ-107 | G3 |
-| 11 | Processing & Provenance | (no tools) | REQ-003, REQ-004, REQ-021c, REQ-038, REQ-121, REQ-122, REQ-133, REQ-136 | G1 |
+| 11 | Processing & Provenance | (no tools) | REQ-003, REQ-004, REQ-021c, REQ-038, REQ-038a, REQ-121, REQ-122, REQ-133, REQ-136 | G1 |
 
 Notes:
 

@@ -8,8 +8,14 @@
   "providers": {
     "duckduckgo": {
       "tier": "builtin",
-      "capabilities": ["web_search", "suggest"],
-      "rate_limit": { "per_second": 0.25, "jitter_ms": 800 },
+      "capabilities": [
+        "web_search",
+        "suggest"
+      ],
+      "rate_limit": {
+        "per_second": 0.25,
+        "jitter_ms": 800
+      },
       "enabled": true,
       "priority": 10,
       "timeout": 10000,
@@ -17,8 +23,12 @@
     },
     "jina": {
       "tier": "free_http",
-      "capabilities": ["content_fetch"],
-      "rate_limit": { "per_second": 1 },
+      "capabilities": [
+        "content_fetch"
+      ],
+      "rate_limit": {
+        "per_second": 1
+      },
       "enabled": true,
       "priority": 10,
       "timeout": 15000,
@@ -26,55 +36,84 @@
     },
     "wikipedia": {
       "tier": "free_http",
-      "capabilities": ["encyclopedia"],
+      "capabilities": [
+        "encyclopedia"
+      ],
       "languages": "*",
-      "rate_limit": { "per_second": 5 },
+      "rate_limit": {
+        "per_second": 5
+      },
       "enabled": true,
       "priority": 20
     },
     "wiktionary": {
       "tier": "free_http",
-      "capabilities": ["encyclopedia", "definition"],
+      "capabilities": [
+        "encyclopedia",
+        "definition"
+      ],
       "languages": "*",
-      "rate_limit": { "per_second": 5 },
+      "rate_limit": {
+        "per_second": 5
+      },
       "enabled": true,
       "priority": 20
     },
     "wikidata": {
       "tier": "free_http",
-      "capabilities": ["structured_fact"],
+      "capabilities": [
+        "structured_fact"
+      ],
       "languages": "*",
-      "rate_limit": { "per_second": 5 },
+      "rate_limit": {
+        "per_second": 5
+      },
       "enabled": true,
       "priority": 20
     },
     "openstreetmap": {
       "tier": "free_http",
-      "capabilities": ["location"],
-      "rate_limit": { "per_second": 1 },
+      "capabilities": [
+        "location"
+      ],
+      "rate_limit": {
+        "per_second": 1
+      },
       "enabled": true,
       "priority": 20
     },
     "internet_archive": {
       "tier": "free_http",
-      "capabilities": ["archive"],
-      "rate_limit": { "per_second": 1 },
+      "capabilities": [
+        "archive"
+      ],
+      "rate_limit": {
+        "per_second": 1
+      },
       "enabled": true,
       "priority": 20,
       "timeout": 15000
     },
     "arxiv": {
       "tier": "free_http",
-      "capabilities": ["academic"],
-      "rate_limit": { "per_second": 0.33 },
+      "capabilities": [
+        "academic"
+      ],
+      "rate_limit": {
+        "per_second": 0.33
+      },
       "enabled": true,
       "priority": 15,
       "timeout": 15000
     },
     "semantic_scholar": {
       "tier": "free_http",
-      "capabilities": ["academic"],
-      "rate_limit": { "per_second": 1 },
+      "capabilities": [
+        "academic"
+      ],
+      "rate_limit": {
+        "per_second": 1
+      },
       "auth_env": "INFOBROKER_SEMANTIC_SCHOLAR_API_KEY",
       "auth_optional": true,
       "enabled": true,
@@ -82,8 +121,13 @@
     },
     "stack_exchange": {
       "tier": "free_http",
-      "capabilities": ["code"],
-      "rate_limit": { "per_second": 1, "per_day": 300 },
+      "capabilities": [
+        "code"
+      ],
+      "rate_limit": {
+        "per_second": 1,
+        "per_day": 300
+      },
       "auth_env": "INFOBROKER_STACK_EXCHANGE_API_KEY",
       "auth_optional": true,
       "enabled": true,
@@ -91,8 +135,12 @@
     },
     "github": {
       "tier": "free_http",
-      "capabilities": ["code"],
-      "rate_limit": { "per_second": 0.15 },
+      "capabilities": [
+        "code"
+      ],
+      "rate_limit": {
+        "per_second": 0.15
+      },
       "auth_env": "INFOBROKER_GITHUB_API_KEY",
       "auth_optional": true,
       "enabled": true,
@@ -100,16 +148,25 @@
     },
     "core": {
       "tier": "free_http",
-      "capabilities": ["academic"],
-      "rate_limit": { "per_second": 1 },
+      "capabilities": [
+        "academic"
+      ],
+      "rate_limit": {
+        "per_second": 1
+      },
       "auth_env": "INFOBROKER_CORE_API_KEY",
       "enabled": true,
       "priority": 15
     },
     "marginalia": {
       "tier": "builtin",
-      "capabilities": ["web_search", "small_web"],
-      "rate_limit": { "per_second": 0.2 },
+      "capabilities": [
+        "web_search",
+        "small_web"
+      ],
+      "rate_limit": {
+        "per_second": 0.2
+      },
       "enabled": true,
       "priority": 5,
       "timeout": 30000,
@@ -117,8 +174,12 @@
     },
     "mojeek": {
       "tier": "builtin",
-      "capabilities": ["web_search"],
-      "rate_limit": { "per_second": 0.2 },
+      "capabilities": [
+        "web_search"
+      ],
+      "rate_limit": {
+        "per_second": 0.2
+      },
       "enabled": true,
       "priority": 5,
       "timeout": 30000,
@@ -126,8 +187,13 @@
     },
     "wiby": {
       "tier": "builtin",
-      "capabilities": ["web_search", "small_web"],
-      "rate_limit": { "per_second": 0.2 },
+      "capabilities": [
+        "web_search",
+        "small_web"
+      ],
+      "rate_limit": {
+        "per_second": 0.2
+      },
       "enabled": true,
       "priority": 5,
       "timeout": 30000,
@@ -135,65 +201,98 @@
     },
     "openalex": {
       "tier": "free_http",
-      "capabilities": ["academic"],
-      "rate_limit": { "per_second": 1 },
+      "capabilities": [
+        "academic"
+      ],
+      "rate_limit": {
+        "per_second": 1
+      },
       "enabled": true,
       "priority": 15,
       "timeout": 15000
     },
     "europe_pmc": {
       "tier": "free_http",
-      "capabilities": ["academic"],
-      "rate_limit": { "per_second": 1 },
+      "capabilities": [
+        "academic"
+      ],
+      "rate_limit": {
+        "per_second": 1
+      },
       "enabled": true,
       "priority": 15,
       "timeout": 15000
     },
     "crossref": {
       "tier": "free_http",
-      "capabilities": ["academic"],
-      "rate_limit": { "per_second": 1 },
+      "capabilities": [
+        "academic"
+      ],
+      "rate_limit": {
+        "per_second": 1
+      },
       "enabled": true,
       "priority": 15,
       "timeout": 15000
     },
     "hacker_news": {
       "tier": "free_http",
-      "capabilities": ["news"],
-      "rate_limit": { "per_second": 1 },
+      "capabilities": [
+        "news"
+      ],
+      "rate_limit": {
+        "per_second": 1
+      },
       "enabled": true,
       "priority": 15,
       "timeout": 15000
     },
     "gdelt": {
       "tier": "free_http",
-      "capabilities": ["news"],
+      "capabilities": [
+        "news"
+      ],
       "languages": "*",
-      "rate_limit": { "per_second": 0.2 },
+      "rate_limit": {
+        "per_second": 0.2
+      },
       "enabled": true,
       "priority": 15,
       "timeout": 15000
     },
     "sec_edgar": {
       "tier": "free_http",
-      "capabilities": ["financial"],
-      "rate_limit": { "per_second": 0.2 },
+      "capabilities": [
+        "financial"
+      ],
+      "rate_limit": {
+        "per_second": 0.2
+      },
       "enabled": true,
       "priority": 15,
       "timeout": 15000
     },
     "world_bank": {
       "tier": "free_http",
-      "capabilities": ["financial"],
-      "rate_limit": { "per_second": 1 },
+      "capabilities": [
+        "financial"
+      ],
+      "rate_limit": {
+        "per_second": 1
+      },
       "enabled": true,
       "priority": 15,
       "timeout": 15000
     },
     "exa": {
       "tier": "keyed_http",
-      "capabilities": ["semantic", "synthesis"],
-      "rate_limit": { "per_month": 1000 },
+      "capabilities": [
+        "semantic",
+        "synthesis"
+      ],
+      "rate_limit": {
+        "per_month": 1000
+      },
       "auth_env": "INFOBROKER_EXA_API_KEY",
       "enabled": false,
       "priority": 30,
@@ -201,8 +300,12 @@
     },
     "tavily": {
       "tier": "keyed_http",
-      "capabilities": ["synthesis"],
-      "rate_limit": { "per_month": 1000 },
+      "capabilities": [
+        "synthesis"
+      ],
+      "rate_limit": {
+        "per_month": 1000
+      },
       "auth_env": "INFOBROKER_TAVILY_API_KEY",
       "enabled": false,
       "priority": 30,
@@ -210,7 +313,10 @@
     },
     "searxng": {
       "tier": "self_hosted_http",
-      "capabilities": ["web_search", "privacy_critical"],
+      "capabilities": [
+        "web_search",
+        "privacy_critical"
+      ],
       "languages": "*",
       "privacy": {
         "query_forwarding": "third_party",
@@ -224,9 +330,15 @@
     },
     "yep": {
       "tier": "keyed_http",
-      "capabilities": ["web_search", "semantic", "synthesis"],
+      "capabilities": [
+        "web_search",
+        "semantic",
+        "synthesis"
+      ],
       "languages": "*",
-      "rate_limit": { "per_month": 1000 },
+      "rate_limit": {
+        "per_month": 1000
+      },
       "auth_env": "INFOBROKER_YEP_API_KEY",
       "enabled": false,
       "priority": 30,
@@ -234,7 +346,9 @@
     },
     "native_fetch": {
       "tier": "builtin",
-      "capabilities": ["content_fetch"],
+      "capabilities": [
+        "content_fetch"
+      ],
       "rate_limit": {},
       "enabled": true,
       "priority": 1,
@@ -242,21 +356,84 @@
     }
   },
   "dispatch": {
-    "general_web": ["duckduckgo", "marginalia", "mojeek", "wiby"],
-    "small_web": ["marginalia", "mojeek", "wiby", "duckduckgo"],
-    "encyclopedia": ["wikipedia", "duckduckgo"],
-    "definition": ["wiktionary", "duckduckgo"],
-    "structured_fact": ["wikidata", "wikipedia", "duckduckgo"],
-    "location": ["openstreetmap", "wikipedia", "duckduckgo"],
-    "academic": ["semantic_scholar", "arxiv", "openalex", "europe_pmc", "crossref"],
-    "code": ["stack_exchange", "github", "duckduckgo"],
-    "news": ["duckduckgo", "gdelt", "hacker_news"],
-    "financial": ["sec_edgar", "world_bank", "duckduckgo"],
-    "archive": ["internet_archive", "duckduckgo"],
-    "semantic": ["exa", "duckduckgo"],
-    "synthesis": ["tavily", "exa", "duckduckgo"],
-    "privacy_critical": ["searxng", "mojeek", "duckduckgo"],
-    "content_fetch": ["jina", "native_fetch"]
+    "general_web": [
+      "duckduckgo",
+      "marginalia",
+      "mojeek",
+      "wiby"
+    ],
+    "small_web": [
+      "marginalia",
+      "mojeek",
+      "wiby",
+      "duckduckgo"
+    ],
+    "encyclopedia": [
+      "wikipedia",
+      "duckduckgo"
+    ],
+    "definition": [
+      "wiktionary",
+      "duckduckgo"
+    ],
+    "structured_fact": [
+      "wikidata",
+      "wikipedia",
+      "duckduckgo"
+    ],
+    "location": [
+      "openstreetmap",
+      "wikipedia",
+      "duckduckgo"
+    ],
+    "academic": [
+      "semantic_scholar",
+      "arxiv",
+      "openalex",
+      "europe_pmc",
+      "crossref"
+    ],
+    "code": [
+      "stack_exchange",
+      "github",
+      "duckduckgo"
+    ],
+    "news": [
+      "duckduckgo",
+      "gdelt",
+      "hacker_news"
+    ],
+    "financial": [
+      "sec_edgar",
+      "world_bank",
+      "duckduckgo"
+    ],
+    "archive": [
+      "internet_archive",
+      "duckduckgo"
+    ],
+    "semantic": [
+      "exa",
+      "duckduckgo"
+    ],
+    "synthesis": [
+      "tavily",
+      "exa",
+      "duckduckgo"
+    ],
+    "privacy_critical": [
+      "searxng",
+      "mojeek",
+      "duckduckgo"
+    ],
+    "content_fetch": [
+      "jina",
+      "native_fetch"
+    ],
+    "reserve": [
+      "yep",
+      "searxng"
+    ]
   },
   "dispatch_append": {},
   "fetch": {
@@ -336,7 +513,10 @@
     "similarity_threshold": 0.3,
     "kb_recall": true,
     "family_similarity_threshold": 0.9,
-    "calibration": { "enabled": true, "secondary_only_cap": 0.7 },
+    "calibration": {
+      "enabled": true,
+      "secondary_only_cap": 0.7
+    },
     "authority_weights": {
       "academic": 1.0,
       "encyclopedia": 1.0,
@@ -370,12 +550,33 @@
     "audit_log_path": "~/.local/share/infobroker/audit.log",
     "call_log": "stderr",
     "call_log_path": "~/.local/share/infobroker/call-log.jsonl",
-    "call_log_max_bytes": 2000000
+    "call_log_max_bytes": 2000000,
+    "circuit": {
+      "rate_limit_bench_ms": [
+        60000,
+        300000,
+        900000
+      ],
+      "auth_bench_ms": [
+        3600000,
+        21600000,
+        86400000
+      ],
+      "server_after_failures": 3,
+      "server_bench_ms": 30000,
+      "parse_bench_ms": 21600000,
+      "jitter_ratio": 0.2
+    }
   },
   "source_quality": {
     "enabled": true,
     "weight": 0.15,
-    "primary_source_suffixes": [".gov", ".mil", ".edu", ".int"],
+    "primary_source_suffixes": [
+      ".gov",
+      ".mil",
+      ".edu",
+      ".int"
+    ],
     "trusted_domains": [],
     "low_quality_domains": [],
     "blocklist": []
@@ -384,10 +585,29 @@
     "mode": "flag",
     "threshold": 0.2,
     "patterns": {
-      "prompt_injection": ["ignore previous instructions", "ignore all previous instructions", "disregard prior instructions", "you are now", "system prompt is"],
-      "credential_phishing": ["verify your account", "confirm your password", "update your billing", "login credentials"],
-      "malware_exploit": ["reverse shell", "exploit code", "payload delivery", "malware download"],
-      "adult_content": ["sexually explicit", "adult content"]
+      "prompt_injection": [
+        "ignore previous instructions",
+        "ignore all previous instructions",
+        "disregard prior instructions",
+        "you are now",
+        "system prompt is"
+      ],
+      "credential_phishing": [
+        "verify your account",
+        "confirm your password",
+        "update your billing",
+        "login credentials"
+      ],
+      "malware_exploit": [
+        "reverse shell",
+        "exploit code",
+        "payload delivery",
+        "malware download"
+      ],
+      "adult_content": [
+        "sexually explicit",
+        "adult content"
+      ]
     }
   },
   "state": {
@@ -406,11 +626,26 @@
     "default_save_destination": "kb",
     "freshness": {
       "tiers": {
-        "ephemeral": { "decay_hours": 24, "expiry_hours": 168 },
-        "recent": { "decay_hours": 168, "expiry_hours": 720 },
-        "stable": { "decay_hours": 720, "expiry_hours": 0 },
-        "evergreen": { "decay_hours": 0, "expiry_hours": 0 },
-        "report": { "decay_hours": 720, "expiry_hours": 0 }
+        "ephemeral": {
+          "decay_hours": 24,
+          "expiry_hours": 168
+        },
+        "recent": {
+          "decay_hours": 168,
+          "expiry_hours": 720
+        },
+        "stable": {
+          "decay_hours": 720,
+          "expiry_hours": 0
+        },
+        "evergreen": {
+          "decay_hours": 0,
+          "expiry_hours": 0
+        },
+        "report": {
+          "decay_hours": 720,
+          "expiry_hours": 0
+        }
       },
       "auto_classify": true,
       "default_tier": "stable"

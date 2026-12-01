@@ -17,6 +17,8 @@ export interface LatencyWindow {
 export interface LatencyTracker {
   track(provider: string, latencyMs: number): void;
   avg(provider: string): number;
+  /** REQ-036: 95th-percentile latency over the same bounded window. */
+  p95(provider: string): number;
   total(): number;
 }
 
@@ -72,6 +74,16 @@ export function createLatencyTracker(
       prune(entry, normalizeWindow(getWindow()), now());
       if (entry.latencies.length === 0) return 0;
       return entry.latencies.reduce((a, b) => a + b, 0) / entry.latencies.length;
+    },
+
+    p95(provider: string): number {
+      const entry = samples[provider];
+      if (!entry) return 0;
+      prune(entry, normalizeWindow(getWindow()), now());
+      if (entry.latencies.length === 0) return 0;
+      const sorted = [...entry.latencies].sort((a, b) => a - b);
+      const index = Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1);
+      return sorted[index] ?? 0;
     },
 
     total(): number {

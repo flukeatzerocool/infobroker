@@ -168,3 +168,36 @@ export function languageUnsupportedProviders(
   }
   return unsupported;
 }
+
+export type ProviderHealth = "healthy" | "half-open" | "open";
+
+/**
+ * REQ-038: order a chain by observed health. A healthy provider keeps its
+ * configured position, a half-open provider moves behind every healthy one
+ * (its probe runs only after they are tried), and an open provider is last.
+ */
+export function orderByHealth(
+  chain: string[],
+  health: (slug: string) => ProviderHealth,
+): string[] {
+  const rank: Record<ProviderHealth, number> = { healthy: 0, "half-open": 1, open: 2 };
+  return [...chain].sort((a, b) => rank[health(a)] - rank[health(b)]);
+}
+
+/**
+ * REQ-020a: when the primary is not healthy, append the configured reserve
+ * tier behind the primary chain. Reserve providers already present are not
+ * duplicated, and the result stays bounded by the caller's depth.
+ */
+export function appendReserveChain(
+  chain: string[],
+  reserve: string[],
+  primaryHealthy: boolean,
+  usable: (slug: string) => boolean,
+  depth: number,
+): string[] {
+  if (primaryHealthy) return chain;
+  const seen = new Set(chain);
+  const added = reserve.filter((slug) => !seen.has(slug) && usable(slug));
+  return [...chain, ...added].slice(0, Math.max(chain.length, depth));
+}

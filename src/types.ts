@@ -188,6 +188,15 @@ export interface Config {
     call_log?: "off" | "stderr" | "file";
     call_log_path?: string;
     call_log_max_bytes?: number;
+    /** REQ-038a: escalating bench ladders, streak threshold, and jitter. */
+    circuit?: {
+      rate_limit_bench_ms: number[];
+      auth_bench_ms: number[];
+      server_after_failures: number;
+      server_bench_ms: number;
+      parse_bench_ms: number;
+      jitter_ratio: number;
+    };
   };
   /** REQ-020h: source-quality ordering and domain blocklist. */
   source_quality?: {

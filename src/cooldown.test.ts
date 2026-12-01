@@ -8,6 +8,9 @@ import {
   inCooldown,
   cooldownRemainingMs,
   cooldownDurationMs,
+  circuitState,
+  circuitOpenCount,
+  markCircuitSuccess,
 } from "./cooldown.js";
 
 describe("cooldown (REQ-038)", () => {
@@ -47,5 +50,25 @@ describe("cooldown (REQ-038)", () => {
     expect(cooldownDurationMs(undefined)).toBe(0);
     expect(cooldownDurationMs(-1)).toBe(0);
     expect(cooldownDurationMs(30000)).toBe(30000);
+  });
+});
+
+// @implements REQ-038a half-open
+describe("circuit states (REQ-038a)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("moves open to half-open on expiry and closes on success", () => {
+    vi.useFakeTimers();
+    markCooldown("searxng", 1000);
+    expect(circuitState("searxng")).toBe("open");
+    expect(circuitOpenCount("searxng")).toBe(1);
+    vi.advanceTimersByTime(1000);
+    expect(circuitState("searxng")).toBe("half-open");
+    expect(inCooldown("searxng")).toBe(false);
+    markCircuitSuccess("searxng");
+    expect(circuitState("searxng")).toBe("closed");
+    expect(circuitOpenCount("searxng")).toBe(0);
   });
 });
