@@ -161,9 +161,23 @@ function coerce(token: string): unknown {
 /** Readings of one parameter's zod chain in the registration source. */
 export function schemaParam(schemaSource: string, tool: string, param: string): SchemaParam | undefined {
   const blocks = schemaSource.split(/(?:server\.registerTool|instrumentTool)\(\s*"infobroker_/).slice(1);
-  const block = blocks.find((b) => b.startsWith(`${tool}"`));
+  let block = blocks.find((b) => b.startsWith(`${tool}"`));
   if (block === undefined) return undefined;
-  const at = block.indexOf(`\n      ${param}:`);
+  let at = block.indexOf(`\n      ${param}:`);
+  if (at === -1) {
+    // A tool may register a named schema (`inputSchema: SEARCH_WEB_INPUT`)
+    // built as `z.object({...}).passthrough()`. Resolve the reference so the
+    // parameter chains are still read from the declaration.
+    const ref = /inputSchema:\s*([A-Za-z_][A-Za-z0-9_]*)\s*,/.exec(block);
+    const decl = ref ? schemaSource.indexOf(`const ${ref[1]} = z.object({`) : -1;
+    if (decl !== -1) {
+      const open = schemaSource.indexOf("{", decl) + 1;
+      const close = schemaSource.indexOf("\n}).passthrough()", open);
+      block = schemaSource.slice(open, close === -1 ? undefined : close);
+      at = block.indexOf(`\n      ${param}:`);
+      if (at === -1) at = block.indexOf(`\n  ${param}:`);
+    }
+  }
   if (at === -1) return undefined;
   const rest = block.slice(at + 1);
   const next = rest.search(/\n {6}[A-Za-z_][A-Za-z0-9_]*:/);

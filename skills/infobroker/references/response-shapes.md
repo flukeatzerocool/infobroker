@@ -1,0 +1,50 @@
+# Response Shapes
+
+Reference for the two response capabilities callers most often misread: ranked
+passages and the `fresh` parameter. Cited requirements live in `infobroker.md`.
+
+## Ranked passages
+
+`fetch_page` with a `question` returns the matched passages in two places with
+the same content:
+
+- `snippets` — the envelope-level list, each `{ text, score, index }`.
+- `passages` — the same list, at the envelope level and on each result, so a
+  caller that reads the deep-search shape sees the ranked text (REQ-021b).
+
+`meta.passages_returned` and `meta.match_quality` describe the ranked set. A
+page that matched no passage returns the full content with a note instead; it
+still carries the same metadata fields (REQ-021b).
+
+A batch item's passages stay on that item. Batch metadata reports
+`passages_returned` per input, and a research element carries its grouped
+payload in `meta.per_query[].groups` (REQ-020i), never in a top-level `results`
+array it does not have.
+
+## `fresh` is two different things
+
+The same parameter name means different things on the two tools:
+
+- `search_web` `fresh` is a **knowledge-base recall mode**: `false` keeps
+  KB-first sufficiency, `true` skips KB recall and searches external providers,
+  and `"blend"` keeps cached KB results beside fresh external results.
+- `fetch_page` `fresh` is a **cache bypass**: `true` ignores a fresh
+  knowledge-base copy of the URL and fetches live. The page is still
+  auto-indexed afterward.
+
+Never pass `fresh` from one tool expecting the other tool's behavior.
+
+## Caching and error pages
+
+`fetch_page` serves a knowledge-base copy before an outbound request when one is
+within the configured age (REQ-021g). An upstream error page — a reader
+`Target URL returned error NNN` notice, a maintenance page, or a
+service-unavailable page — is never stored and is returned as a fetch error, so
+a later request cannot be served the failure as the resource (REQ-021g).
+
+## Unknown parameters
+
+`search_web` reports caller-supplied keys it does not declare in
+`meta.ignored_params`, beside the provider-level entries for parameters the
+serving provider does not support (REQ-020d). A key appearing there was not
+applied.

@@ -131,6 +131,11 @@ describe("REQ-080 tool defaults", () => {
     expect(problems.join("\n")).toContain("search_web.page applies no schema default");
   });
 
+  it("reads a schema registered through a named passthrough object", () => {
+    const schema = `const SEARCH_WEB_INPUT = z.object({\n      page: z.number().optional().default(2),\n}).passthrough();\n\ninstrumentTool(\n  "infobroker_search_web",\n  {\n    inputSchema: SEARCH_WEB_INPUT,\n  },\n  async () => {}\n);`;
+    expect(schemaParam(schema, "search_web", "page")).toEqual({ default: 2 });
+  });
+
   it("reconciles the shipped spec, registration source, and config", () => {
     const spec = readFileSync(join(ROOT, "infobroker.md"), "utf-8");
     const schemaSource = readFileSync(join(ROOT, "src", "index.ts"), "utf-8");

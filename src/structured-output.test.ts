@@ -10,6 +10,7 @@ import { isolatedConfigEnv } from "./lib/test-isolation.js";
 import { withServer } from "./lib/mcp-stdio.js";
 import {
   finalizeToolResult,
+  mergeIgnoredParams,
   parseEnvelopeObject,
   rawRequestError,
   rawTextFromEnvelope,
@@ -265,3 +266,17 @@ test("raw mode returns the error text for a failed fetch", async () => {
     expect((result.structuredContent!.error as { code: string }).code).toBe("invalid_input");
   });
 }, 30000);
+
+// @implements REQ-020d unknown-params
+test("mergeIgnoredParams reports undeclared caller keys beside provider entries", () => {
+  const text = `[OK] ${JSON.stringify({ status: "ok", provider: "x", results: [], meta: { ignored_params: ["region"] } })}`;
+  const merged = mergeIgnoredParams(text, ["freshKB", "mode"]);
+  const envelope = parseEnvelopeObject(merged)!;
+  expect((envelope.meta as { ignored_params: string[] }).ignored_params).toEqual(["region", "freshKB", "mode"]);
+  expect(merged.startsWith("[OK] ")).toBe(true);
+});
+
+test("mergeIgnoredParams leaves a response with no extras unchanged", () => {
+  const text = `[OK] ${JSON.stringify({ status: "ok", provider: "x", results: [] })}`;
+  expect(mergeIgnoredParams(text, [])).toBe(text);
+});

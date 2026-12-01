@@ -36,6 +36,7 @@ when no shape is named (`decision-tree.md` §1.0).
 | Answer a measurable attribute | `search_web` | attendance, population, percentage, and date queries resolve a sourced `facts` entry from Wikidata, then a Wikipedia infobox/table, before prose |
 | Research compile | `search_web (research)` | fan out to derived variants, deep-read each, group passages by variant |
 | Read a URL | `fetch_page` | SSRF guard → renderer chain (Jina → native) → anti-bot challenge falls through to the next renderer → truncate → auto-index; a failed page falls back to Crossref metadata/open access (DOI) or an Internet Archive snapshot; use `fetch_page (question)` for ranked passages; use `fetch_page (raw)` for the page text without the JSON envelope; for JS-rendered pages with no readable content, use `playwright-cli` (headless) and archive the extracted text via `manage_kb (action: ingest)` |
+| Bypass a cached page | `fetch_page (fresh)` | ignore a fresh knowledge-base copy and fetch live; this is a cache bypass, unlike `search_web (fresh)` which is a KB-recall mode |
 | Crawl a same-origin site | `fetch_page (crawl)` | bounded recursive fetch with the SSRF guard applied at every hop |
 | Detect a page's last-updated date | `fetch_page (detect_date)` | report the date, evidence source, and confidence; omit the field when undetermined |
 | Extract structured metadata | `fetch_page (extract)` | return JSON-LD, OpenGraph, and microdata alongside the content |

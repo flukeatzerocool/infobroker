@@ -2,7 +2,8 @@
 // @implements REQ-021g stale-fallthrough
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { cacheHitPayload, shouldUseKbCache } from "./fetch-cache.js";
+import { join } from "node:path";
+import { cacheHitPayload, shouldAutoIndex, shouldUseKbCache } from "./fetch-cache.js";
 
 describe("fetch cache freshness (REQ-021g)", () => {
   const now = 1_000_000_000;
@@ -38,5 +39,29 @@ describe("cache-hit truncation (REQ-004)", () => {
     expect(out.outputPath).toBeTruthy();
     expect(readFileSync(out.outputPath!, "utf8")).toBe(text);
     expect(out.snippet).toContain("truncated at 100 chars");
+  });
+});
+
+// @implements REQ-021g fresh-bypass
+describe("requested cache bypass (REQ-021g)", () => {
+  const now = 1_000_000_000;
+
+  it("fresh bypasses the cache", () => {
+    expect(shouldUseKbCache({ ingested_at: now - 1000 }, 60_000, now, true)).toBe(false);
+  });
+});
+
+// @implements REQ-021g error-page-no-store
+describe("error pages are not content (REQ-021g)", () => {
+  const fixture = JSON.parse(
+    readFileSync(join(import.meta.dirname, "..", "test-fixtures", "fetch", "error-503.json"), "utf8"),
+  ) as { body: string };
+
+  it("error page is not auto-indexed", () => {
+    expect(shouldAutoIndex(fixture.body)).toBe(false);
+  });
+
+  it("ordinary page content stays indexable", () => {
+    expect(shouldAutoIndex("Battery range for electric vehicles depends on capacity.")).toBe(true);
   });
 });

@@ -1,0 +1,7 @@
+{
+  "url": "https://status.example.com/maintenance",
+  "status": 503,
+  "headers": { "content-type": "text/html; charset=utf-8" },
+  "body": "Title: Status\n\nURL Source: https://status.example.com/maintenance\n\nWarning: Target URL returned error 503: Service Unavailable\n\nMarkdown Content:\n# Service Unavailable\n\nThe service is temporarily unavailable. Please try again later.",
+  "expected": "error_page"
+}

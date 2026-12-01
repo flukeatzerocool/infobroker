@@ -47,7 +47,7 @@ import { deriveResearchVariants, compileResearchGroups } from "./research.js";
 import { keyPoolStatus } from "./key-pool.js";
 import { matchQuality, rankPassages } from "./rerank.js";
 import { envelopeOutputSchema } from "./output-schema.js";
-import { finalizeToolResult, parseEnvelopeObject, rawRequestError, rawTextFromEnvelope } from "./structured-output.js";
+import { finalizeToolResult, mergeIgnoredParams, parseEnvelopeObject, rawRequestError, rawTextFromEnvelope } from "./structured-output.js";
 import { deepRead } from "./deep-search.js";
 import type { DeepFetchResult } from "./deep-search.js";
 import { analyzeResults } from "./analysis.js";
@@ -58,7 +58,7 @@ import { deriveExpansions } from "./expand.js";
 import { computeHedgeDelay, raceFirstSuccess } from "./hedge.js";
 import { infobrokerFetch } from "./http.js";
 import { htmlToText, stripHtml } from "./lib/html.js";
-import { cacheHitPayload, shouldUseKbCache } from "./fetch-cache.js";
+import { cacheHitPayload, shouldAutoIndex, shouldUseKbCache } from "./fetch-cache.js";
 import { createToolMetrics } from "./tool-metrics.js";
 import { sanitizeErrorMessage } from "./lib/sanitize-error.js";
 import { advertisedSchemaBytes, medianOfWindow, type RegisteredTool } from "./tool-footprint.js";
@@ -829,8 +829,10 @@ async function doWebSearch(
         {
           detectDate: deepConf.detect_date ? (u: string) => detectPageDate(u, allowPrivateDeep) : undefined,
           rank: rankPassages,
-          autoIndex: (r, content, provider) =>
-            autoIndex([{ title: r.title, url: r.url, snippet: content, ...(r.last_updated ? { source_updated_at: r.last_updated } : {}) }], provider, undefined, "deep"),
+          autoIndex: (r, content, provider) => {
+            if (!shouldAutoIndex(content)) return;
+            autoIndex([{ title: r.title, url: r.url, snippet: content, ...(r.last_updated ? { source_updated_at: r.last_updated } : {}) }], provider, undefined, "deep");
+          },
         }
       );
       if (deepBudget) deepBudget.remaining -= deepMeta.pages_read;
@@ -1258,8 +1260,11 @@ function passageEnvelope(input: {
     url: input.url,
     question: input.question,
     extraction_mode: "content",
-    results: [{ title: new URL(input.url).hostname, url: input.url, snippet: top.text, ...dateMeta }],
+    results: [{ title: new URL(input.url).hostname, url: input.url, snippet: top.text, passages: input.passages, ...dateMeta }],
     snippets: input.passages.map((p) => ({ text: p.text, score: p.score, index: p.index })),
+    // REQ-021b: alias the envelope's passages so a caller that reads `passages`
+    // (the deep-search shape) sees the same ranked text as `snippets`.
+    passages: input.passages.map((p) => ({ text: p.text, score: p.score, index: p.index })),
     top_score: top.score,
     ...dateMeta,
     meta: {
@@ -1327,7 +1332,8 @@ async function doFetchPage(
   maxPassages?: number,
   detectDate?: boolean,
   crawl = false,
-  extract = false
+  extract = false,
+  fresh = false
 ): Promise<string> {
   // REQ-021: accept a JSON-encoded array string as well as a real array. A
   // malformed URL batch is an input error, not a network-target refusal.
@@ -1346,7 +1352,7 @@ async function doFetchPage(
     // discards the sibling results.
     const envelopes = await settleBatch(
       urls,
-      (u) => doFetchPage(u, renderer, maxLength, question, passageSize, maxPassages, detectDate, crawl, extract),
+      (u) => doFetchPage(u, renderer, maxLength, question, passageSize, maxPassages, detectDate, crawl, extract, fresh),
       (_u, e) =>
         `[ERROR] ${json(err("none", "internal_error", sanitizeErrorMessage(e instanceof Error ? e.message : String(e)), providerRemediation("Retry the URL individually to isolate the failure")))}`,
     );
@@ -1392,7 +1398,7 @@ async function doFetchPage(
   if (!crawl && !extract && config.fetch?.cache?.kb_read !== false && isKbConfigured()) {
     const cached = kbGet(url);
     const maxAgeMs = (config.fetch?.cache?.kb_max_age_hours ?? 24) * 3_600_000;
-    if (cached && shouldUseKbCache(cached, maxAgeMs)) {
+    if (cached && shouldUseKbCache(cached, maxAgeMs, Date.now(), fresh)) {
       const cacheMeta = {
         query_time_ms: 0,
         fallback_used: false,
@@ -1782,6 +1788,12 @@ async function doFetchPage(
   }
   const { slug, content, truncated, elapsed } = fetched;
 
+  // REQ-021g/REQ-021h: a reader body that is an upstream error page is not the
+  // requested resource. It is never cached, and the caller gets a fetch error.
+  if (!shouldAutoIndex(content)) {
+    return `[ERROR] ${json(err(slug, "fetch_error_page", `The page at ${url} returned an error page instead of content`, "Retry later, or use a different source for this URL"))}`;
+  }
+
   // REQ-097: assess before storing; block mode refuses the caller, flag mode
   // returns the content but never stores it.
   const policy = await checkContent(content, url);
@@ -2147,12 +2159,10 @@ const instrumentTool = (name: string, config: any, handler: any) =>
     }
   });
 
-instrumentTool(
-  "infobroker_search_web",
-  {
-    title: "Web Search",
-    description: "Search the web, encyclopedia, academic, and code sources through one interface with automatic provider selection and a fallback chain. Use when you need broad or batched search, query autocomplete (suggest), query expansion (expand), ranked passages from the top pages (deep), or a multi-variant research compile that deep-reads each variant (research), and optional in-process analysis of the returned results (analyze: topics, entities, clusters, timeline). Do NOT use for a URL you already have (use infobroker_fetch_page), for high-stakes claim verification (use infobroker_verify_claims), for stored-report recall (use infobroker_manage_kb search), or for academic citations (use infobroker_get_citations). Caches results in the local knowledge base, enforces per-provider rate limits, and needs no API key for the free providers. `task_type` forces a dispatch chain (for example academic) when the automatic classification picks the wrong one. `fresh: false` keeps KB-first sufficiency, `fresh: true` skips KB recall and searches external providers, and `fresh: 'blend'` keeps cached KB results alongside fresh external results. `collection` scopes KB recall to a named collection. `audience` records who will read the result and is echoed in `meta.direction` with the executed task type, reading depth, result bound and provider pool. When two task types are equally supported and would reach different providers, the tool returns both candidate requirements with an empty result list (`meta.direction.ambiguous`) instead of searching, so the caller can re-issue with `task_type`. `include_domains` restricts results to or prefers listed domains (`include_domains_mode`: restrict filters, prefer ranks them ahead), on top of the configured blocklist; the response reports the matched and excluded counts. An array `query` is searched in parallel and merged, and a failed element is reported in `meta.per_query` without failing the batch. A measurable attribute (attendance, population, area, elevation, percentage, date) returns a sourced `facts` entry before prose, with `meta.fact_status`. Returns a JSON envelope prefixed `[OK]` or `[ERROR]` with status, provider, results, and meta.",
-    inputSchema: {
+// REQ-020d: the SDK builds its input schema from a raw Zod shape, which
+// strips undeclared keys. A passthrough object schema keeps them visible so the
+// handler can report them in `meta.ignored_params` instead of dropping them.
+const SEARCH_WEB_INPUT = z.object({
       query: z.union([z.string().describe("Search query"), z.array(z.string()).max(5).describe("Multiple queries to search in parallel (max 5); a failed element is reported per input without failing the batch")]).describe("Search query: a single string, or up to five strings searched in parallel"),
       provider: z.string().optional().describe("Provider slug (auto-select if omitted)"),
       task_type: z.enum(SEARCHABLE_TASK_TYPES).optional().describe("Force a dispatch chain by task type (auto-classified when omitted)"),
@@ -2174,7 +2184,14 @@ instrumentTool(
       include_domains: z.array(z.string()).max(300).optional().describe("Domains to restrict or prefer (max 300). Matching is case-insensitive and a domain matches its subdomains; an empty list is a no-op"),
       include_domains_mode: z.enum(["restrict", "prefer"]).optional().default("restrict").describe("How include_domains applies: restrict returns only matching hosts, prefer ranks them ahead without excluding any (default restrict)"),
       audience: z.enum(REPORT_AUDIENCES).optional().describe("Who will read the result: executive, analyst, engineer, policy, legal, journalist, or investor. Recorded in the direction block and carried into a report manifest; it calibrates depth and emphasis, never facts"),
-    },
+}).passthrough();
+
+instrumentTool(
+  "infobroker_search_web",
+  {
+    title: "Web Search",
+    description: "Search the web, encyclopedia, academic, and code sources through one interface with automatic provider selection and a fallback chain. Use when you need broad or batched search, query autocomplete (suggest), query expansion (expand), ranked passages from the top pages (deep), or a multi-variant research compile that deep-reads each variant (research), and optional in-process analysis of the returned results (analyze: topics, entities, clusters, timeline). Do NOT use for a URL you already have (use infobroker_fetch_page), for high-stakes claim verification (use infobroker_verify_claims), for stored-report recall (use infobroker_manage_kb search), or for academic citations (use infobroker_get_citations). Caches results in the local knowledge base, enforces per-provider rate limits, and needs no API key for the free providers. `task_type` forces a dispatch chain (for example academic) when the automatic classification picks the wrong one. `fresh: false` keeps KB-first sufficiency, `fresh: true` skips KB recall and searches external providers, and `fresh: 'blend'` keeps cached KB results alongside fresh external results. `collection` scopes KB recall to a named collection. `audience` records who will read the result and is echoed in `meta.direction` with the executed task type, reading depth, result bound and provider pool. When two task types are equally supported and would reach different providers, the tool returns both candidate requirements with an empty result list (`meta.direction.ambiguous`) instead of searching, so the caller can re-issue with `task_type`. `include_domains` restricts results to or prefers listed domains (`include_domains_mode`: restrict filters, prefer ranks them ahead), on top of the configured blocklist; the response reports the matched and excluded counts. An array `query` is searched in parallel and merged, and a failed element is reported in `meta.per_query` without failing the batch. A measurable attribute (attendance, population, area, elevation, percentage, date) returns a sourced `facts` entry before prose, with `meta.fact_status`. Returns a JSON envelope prefixed `[OK]` or `[ERROR]` with status, provider, results, and meta.",
+    inputSchema: SEARCH_WEB_INPUT,
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -2184,6 +2201,8 @@ instrumentTool(
     outputSchema: envelopeOutputSchema,
   },
   async (params: any) => {
+    const declared = new Set(Object.keys(SEARCH_WEB_INPUT.shape));
+    const extras = Object.keys(params).filter((key) => !declared.has(key));
     const content = await doWebSearch(
       params.query,
       params.provider as string | undefined,
@@ -2213,7 +2232,7 @@ instrumentTool(
         : undefined
     );
     // REQ-021i: a structured-fact query gets a sourced fact before prose.
-    const text = await withStructuredFacts(content, params.query);
+    const text = mergeIgnoredParams(await withStructuredFacts(content, params.query), extras);
     return { content: [{ type: "text" as const, text }] };
   }
 );
@@ -2223,7 +2242,7 @@ instrumentTool(
   "infobroker_fetch_page",
   {
     title: "Fetch Page Content",
-    description: "Fetch a URL and extract clean content through the configured renderer chain (Jina Reader primary, native-HTTP fallback; Wikipedia, Internet Archive, arXiv, and Stack Exchange alternatives). Use when you have a URL and need readable text, passages ranked against a question, or the page's last-updated date. Do NOT use for topic search (use infobroker_search_web) or cross-source claim verification (use infobroker_verify_claims). `question` returns passages ranked against it, sized by `passage_size` and capped by `max_passages`; `crawl` bounds the same-origin crawl to config caps; `extract` adds JSON-LD, OpenGraph, and microdata; `renderer` pins a single backend, and when it is omitted the configured chain runs with native_fetch as the keyless fallback when Jina is slow, throttled, errors, or serves an anti-bot challenge. `max_length` truncates the returned text only; a truncated page is written in full to a temp file. Makes external HTTP calls and needs no API key. A fresh knowledge-base copy is returned before an outbound fetch when available. Fetched pages auto-index into the knowledge base unless the content policy flags them (see infobroker_manage_kb): flag mode returns without storage, block mode refuses. Unreachable URLs return an [ERROR] envelope with remediation; when a DOI resolves, a blocked page falls back to Crossref metadata or an open-access copy, then to an Internet Archive snapshot, and reports `meta.fallback_kind`. Paywalls, access restrictions, and anti-bot blocks return `access_blocked`; connectivity failures return `network_error`; a non-http(s) URL returns `invalid_input` naming the read tool. Success returns an [OK] envelope with status, provider, results, and meta.",
+    description: "Fetch a URL and extract clean content through the configured renderer chain (Jina Reader primary, native-HTTP fallback; Wikipedia, Internet Archive, arXiv, and Stack Exchange alternatives). Use when you have a URL and need readable text, passages ranked against a question, or the page's last-updated date. Do NOT use for topic search (use infobroker_search_web) or cross-source claim verification (use infobroker_verify_claims). `question` returns passages ranked against it, sized by `passage_size` and capped by `max_passages`; `crawl` bounds the same-origin crawl to config caps; `extract` adds JSON-LD, OpenGraph, and microdata; `renderer` pins a single backend, and when it is omitted the configured chain runs with native_fetch as the keyless fallback when Jina is slow, throttled, errors, or serves an anti-bot challenge. `max_length` truncates the returned text only; a truncated page is written in full to a temp file. Makes external HTTP calls and needs no API key. A fresh knowledge-base copy is returned before an outbound fetch when available; set `fresh` to bypass that cache and fetch live (search_web's `fresh` is a KB-recall mode, while fetch_page's `fresh` is a cache bypass). Fetched pages auto-index into the knowledge base unless the content policy flags them (see infobroker_manage_kb): flag mode returns without storage, block mode refuses. Unreachable URLs return an [ERROR] envelope with remediation; when a DOI resolves, a blocked page falls back to Crossref metadata or an open-access copy, then to an Internet Archive snapshot, and reports `meta.fallback_kind`. Paywalls, access restrictions, and anti-bot blocks return `access_blocked`; connectivity failures return `network_error`; a non-http(s) URL returns `invalid_input` naming the read tool. Success returns an [OK] envelope with status, provider, results, and meta.",
     inputSchema: {
       url: z.union([z.string().describe("URL to fetch"), z.array(z.string()).max(5).describe("Multiple URLs to fetch in parallel (max 5)")]).describe("URL to fetch: a single URL, or up to five URLs fetched in parallel"),
       renderer: z.enum(["jina", "native_fetch", "wikipedia", "internet_archive", "arxiv", "stack_exchange"]).optional().describe("Renderer: omit to run the configured content-fetch chain (`jina` primary, then native HTTP), or pin one of jina, native_fetch, wikipedia, internet_archive, arxiv, or stack_exchange"),
@@ -2235,6 +2254,7 @@ instrumentTool(
       crawl: z.boolean().optional().default(false).describe("Bounded same-origin crawl: recursively fetch same-origin pages up to config caps (default off)"),
       extract: z.boolean().optional().default(false).describe("Return structured metadata (JSON-LD, OpenGraph, microdata) alongside the content (default off)"),
       raw: z.boolean().optional().default(false).describe("Return the extracted page text directly instead of a JSON envelope (single URL; not with crawl or extract)"),
+      fresh: z.boolean().optional().default(false).describe("Bypass the knowledge-base cache and fetch live (default false). This is a cache bypass; search_web's `fresh` is a KB-recall mode, not a cache control"),
     },
     annotations: {
       readOnlyHint: false,
@@ -2260,7 +2280,8 @@ instrumentTool(
       params.max_passages !== undefined ? Number(params.max_passages) : undefined,
       params.detect_date as boolean | undefined,
       Boolean(params.crawl),
-      Boolean(params.extract)
+      Boolean(params.extract),
+      Boolean(params.fresh)
     );
     if (!raw) return { content: [{ type: "text" as const, text: content }] };
     const envelope = parseEnvelopeObject(content);

@@ -34,3 +34,21 @@ export function isLikelyBinary(text: string): boolean {
   const total = sample.length;
   return control / total >= 0.05 || replacement / total >= 0.1;
 }
+
+/**
+ * REQ-021g: true when a renderer body is an error page rather than the
+ * requested resource. The reader renderers surface the upstream status inside
+ * the body ("Warning: Target URL returned error 404"), and a maintenance or
+ * unavailable page can arrive with a 200. The head is inspected so a document
+ * that merely discusses HTTP errors is not mistaken for one.
+ */
+export function isErrorPage(text: string): boolean {
+  if (!text) return false;
+  const head = text.slice(0, 2000);
+  if (/\bTarget URL returned error \d{3}\b/i.test(head)) return true;
+  if (/^\s*(?:#+\s*)?(?:error\s+)?5\d{2}\b[^\n]{0,80}\n?\s*(?:service unavailable|internal server error|bad gateway|gateway time-?out)/im.test(head)) {
+    return true;
+  }
+  if (/^\s*(?:#+\s*)?service unavailable\s*$/im.test(head)) return true;
+  return /\b(?:site|service|server) (?:is )?(?:down for|under) (?:scheduled )?maintenance\b/i.test(head);
+}

@@ -218,3 +218,17 @@ export function rawTextFromEnvelope(envelope: Record<string, unknown>): string {
   if (typeof envelope.note === "string") return envelope.note;
   return typeof envelope.message === "string" ? envelope.message : "";
 }
+
+/**
+ * REQ-020d: fold caller-supplied keys the tool does not declare into the
+ * response's `meta.ignored_params` beside the provider-level entries.
+ */
+export function mergeIgnoredParams(text: string, extras: string[]): string {
+  if (extras.length === 0) return text;
+  const envelope = parseEnvelopeObject(text);
+  if (!envelope || envelope.status !== "ok") return text;
+  const meta = { ...((envelope.meta ?? {}) as Record<string, unknown>) };
+  const existing = Array.isArray(meta.ignored_params) ? (meta.ignored_params as string[]) : [];
+  meta.ignored_params = [...new Set([...existing, ...extras])];
+  return `[OK] ${JSON.stringify({ ...envelope, meta })}`;
+}
