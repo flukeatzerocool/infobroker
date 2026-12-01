@@ -3,6 +3,7 @@ import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
+import { applyConstraintParams } from "../query-dialects.js";
 import { languageDisplayName, normalizeLanguageTag } from "../language.js";
 
 const GDELT_API = "https://api.gdeltproject.org/api/v2/doc/doc";
@@ -14,6 +15,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
     format: "json",
     maxrecords: "10",
   });
+  applyConstraintParams(params, options?.constraints);
   // REQ-128: GDELT takes a source-language name, not an ISO tag.
   const sourceLanguage = languageDisplayName(options?.language);
   if (normalizeLanguageTag(options?.language) && sourceLanguage) {

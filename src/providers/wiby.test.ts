@@ -32,6 +32,35 @@ describe("wiby provider", () => {
     mockFetch.mockReset();
   });
 
+  it("prefers the documented /json/ surface", async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("/json/")) {
+        return new Response(
+          JSON.stringify([
+            { URL: "https://example.com/a", Title: "JSON result", Snippet: "from the JSON surface", Description: "" },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(PAGE, { status: 200 });
+    });
+
+    const results = await wiby.search("linux");
+    expect(results).toHaveLength(1);
+    expect(results[0].title).toBe("JSON result");
+    expect(results[0].url).toBe("https://example.com/a");
+  });
+
+  it("falls back to the HTML surface when /json/ is unavailable", async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("/json/")) return new Response("<html>down</html>", { status: 200 });
+      return new Response(PAGE, { status: 200 });
+    });
+
+    const results = await wiby.search("linux");
+    expect(results).toHaveLength(2);
+  });
+
   it("parses the current January-2026 result markup", async () => {
     mockFetch.mockImplementation(async () => new Response(PAGE, { status: 200 }));
 

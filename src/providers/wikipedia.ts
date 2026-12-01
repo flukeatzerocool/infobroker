@@ -23,6 +23,8 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
     format: "json",
     origin: "*",
   });
+  const page = options?.page ?? 1;
+  if (page > 1) params.set("sroffset", String((page - 1) * maxResults));
 
   const resp = await infobrokerFetch(`${wikiApi}?${params.toString()}`, { providerSlug: "wikipedia", signal: options?.signal });
 

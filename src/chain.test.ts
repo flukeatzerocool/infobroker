@@ -106,7 +106,13 @@ describe("ignoredParams", () => {
   });
 
   it("flags page > 1 for providers without pagination support", () => {
-    expect(ignoredParams("wikipedia", { page: 2 })).toEqual(["page"]);
+    expect(ignoredParams("wiktionary", { page: 2 })).toEqual(["page"]);
+  });
+
+  it("does not flag page for providers with an offset (REQ-020d)", () => {
+    for (const slug of ["wikipedia", "mojeek", "arxiv", "semantic_scholar", "openalex", "crossref"]) {
+      expect(ignoredParams(slug, { page: 3 }), slug).toEqual([]);
+    }
   });
 
   it("does not flag page 1 as ignored", () => {
@@ -121,8 +127,8 @@ describe("ignoredParams", () => {
     expect(ignoredParams("wikipedia", { safe_search: "on" })).toEqual([]);
   });
 
-  it("flags content_type for all providers (server-side filter)", () => {
-    expect(ignoredParams("duckduckgo", { content_type: "docs" })).toEqual(["content_type"]);
+  it("does not flag content_type: the server applies it (REQ-020d)", () => {
+    expect(ignoredParams("duckduckgo", { content_type: "docs" })).toEqual([]);
   });
 
   it("does not flag content_type when it is 'all'", () => {

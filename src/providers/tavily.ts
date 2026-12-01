@@ -11,12 +11,18 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   const apiKey = resolveApiKey("tavily");
   if (!apiKey) throw new Error("INFOBROKER_TAVILY_API_KEY not set");
 
+  const body: Record<string, unknown> = { api_key: apiKey, query, max_results: 10, include_answer: false };
+  const sites = options?.constraints?.sites ?? [];
+  if (sites.length > 0) body.include_domains = sites;
+  const days = options?.constraints?.params.days;
+  if (days) body.days = Number(days);
+
   const resp = await infobrokerFetch(TAVILY_API, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ api_key: apiKey, query, max_results: 10, include_answer: false }),
+    body: JSON.stringify(body),
     providerSlug: "tavily",
   signal: options?.signal,
   });

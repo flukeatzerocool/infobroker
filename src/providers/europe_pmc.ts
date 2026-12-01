@@ -3,8 +3,12 @@ import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
+import { applyConstraintParams } from "../query-dialects.js";
 
 const EPMC_API = "https://www.ebi.ac.uk/europepmc/webservices/rest/search";
+// REQ-020a: a small, conservative medical vocabulary; a match enables Europe
+// PMC synonym expansion and a fielded MESH clause.
+const MEDICAL_TERM = /\b(cancer|carcinoma|diabetes|disease|syndrome|infection|therapy|clinical|gene|protein|patient|tumor|tumour|alzheimer|parkinson|asthma|arthritis|virus|vaccine|surgery|cardiac|neuro)\b/i;
 
 async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const params = new URLSearchParams({
@@ -13,6 +17,16 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
     resultType: "lite",
     pageSize: String(options?.max_results ?? 10),
   });
+  applyConstraintParams(params, options?.constraints);
+  // REQ-020a / C3: academic medical queries expand synonyms and pin the
+  // detected term with a MESH field.
+  if (options?.task_type === "academic") {
+    const term = query.match(MEDICAL_TERM)?.[1];
+    if (term) {
+      params.set("synonym", "true");
+      params.set("query", `MESH:"${term}" AND (${query})`);
+    }
+  }
 
   const resp = await infobrokerFetch(`${EPMC_API}?${params.toString()}`, {
     providerSlug: "europe_pmc",

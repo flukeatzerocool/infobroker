@@ -14,9 +14,12 @@ function ssApiKey(): string | undefined {
 }
 
 async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+  const limit = options?.max_results ?? 10;
+  const page = options?.page ?? 1;
   const params = new URLSearchParams({
     query,
-    limit: String(options?.max_results ?? 10),
+    limit: String(limit),
+    offset: String((page - 1) * limit),
     fields: "title,authors,year,venue,externalIds,url,abstract,citationCount",
   });
 

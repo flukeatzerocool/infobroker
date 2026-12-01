@@ -56,6 +56,33 @@ describe("marginalia provider", () => {
     mockFetch.mockReset();
   });
 
+  it("prefers the documented API v2 JSON surface", async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("api2.marginalia-search.com")) {
+        return new Response(
+          JSON.stringify({ results: [{ url: "https://example.com/a", title: "API result", description: "from the API" }] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(PAGE, { status: 200 });
+    });
+
+    const results = await marginalia.search("linux");
+    expect(results).toHaveLength(1);
+    expect(results[0].title).toBe("API result");
+    expect(results[0].snippet).toBe("from the API");
+  });
+
+  it("falls back to HTML when the API is rate-limited", async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("api2.marginalia-search.com")) return new Response("busy", { status: 503 });
+      return new Response(PAGE, { status: 200 });
+    });
+
+    const results = await marginalia.search("linux");
+    expect(results).toHaveLength(2);
+  });
+
   it("parses the current marginalia-search.com markup", async () => {
     mockFetch.mockImplementation(async () => new Response(PAGE, { status: 200 }));
 

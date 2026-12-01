@@ -3,6 +3,7 @@ import type { SearchResult, Provider, SearchOptions, DoiRecord } from "../types.
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
+import { applyConstraintParams } from "../query-dialects.js";
 
 const OPENALEX_API = "https://api.openalex.org/works";
 
@@ -24,7 +25,12 @@ function reconstructAbstract(index: Record<string, number[]> | undefined | null)
 
 async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const perPage = Math.min(Math.max(options?.max_results ?? 10, 1), 50);
-  const params = new URLSearchParams({ search: query, "per-page": String(perPage) });
+  const params = new URLSearchParams({
+    search: query,
+    "per-page": String(perPage),
+    page: String(options?.page ?? 1),
+  });
+  applyConstraintParams(params, options?.constraints);
 
   const resp = await infobrokerFetch(`${OPENALEX_API}?${params.toString()}`, {
     providerSlug: "openalex",

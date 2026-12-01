@@ -230,9 +230,12 @@ gate column matches its requirements' declared gates.
 `search_web` sends one query to every provider that can answer it. Search
 across DuckDuckGo, Wikipedia, academic databases, news, code repositories —
 or describe your task and the server picks the best source. Common operators
-(`site:`, `filetype:`, quoted phrases) pass through to engines that support
-them, a preferred language is honored where a provider allows it, and anything
-the serving provider drops is reported rather than hidden. Pass an array of
+(`site:`, `filetype:`, quoted phrases) reach the engines whose dialect supports
+them, date, domain and file-type constraints are translated into a provider's
+native parameters where one exists, a preferred language is honored where a
+provider allows it, and anything the serving provider drops — or the server
+applies itself, like a content-type filter — is reported rather than hidden.
+Pass an array of
 queries to batch several searches in one call. Ask for a deep read and it
 fetches the top results, then ranks each page's passages against your query,
 so you get the specific text that answers the question instead of links. Pass

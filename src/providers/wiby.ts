@@ -1,4 +1,6 @@
-// @implements REQ-020
+// @implements REQ-020 REQ-024b
+// Wiby exposes a documented JSON surface at /json/; the HTML parser stays as a
+// fallback for the older/degraded markup.
 import * as cheerio from "cheerio";
 import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
@@ -6,9 +8,40 @@ import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
 
 const WIBY_URL = "https://wiby.me/";
+const WIBY_JSON_URL = "https://wiby.me/json/";
 
-async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
-  const resp = await infobrokerFetch(`${WIBY_URL}?q=${encodeURIComponent(query)}`, { providerSlug: "wiby", signal: options?.signal });
+interface WibyJsonRow {
+  URL?: string;
+  Title?: string;
+  Snippet?: string;
+  Description?: string;
+}
+
+async function searchJson(query: string, signal?: AbortSignal): Promise<SearchResult[] | null> {
+  const resp = await infobrokerFetch(`${WIBY_JSON_URL}?q=${encodeURIComponent(query)}`, {
+    providerSlug: "wiby",
+    signal,
+    headers: { Accept: "application/json" },
+  });
+  if (!resp.ok) return null;
+  let rows: WibyJsonRow[];
+  try {
+    rows = (await resp.json()) as WibyJsonRow[];
+  } catch {
+    // Not JSON: the caller falls back to the HTML surface.
+    return null;
+  }
+  if (!Array.isArray(rows)) return null;
+  const raw = rows.slice(0, 10).map((row) => ({
+    title: row.Title || "",
+    url: row.URL || "",
+    snippet: row.Snippet || row.Description || "",
+  }));
+  return normalize(raw, "wiby");
+}
+
+async function searchHtml(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
+  const resp = await infobrokerFetch(`${WIBY_URL}?q=${encodeURIComponent(query)}`, { providerSlug: "wiby", signal });
 
   if (!resp.ok) throw new RetryableError(`Wiby returned HTTP ${resp.status}`, resp.status);
 
@@ -32,6 +65,16 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   });
 
   return normalize(raw, "wiby");
+}
+
+async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+  try {
+    const json = await searchJson(query, options?.signal);
+    if (json !== null) return json;
+  } catch {
+    // The JSON surface is best-effort; the HTML parser remains the fallback.
+  }
+  return searchHtml(query, options?.signal);
 }
 
 async function health(): Promise<{ status: string; avgLatencyMs: number }> {

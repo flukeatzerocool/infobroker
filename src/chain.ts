@@ -4,17 +4,29 @@ import { getDispatchChain, getConfig } from "./config.js";
 // Which of the filter-style options a provider actually honors. Used by
 // REQ-020d to report parameters silently dropped by the serving provider.
 // `max_results` is deliberately absent: it is enforced server-side.
-// `content_type` is a server-side post-filter (never honored by a provider).
+// `content_type` is absent too: the server applies it as a post-filter and
+// reports it under `server_filters` rather than as an ignored parameter.
 export const SUPPORTED_OPTIONS: Record<
   string,
   { time_range?: boolean; page?: boolean; safe_search?: boolean; region?: boolean; language?: boolean }
 > = {
   duckduckgo: { time_range: true, safe_search: true, region: true },
-  wikipedia: { language: true },
+  wikipedia: { language: true, page: true },
   wiktionary: { language: true },
   wikidata: { language: true },
-  gdelt: { language: true },
+  gdelt: { language: true, time_range: true },
   searxng: { language: true },
+  mojeek: { page: true },
+  arxiv: { page: true, time_range: true },
+  semantic_scholar: { page: true },
+  openalex: { page: true, time_range: true },
+  crossref: { page: true, time_range: true },
+  europe_pmc: { time_range: true },
+  github: { time_range: true },
+  hacker_news: { time_range: true },
+  sec_edgar: { time_range: true },
+  exa: { time_range: true },
+  tavily: { time_range: true },
   // Yep reads `region` (location), `time_range`, and `language`; it applies
   // `safe_search` only for the `strict` value, so `off` stays ignored.
   yep: { time_range: true, region: true, language: true },
@@ -30,7 +42,6 @@ export function ignoredParams(
   if (opts.page !== undefined && opts.page > 1 && !supported.page) ignored.push("page");
   if (opts.safe_search === "off" && !supported.safe_search) ignored.push("safe_search");
   if (opts.region && !supported.region) ignored.push("region");
-  if (opts.content_type && opts.content_type !== "all") ignored.push("content_type");
   if (opts.language && !supported.language) ignored.push("language");
   return ignored;
 }

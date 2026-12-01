@@ -3,14 +3,19 @@ import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
+import { applyConstraintParams } from "../query-dialects.js";
 
 const ARXIV_API = "https://export.arxiv.org/api/query";
 
 async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+  const page = options?.page ?? 1;
+  const maxResults = options?.max_results ?? 10;
   const params = new URLSearchParams({
     search_query: query,
-    max_results: String(options?.max_results ?? 10),
+    max_results: String(maxResults),
+    start: String((page - 1) * maxResults),
   });
+  applyConstraintParams(params, options?.constraints);
 
   const resp = await infobrokerFetch(`${ARXIV_API}?${params.toString()}`, { providerSlug: "arxiv", signal: options?.signal });
 

@@ -3,6 +3,7 @@ import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
+import { applyConstraintParams } from "../query-dialects.js";
 
 const SEC_SEARCH_API = "https://efts.sec.gov/LATEST/search-index";
 
@@ -18,6 +19,7 @@ interface EdgarHit {
 
 async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const params = new URLSearchParams({ q: query, forms: "10-K,10-Q,8-K" });
+  applyConstraintParams(params, options?.constraints);
 
   const resp = await infobrokerFetch(`${SEC_SEARCH_API}?${params.toString()}`, {
     providerSlug: "sec_edgar",

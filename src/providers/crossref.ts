@@ -3,6 +3,7 @@ import type { SearchResult, Provider, SearchOptions, DoiRecord } from "../types.
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
+import { applyConstraintParams } from "../query-dialects.js";
 
 const CROSSREF_API = "https://api.crossref.org/works";
 
@@ -76,7 +77,14 @@ function toRecord(item: CrossrefItem): DoiRecord | null {
 
 async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const rows = Math.min(Math.max(options?.max_results ?? 10, 1), 50);
-  const params = new URLSearchParams({ query, rows: String(rows), select: SELECT_FIELDS });
+  const page = options?.page ?? 1;
+  const params = new URLSearchParams({
+    query,
+    rows: String(rows),
+    offset: String((page - 1) * rows),
+    select: SELECT_FIELDS,
+  });
+  applyConstraintParams(params, options?.constraints);
 
   const resp = await infobrokerFetch(`${CROSSREF_API}?${params.toString()}`, {
     providerSlug: "crossref",

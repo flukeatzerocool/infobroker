@@ -1,16 +1,41 @@
-// @implements REQ-020
+// @implements REQ-020 REQ-024b
+// Marginalia API v2 is the documented JSON surface; the HTML parser stays as a
+// fallback. The public key is rate-limited and shared, so a 429/503 falls back.
 import * as cheerio from "cheerio";
 import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError, BotChallengeError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
 
-// The public search moved from search.marginalia.nu (which now redirects) to
-// marginalia-search.com. The old host still resolves, but its markup and the
-// redirect cost a hop per request.
 const MARGINALIA_URL = "https://marginalia-search.com/search";
+const MARGINALIA_API = "https://api2.marginalia-search.com/search";
 
-async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+async function searchJson(query: string, options?: SearchOptions): Promise<SearchResult[] | null> {
+  const params = new URLSearchParams({ query, count: String(options?.max_results ?? 10) });
+  const key = process.env.INFOBROKER_MARGINALIA_API_KEY || "public";
+  const resp = await infobrokerFetch(`${MARGINALIA_API}?${params.toString()}`, {
+    providerSlug: "marginalia",
+    signal: options?.signal,
+    headers: { "API-Key": key },
+  });
+  if (!resp.ok) return null;
+  let data: { results?: Array<{ url?: string; title?: string; description?: string }> };
+  try {
+    data = (await resp.json()) as typeof data;
+  } catch {
+    // Not JSON: the caller falls back to the HTML surface.
+    return null;
+  }
+  if (!Array.isArray(data.results)) return null;
+  const raw = data.results.slice(0, options?.max_results ?? 10).map((row) => ({
+    title: row.title || "",
+    url: row.url || "",
+    snippet: row.description || "",
+  }));
+  return normalize(raw, "marginalia");
+}
+
+async function searchHtml(query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const params = new URLSearchParams({ query, profile: "default" });
 
   const resp = await infobrokerFetch(`${MARGINALIA_URL}?${params.toString()}`, { providerSlug: "marginalia", signal: options?.signal });
@@ -42,6 +67,16 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   }
 
   return normalize(raw, "marginalia");
+}
+
+async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+  try {
+    const json = await searchJson(query, options);
+    if (json !== null) return json;
+  } catch {
+    // The API surface is best-effort; the HTML parser remains the fallback.
+  }
+  return searchHtml(query, options);
 }
 
 async function health(): Promise<{ status: string; avgLatencyMs: number }> {

@@ -59,6 +59,8 @@ export interface SearchResult {
   venue?: string;
   abstract?: string;
   citation_count?: number;
+  /** REQ-020: provider-reported total matches for the query, when it supplies one. */
+  total_results?: number;
 }
 
 export interface ProviderConfig {
@@ -622,6 +624,10 @@ export interface SearchOptions {
    * call; it never crosses the MCP boundary.
    */
   signal?: AbortSignal;
+  /** REQ-140: the provider-dialect constraints compiled before dispatch. */
+  constraints?: import("./query-dialects.js").QueryConstraints;
+  /** REQ-020a: the resolved task type, so a provider can adapt (e.g. synonyms). */
+  task_type?: string;
 }
 
 export interface AnalysisConfig {

@@ -11,13 +11,19 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   const apiKey = resolveApiKey("exa");
   if (!apiKey) throw new Error("INFOBROKER_EXA_API_KEY not set");
 
+  const body: Record<string, unknown> = { query, numResults: 10, useAutoprompt: true };
+  const sites = options?.constraints?.sites ?? [];
+  if (sites.length > 0) body.includeDomains = sites;
+  const startPublishedDate = options?.constraints?.params.startPublishedDate;
+  if (startPublishedDate) body.startPublishedDate = startPublishedDate;
+
   const resp = await infobrokerFetch(EXA_API, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "x-api-key": apiKey,
     },
-    body: JSON.stringify({ query, numResults: 10, useAutoprompt: true }),
+    body: JSON.stringify(body),
     providerSlug: "exa",
   signal: options?.signal,
   });

@@ -3,11 +3,13 @@ import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
+import { applyConstraintParams } from "../query-dialects.js";
 
 const HN_API = "https://hn.algolia.com/api/v1/search";
 
 async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const params = new URLSearchParams({ query, tags: "story", hitsPerPage: "10" });
+  applyConstraintParams(params, options?.constraints);
 
   const resp = await infobrokerFetch(`${HN_API}?${params.toString()}`, {
     providerSlug: "hacker_news",

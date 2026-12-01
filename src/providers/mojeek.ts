@@ -9,6 +9,8 @@ const MOJEEK_URL = "https://www.mojeek.com/search";
 
 async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const params = new URLSearchParams({ q: query });
+  const page = options?.page ?? 1;
+  if (page > 1) params.set("s", String((page - 1) * 10));
 
   const resp = await infobrokerFetch(`${MOJEEK_URL}?${params.toString()}`, { providerSlug: "mojeek", signal: options?.signal });
 
