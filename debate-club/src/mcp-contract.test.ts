@@ -228,7 +228,10 @@ test("search_web reports the selected task type and honors the override", async 
   });
   const forcedBody = expectOk(forced.text);
   expect((forcedBody.meta as Record<string, unknown>).task_type).toBe("academic");
-  expect(academicChain).toContain(providerOf(forcedBody));
+  // REQ-020a: the academic chain may answer as a merged fan-out ("academic")
+  // or as a single member provider.
+  const forcedServed = providerOf(forcedBody);
+  expect(forcedServed === "academic" || academicChain.includes(forcedServed)).toBe(true);
 
   // Automatic scholarly routing: a bare DOI classifies academic with no
   // provider hint. This is the classifier regression guard.
@@ -239,7 +242,8 @@ test("search_web reports the selected task type and honors the override", async 
   });
   const doiBody = expectOk(doi.text);
   expect((doiBody.meta as Record<string, unknown>).task_type).toBe("academic");
-  expect(academicChain).toContain(providerOf(doiBody));
+  const doiServed = providerOf(doiBody);
+  expect(doiServed === "academic" || academicChain.includes(doiServed)).toBe(true);
 });
 
 test("fetch_page renders through the pinned renderer", async () => {

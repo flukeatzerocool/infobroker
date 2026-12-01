@@ -15,6 +15,16 @@
   ],
   "entries": [
     {
+      "host": "api.semanticscholar.org",
+      "method": "GET",
+      "path_regex": "^/graph/v1/paper/.+/(citations|references)$",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"data\":[]}"
+    },
+    {
       "host": "en.wikipedia.org",
       "method": "GET",
       "path_regex": "^/w/api\\.php",

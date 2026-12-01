@@ -15,6 +15,9 @@ import { corroborate, UnusableProviderError } from "./corroborate.js";
 import { snapshotSource } from "./preservation.js";
 import { ignoredParams, selectChain, demoteQuotaWarnings, crossTaskFallbackChain, preferLanguageCapable, languageUnsupportedProviders, rescueChain, orderByHealth, appendReserveChain } from "./chain.js";
 import { ignoredOperators, parseQuery } from "./query.js";
+import { compileQuery } from "./query-dialects.js";
+import { academicFanoutSlugs, mergeAcademicGroups } from "./academic-merge.js";
+import { snowballFromSeed } from "./snowball.js";
 import { shouldCooldown, markCooldown, inCooldown, cooldownRemainingMs, cooldownDurationMs, activeCooldowns, circuitState, circuitOpenCount, markCircuitSuccess, panicPick, resetCircuit } from "./cooldown.js";
 import { decideCircuit, DEFAULT_CIRCUIT_POLICY, type CircuitErrorClass, type CircuitPolicyConfig } from "./circuit-policy.js";
 import { recordAttempt, recordTool, callLogTarget } from "./call-log.js";
@@ -310,6 +313,182 @@ async function doWebSearch(
 
   const config = getConfig();
 
+  // Task-type resolution and query parsing run before the mode branches and KB
+  // recall so every successful path reports the same request metadata
+  // (REQ-020a, REQ-020d, REQ-124, REQ-131).
+  const resolvedTaskType = resolveTaskType(query, taskTypeOverride);
+  if (resolvedTaskType.error) {
+    return `[ERROR] ${json(err("none", "invalid_input", resolvedTaskType.error.message, resolvedTaskType.error.remediation))}`;
+  }
+  const taskType = resolvedTaskType.taskType;
+  const direction = (providers: string[]) =>
+    buildDirection({ taskType, taskTypeOverride, audience, language, maxResults, deep, research, providers });
+  const parsedQuery = parseQuery(Array.isArray(query) ? query[0] ?? "" : String(query));
+
+  // REQ-076a: blend keeps the KB rows as a seed for the external response
+  // instead of replacing it. `kbRecall` reports which path the request took.
+  let kbCached: SearchResult[] = [];
+  let kbRecall: KbRecallState = deep ? "not_applicable" : "unavailable";
+  let chain: string[] = [];
+  let primarySlug = "";
+  const attemptTrail: Array<{ provider: string; outcome: string; ms?: number }> = [];
+
+  // REQ-020g/REQ-020h/REQ-064/REQ-076a/REQ-097/REQ-124/REQ-133: one filter
+  // stage and one response stage. Every successful search path funnels through
+  // them, so no path can skip content policy, the blocklist, domain policy, the
+  // KB blend, processing provenance, direction, or ignored-parameter reporting.
+  interface FinalizedResults {
+    results: SearchResult[];
+    blockedCount: number;
+    domainPolicyResult: { kept: SearchResult[]; excluded: number; matched: number };
+    collapsedCount: number;
+    kbMeta: Record<string, unknown>;
+    policyNote?: Record<string, unknown>;
+  }
+
+  const finalizeResults = async (
+    slug: string,
+    input: SearchResult[],
+    options: { reorder?: boolean; blend?: boolean; policy?: boolean; kb?: boolean } = {},
+  ): Promise<FinalizedResults> => {
+    let filtered = input;
+    let policyNote: Record<string, unknown> | undefined;
+    if (options.policy !== false) {
+      // REQ-097: search results are assessed before storage; in the strictest
+      // mode flagged results are also withheld from the response.
+      let policyFlags = 0;
+      if (policyMode() !== "off") {
+        const partitioned = await Promise.all(
+          filtered.map(async (r) => ({ r, policy: await checkContent(`${r.title}\n${r.snippet}`, r.url) }))
+        );
+        policyFlags = partitioned.filter((p) => p.policy.flagged).length;
+        const storable = partitioned.filter((p) => disposition(p.policy.flagged) !== "refuse");
+        const refused = partitioned.filter((p) => disposition(p.policy.flagged) === "refuse").map((p) => p.r);
+        if (refused.length > 0) {
+          filtered = filtered.filter((r) => !refused.includes(r));
+        }
+        autoIndex(storable.map((p) => p.r), slug, undefined, undefined, query, timeRange);
+      } else {
+        autoIndex(filtered, slug, undefined, undefined, query, timeRange);
+      }
+      policyNote = policyMeta(policyFlags, policyMode());
+    }
+
+    // REQ-020h: remove blocklisted hosts before ordering, and report the count.
+    const sourceQuality = config.source_quality;
+    const blocked = filterBlocked(filtered, sourceQuality);
+    filtered = blocked.kept;
+    const blockedCount = blocked.blocked;
+
+    // REQ-020h: the caller's domain policy sits on top of the configured
+    // blocklist. Restrict filters; prefer boosts and leaves every result.
+    const domainPolicyResult = applyDomainPolicy(filtered, domainPolicy);
+    filtered = domainPolicyResult.kept;
+
+    const reorder = options.reorder !== false;
+    let collapsedCount = 0;
+    let kbMeta: Record<string, unknown> = options.kb === false ? {} : blendResponseMeta({
+      kbRecall,
+      externalCount: filtered.length,
+      finalCount: filtered.length,
+      duplicates: 0,
+    });
+    if (reorder) {
+      // REQ-020g/REQ-020h: collapse results expressing the same content across
+      // providers and order survivors by semantic relevance adjusted by source
+      // quality. The quality path passes reorder:false to keep RRF order.
+      const beforeReconcile = filtered.length;
+      filtered = reconcileResults(filtered, query, undefined, {
+        qualityWeight: sourceQuality?.enabled === false ? 0 : (sourceQuality?.weight ?? 0.15),
+        qualityScore: (result) =>
+          qualityScore(result.url, sourceQuality) +
+          (domainPolicy?.mode === "prefer" && matchesPolicy(result.url, domainPolicy) ? 0.5 : 0),
+      });
+      collapsedCount = Math.max(0, beforeReconcile - filtered.length);
+
+      // REQ-076a: blend appends the cached KB rows the external tier did not
+      // return. An external row wins a URL duplicate because it is fresher.
+      const blended = options.blend === false
+        ? { results: filtered, duplicates: 0 }
+        : mergeKnowledgeBaseResults(filtered, kbCached);
+      // REQ-020g: collapse consumes the provider headroom before the caller's
+      // maximum is applied, and the blend is ordered without collapsing across
+      // tiers. REQ-020h: the quality weights apply to cached rows too.
+      const ordered = orderByRelevance(blended.results, query, {
+        qualityWeight: sourceQuality?.enabled === false ? 0 : (sourceQuality?.weight ?? 0.15),
+        qualityScore: (result) => qualityScore(result.url, sourceQuality),
+      });
+      filtered = ordered.slice(0, maxResults);
+      const kbInFinal = filtered.filter((result) => result.provider === "knowledge_base").length;
+      if (!(options.kb === false)) {
+        kbMeta = blendResponseMeta({
+          kbRecall,
+          externalCount: filtered.length - kbInFinal,
+          finalCount: filtered.length,
+          duplicates: blended.duplicates,
+        });
+      }
+    } else {
+      filtered = filtered.slice(0, maxResults);
+    }
+
+    return { results: filtered, blockedCount, domainPolicyResult, collapsedCount, kbMeta, policyNote };
+  };
+
+  const finalizeResponse = (args: {
+    slug: string;
+    results: SearchResult[];
+    elapsed: number;
+    finalized: FinalizedResults;
+    directionBlock: ReturnType<typeof buildDirection>;
+    processing?: ReturnType<typeof processingForUrls>;
+    ignoredSlug?: string;
+    ignoredParamsOverride?: string[];
+    languageChain?: string[];
+    rescued?: string[];
+    showAttempts?: boolean;
+    fallbackUsed?: boolean;
+    includeProviderMeta?: boolean;
+    extraMeta?: Record<string, unknown>;
+  }): string => {
+    const finalized = args.finalized;
+    const processing = args.processing ?? processingForUrls(args.results.map((result) => result.url), finalized.collapsedCount);
+    const languageUnsupported = languageUnsupportedProviders(args.languageChain ?? [], args.slug, language);
+    const meta: Record<string, unknown> = {
+      query_time_ms: args.elapsed,
+      fallback_used: args.fallbackUsed ?? args.slug !== primarySlug,
+      direction: args.directionBlock,
+      processing,
+      // REQ-020d: a filter the server applied itself is reported as applied,
+      // not as a provider-ignored parameter.
+      ...(contentType && contentType !== "all" ? { server_filters: { content_type: contentType } } : {}),
+      ...finalized.kbMeta,
+      ...(config.source_quality?.enabled !== false ? { blocked_count: finalized.blockedCount } : {}),
+      ...(finalized.policyNote ?? {}),
+      ...(finalized.domainPolicyResult && (finalized.domainPolicyResult.excluded > 0 || finalized.domainPolicyResult.matched > 0)
+        ? { include_domains: { mode: domainPolicy?.mode ?? "restrict", matched: finalized.domainPolicyResult.matched, excluded: finalized.domainPolicyResult.excluded } }
+        : {}),
+      ...(languageUnsupported.length > 0 ? { language_unsupported: languageUnsupported } : {}),
+      ...(args.rescued && args.rescued.length > 0 ? { rescued_providers: args.rescued } : {}),
+      ...(args.showAttempts && attemptTrail.length > 0 ? { attempts: attemptTrail } : {}),
+      ...(args.extraMeta ?? {}),
+      ...(analyze && args.results.length > 0 ? { analysis: analyzeResults(args.results, config.analysis) } : {}),
+    };
+    if (args.includeProviderMeta !== false) {
+      meta.task_type = taskType;
+      meta.quota_remaining = checkQuota(args.slug, config.providers[args.slug]?.rate_limit).daily.remaining;
+      meta.ignored_params = args.ignoredParamsOverride ?? [
+        ...ignoredParams(args.ignoredSlug ?? args.slug, { safe_search: safeSearch, time_range: timeRange, page, content_type: contentType, region, language }),
+        ...(fresh === true && collection ? ["collection"] : []),
+      ];
+      meta.ignored_operators = ignoredOperators(args.ignoredSlug ?? args.slug, parsedQuery);
+    } else if (args.ignoredParamsOverride) {
+      meta.ignored_params = args.ignoredParamsOverride;
+      meta.ignored_operators = [];
+    }
+    return `[OK] ${json(ok(args.slug, args.results, meta))}`;
+  };
+
   if (suggest) {
     let lastErr: string | null = null;
     for (const [slug, provider] of Object.entries(PROVIDERS)) {
@@ -324,12 +503,19 @@ async function doWebSearch(
         const ordered = ranked.length > 0
           ? [...ranked.map((r) => suggestions[r.index]), ...suggestions.filter((_, i) => !rankedIndexes.has(i))]
           : suggestions;
-        return `[OK] ${json({
-          status: "ok",
-          provider: slug,
-          results: ordered.map((s) => ({ title: s, url: "", snippet: s })),
-          meta: { query_time_ms: 0, fallback_used: false },
-        })}`;
+        const results: SearchResult[] = ordered.map((s) => ({ title: s, url: "", snippet: s }));
+        const finalized = await finalizeResults(slug, results, { policy: false, reorder: false, kb: false });
+        return finalizeResponse({
+          slug,
+          results: finalized.results,
+          elapsed: 0,
+          finalized,
+          directionBlock: direction(getDispatchChain(taskType)),
+          processing: processingForUrls([], 0),
+          ignoredParamsOverride: [],
+          fallbackUsed: false,
+          includeProviderMeta: false,
+        });
       } catch (e) {
         lastErr = e instanceof Error ? e.message : String(e);
       }
@@ -341,12 +527,19 @@ async function doWebSearch(
     const suggestions = await collectSuggestions(query);
     const maxExpansions = config.expand?.max_expansions;
     const expansions = deriveExpansions(query, suggestions, maxExpansions);
-    return `[OK] ${json({
-      status: "ok",
-      provider: "duckduckgo",
-      results: expansions.map((s) => ({ title: s, url: "", snippet: s })),
-      meta: { query_time_ms: 0, fallback_used: false },
-    })}`;
+    const results: SearchResult[] = expansions.map((s) => ({ title: s, url: "", snippet: s }));
+    const finalized = await finalizeResults("duckduckgo", results, { policy: false, reorder: false, kb: false });
+    return finalizeResponse({
+      slug: "duckduckgo",
+      results: finalized.results,
+      elapsed: 0,
+      finalized,
+      directionBlock: direction(getDispatchChain(taskType)),
+      processing: processingForUrls([], 0),
+      ignoredParamsOverride: [],
+      fallbackUsed: false,
+      includeProviderMeta: false,
+    });
   }
 
   // REQ-020f: research compile — one call fans out to N derived variants,
@@ -366,17 +559,22 @@ async function doWebSearch(
         taskTypeOverride, collection, undefined, domainPolicy
       );
     });
-    return `[OK] ${json({
-      status: "ok",
-      provider: "research",
-      query,
-      // REQ-020i: a research envelope has no top-level results; the grouped
-      // payload is `groups`. The empty array keeps a batch element mergeable.
+    const finalized = await finalizeResults("research", [], { policy: false, reorder: false, kb: false });
+    return finalizeResponse({
+      slug: "research",
       results: [],
-      groups,
-      meta: {
-        query_time_ms: 0,
-        fallback_used: false,
+      elapsed: 0,
+      finalized,
+      directionBlock: direction(getDispatchChain(taskType)),
+      processing: processingForUrls([], 0),
+      ignoredParamsOverride: [],
+      fallbackUsed: false,
+      includeProviderMeta: false,
+      extraMeta: {
+        query,
+        // REQ-020i: a research envelope has no top-level results; the grouped
+        // payload is `groups`. The empty array keeps a batch element mergeable.
+        groups,
         research: true,
         kb_recall: "not_applicable",
         variants: groups.length,
@@ -384,22 +582,8 @@ async function doWebSearch(
           ? { analysis: analyzeResults(groups.flatMap((group) => group.results), config.analysis) }
           : {}),
       },
-    })}`;
+    });
   }
-
-  // Task-type resolution and query parsing run before KB recall so a cache
-  // hit reports the same request metadata as a cache miss (REQ-020a,
-  // REQ-020d, REQ-124).
-  const resolvedTaskType = resolveTaskType(query, taskTypeOverride);
-  if (resolvedTaskType.error) {
-    return `[ERROR] ${json(err("none", "invalid_input", resolvedTaskType.error.message, resolvedTaskType.error.remediation))}`;
-  }
-  const taskType = resolvedTaskType.taskType;
-  // REQ-131: the direction block reports the requirement this call executes.
-  // The provider pool is filled per return path, because the chain is resolved
-  // after the knowledge-base recall step.
-  const direction = (providers: string[]) =>
-    buildDirection({ taskType, taskTypeOverride, audience, language, maxResults, deep, research, providers });
 
   // REQ-131: two equally supported requirements that reach different sources are
   // a choice, not a search. The response names both, performs no outbound call,
@@ -408,13 +592,13 @@ async function doWebSearch(
     const candidates = ambiguousRequirements(classifyTaskCandidates(String(query)), getDispatchChain, MIN_SIGNAL_SCORE);
     if (candidates) {
       const pool = [...new Set(candidates.flatMap((candidate) => candidate.providers))];
-      return `[OK] ${json(ok("none", [], {
-        query_time_ms: 0,
-        fallback_used: false,
-        no_results: true,
-        deferred_choice: true,
-        task_type: "undetermined",
-        direction: buildDirection({
+      const deferred = await finalizeResults("none", [], { policy: false, reorder: false, kb: false });
+      return finalizeResponse({
+        slug: "none",
+        results: [],
+        elapsed: 0,
+        finalized: deferred,
+        directionBlock: buildDirection({
           taskType: "undetermined",
           taskTypeOverride,
           audience,
@@ -425,18 +609,15 @@ async function doWebSearch(
           providers: pool,
           ambiguousCandidates: candidates,
         }),
-        ignored_params: [],
-      }))}`;
+        processing: processingForUrls([], 0),
+        ignoredParamsOverride: [],
+        fallbackUsed: false,
+        includeProviderMeta: false,
+        extraMeta: { no_results: true, deferred_choice: true, task_type: "undetermined" },
+      });
     }
   }
-  const parsedQuery = parseQuery(Array.isArray(query) ? query[0] ?? "" : String(query));
 
-  // REQ-076a: blend keeps the KB rows as a seed for the external response
-  // instead of replacing it. `kbRecall` reports which path the request took.
-  let kbCached: SearchResult[] = [];
-  // REQ-076a: a deep request reports recall as not applicable even when no KB is
-  // configured; a plain search reports the KB state instead.
-  let kbRecall: KbRecallState = deep ? "not_applicable" : "unavailable";
   if (isKbConfigured()) {
     if (deep || research) {
       kbRecall = "not_applicable";
@@ -472,30 +653,35 @@ async function doWebSearch(
           // REQ-020h: the blocklist applies to stored results too, so a cached
           // page from an excluded domain cannot bypass the policy.
           const kbKept = kbMapped.filter((r) => !isBlocked(r.url, config.source_quality));
-          const kbBlocked = kbMapped.length - kbKept.length;
           if (kbKept.length > 0) {
             kbRecall = fresh === "blend" ? "blended" : "hit";
             if (fresh === false) {
               const kbProvider = "knowledge_base";
               // REQ-020h: stored hits take the same source-quality ordering as
               // external results, and the block-maximum slice applies after it.
-              const kbOrdered = reconcileResults(kbKept, query, undefined, {
-                qualityWeight: config.source_quality?.enabled === false ? 0 : (config.source_quality?.weight ?? 0.15),
-                qualityScore: (result) => qualityScore(result.url, config.source_quality),
-              }).slice(0, maxResults);
-              return `[OK] ${json(ok(kbProvider, kbOrdered, {
-                query_time_ms: 0,
-                fallback_used: false,
-                task_type: taskType,
-                direction: direction(getDispatchChain(taskType)),
-                quota_remaining: undefined,
-                kb_recall: kbRecall,
-                kb_results: kbOrdered.length,
-                ignored_params: ignoredParams(kbProvider, { safe_search: safeSearch, time_range: timeRange, page, content_type: contentType, region, language }),
-                ignored_operators: ignoredOperators(kbProvider, parsedQuery),
-                ...(config.source_quality?.enabled !== false ? { blocked_count: kbBlocked } : {}),
-                ...(analyze && kbOrdered.length > 0 ? { analysis: analyzeResults(kbOrdered, config.analysis) } : {}),
-              }))}`;
+              // REQ-133: cached rows report as served from the cache.
+              const finalized = await finalizeResults(kbProvider, kbMapped, { policy: false, blend: false, kb: false });
+              const processing = buildProcessing(
+                finalized.results.map((result) => processingEntry({ url: result.url, served: "cache", freshness: "stable" })),
+                finalized.collapsedCount,
+              );
+              return finalizeResponse({
+                slug: kbProvider,
+                results: finalized.results,
+                elapsed: 0,
+                finalized,
+                directionBlock: direction(getDispatchChain(taskType)),
+                processing,
+                fallbackUsed: false,
+                includeProviderMeta: false,
+                extraMeta: {
+                  task_type: taskType,
+                  kb_recall: kbRecall,
+                  kb_results: finalized.results.length,
+                  ignored_params: ignoredParams(kbProvider, { safe_search: safeSearch, time_range: timeRange, page, content_type: contentType, region, language }),
+                  ignored_operators: ignoredOperators(kbProvider, parsedQuery),
+                },
+              });
             }
             kbCached = kbKept;
           }
@@ -506,8 +692,6 @@ async function doWebSearch(
       }
     }
   }
-
-  let chain: string[];
 
   if (preferredProvider && !config.providers[preferredProvider]?.enabled) {
     // REQ-015: a disabled or undeclared provider is removed from dispatch and
@@ -573,7 +757,7 @@ async function doWebSearch(
   // Audit quota exhaustion once per provider per session, not on every attempt.
   const quotaAudited = new Set<string>();
 
-  const primarySlug = chain[0];
+  primarySlug = chain[0] ?? "";
   // REQ-038a: when every provider is open, proceed with the most likely to
   // answer instead of failing the whole request. Its open state is bypassed
   // for this one panic probe.
@@ -587,7 +771,6 @@ async function doWebSearch(
       )
     : undefined;
   if (panicSlug) chain = [panicSlug, ...chain.filter((slug) => slug !== panicSlug)];
-  const attemptTrail: Array<{ provider: string; outcome: string; ms?: number }> = [];
   const hedgeConf = config.output;
   const hedgeEnabled = hedgeConf.hedge_enabled !== false;
   const hedgeMinMs = hedgeConf.hedge_min_delay_ms ?? 200;
@@ -649,8 +832,19 @@ async function doWebSearch(
 
       // REQ-073: ask for headroom so normalized-out rows do not consume the
       // caller's requested maximum; slice after the provider has normalized.
-      const providerOpts: SearchOptions = { ...opts, max_results: requestLimit(maxResults), signal };
-      const doCall = async (): Promise<SearchResult[]> => provider.search(query, providerOpts);
+      // REQ-124/REQ-140: compile the raw query into the provider's dialect. A
+      // provider receives only the syntax and structured constraints it can
+      // honor; the response still reports the stripped operators.
+      const compiled = compileQuery(String(query), slug, timeRange);
+      const providerQuery = compiled.query;
+      const providerOpts: SearchOptions = {
+        ...opts,
+        max_results: requestLimit(maxResults),
+        signal,
+        constraints: compiled.constraints,
+        task_type: taskType,
+      };
+      const doCall = async (): Promise<SearchResult[]> => provider.search(providerQuery, providerOpts);
 
       const timeoutMs = config.providers[slug]?.timeout;
       // REQ-030: every outbound request is throttled, retries included, and the
@@ -771,19 +965,30 @@ async function doWebSearch(
         lambda: config.quality?.mmr_lambda ?? 0.7,
       });
       const elapsed = Date.now() - started;
-      return `[OK] ${json(ok("fusion", fused, {
-        query_time_ms: elapsed,
-        fallback_used: groups.length > 1,
-        task_type: taskType,
-        direction: direction(chain),
-        quality: {
-          mode: "quality",
-          providers: groups.map((group) => group.provider),
-          max_latency_ms: maxLatency,
-          within_latency: elapsed <= maxLatency,
+      for (const result of fused) result.provider = result.provider ?? "fusion";
+      // REQ-020g/REQ-020h/REQ-097: quality keeps RRF order and `found_by`, but
+      // still runs the filter and report stages (policy, blocklist, domain
+      // policy, auto-index) without reordering.
+      const finalized = await finalizeResults("fusion", fused, { reorder: false, blend: false, kb: false });
+      return finalizeResponse({
+        slug: "fusion",
+        results: finalized.results,
+        elapsed,
+        finalized,
+        directionBlock: direction(chain),
+        processing: processingForUrls(finalized.results.map((result) => result.url), finalized.collapsedCount),
+        ignoredSlug: groups[0]!.provider,
+        fallbackUsed: groups.length > 1,
+        showAttempts: true,
+        extraMeta: {
+          quality: {
+            mode: "quality",
+            providers: groups.map((group) => group.provider),
+            max_latency_ms: maxLatency,
+            within_latency: elapsed <= maxLatency,
+          },
         },
-        ...(attemptTrail.length > 0 ? { attempts: attemptTrail } : {}),
-      }))}`;
+      });
     }
   }
 
@@ -791,75 +996,12 @@ async function doWebSearch(
   // "the serving provider was not the chain's first-choice provider" (the
   // hedge raced ahead of the primary), not merely "a provider errored".
   const buildSuccess = async (slug: string, filtered: SearchResult[], elapsed: number, rescued: string[] = []): Promise<string> => {
-    const rescueMeta = rescued.length > 0 ? { rescued_providers: rescued } : {};
-    // REQ-128: every selected provider that cannot honor the requested language.
-    const languageUnsupported = languageUnsupportedProviders(chain, slug, language);
     for (const result of filtered) {
       result.provider = result.provider ?? slug;
     }
-    // REQ-097: search results are assessed before storage; in the strictest
-    // mode flagged results are also withheld from the response.
-    let policyFlags = 0;
-    if (policyMode() !== "off") {
-      const partitioned = await Promise.all(
-        filtered.map(async (r) => ({ r, policy: await checkContent(`${r.title}\n${r.snippet}`, r.url) }))
-      );
-      policyFlags = partitioned.filter((p) => p.policy.flagged).length;
-      const storable = partitioned.filter((p) => disposition(p.policy.flagged) !== "refuse");
-      const blocked = partitioned.filter((p) => disposition(p.policy.flagged) === "refuse").map((p) => p.r);
-      if (blocked.length > 0) {
-        filtered = filtered.filter((r) => !blocked.includes(r));
-      }
-      autoIndex(storable.map((p) => p.r), slug, undefined, undefined, query, timeRange);
-    } else {
-      autoIndex(filtered, slug, undefined, undefined, query, timeRange);
-    }
-    const policyNote = policyMeta(policyFlags, policyMode());
-
-    // REQ-020h: remove blocklisted hosts before ordering, and report the count.
-    const sourceQuality = config.source_quality;
-    const blocked = filterBlocked(filtered, sourceQuality);
-    filtered = blocked.kept;
-    const blockedCount = blocked.blocked;
-
-    // REQ-020h: the caller's domain policy sits on top of the configured
-    // blocklist. Restrict filters; prefer boosts and leaves every result.
-    const domainPolicyResult = applyDomainPolicy(filtered, domainPolicy);
-    filtered = domainPolicyResult.kept;
-
-    // REQ-020g/REQ-020h: collapse results expressing the same content across
-    // providers and order survivors by semantic relevance adjusted by source
-    // quality. With no quality configuration this is the previous behavior.
-    const beforeReconcile = filtered.length;
-    filtered = reconcileResults(filtered, query, undefined, {
-      qualityWeight: sourceQuality?.enabled === false ? 0 : (sourceQuality?.weight ?? 0.15),
-      qualityScore: (result) =>
-        qualityScore(result.url, sourceQuality) +
-        (domainPolicy?.mode === "prefer" && matchesPolicy(result.url, domainPolicy) ? 0.5 : 0),
-    });
-    // REQ-133: the number reconciliation collapsed is the processing block's
-    // collapsed total; per-entry attribution is not recoverable.
-    const collapsedCount = Math.max(0, beforeReconcile - filtered.length);
-
-    // REQ-076a: blend appends the cached KB rows the external tier did not
-    // return. An external row wins a URL duplicate because it is fresher; the
-    // displaced KB rows are counted, not silently dropped.
-    const blended = mergeKnowledgeBaseResults(filtered, kbCached);
-    // REQ-020g: collapse consumes the provider headroom before the caller's
-    // maximum is applied, and the blend is ordered without collapsing across
-    // tiers. REQ-020h: the quality weights apply to cached rows too.
-    const ordered = orderByRelevance(blended.results, query, {
-      qualityWeight: sourceQuality?.enabled === false ? 0 : (sourceQuality?.weight ?? 0.15),
-      qualityScore: (result) => qualityScore(result.url, sourceQuality),
-    });
-    const finalResults = ordered.slice(0, maxResults);
-    const kbInFinal = finalResults.filter((result) => result.provider === "knowledge_base").length;
-    const kbMeta = blendResponseMeta({
-      kbRecall,
-      externalCount: finalResults.length - kbInFinal,
-      finalCount: finalResults.length,
-      duplicates: blended.duplicates,
-    });
+    // REQ-020g/020h/064/076a/097: one filter stage for the normal and deep
+    // paths; the response stage below adds the shared provenance metadata.
+    const finalized = await finalizeResults(slug, filtered);
 
     if (deep) {
       const deepConf = config.deep ?? { max_pages: 3, max_total_pages: 8, concurrency: 4, early_exit_score: 0.3, max_ms: 8000, detect_date: false };
@@ -868,7 +1010,7 @@ async function doWebSearch(
       const renderers = getDispatchChain("content_fetch");
       const deepMeta = await deepRead(
         query,
-        finalResults,
+        finalized.results,
         deepConf,
         config.fetch?.passage_size ?? 250,
         config.fetch?.max_passages ?? 6,
@@ -923,57 +1065,66 @@ async function doWebSearch(
         }
       );
       if (deepBudget) deepBudget.remaining -= deepMeta.pages_read;
-      return `[OK] ${json(ok(slug, deepMeta.results, {
-        query_time_ms: elapsed,
-        fallback_used: slug !== primarySlug,
-        task_type: taskType,
-        quota_remaining: checkQuota(slug, config.providers[slug]?.rate_limit).daily.remaining,
-        ignored_params: [
-          ...ignoredParams(slug, { safe_search: safeSearch, time_range: timeRange, page, content_type: contentType, region, language }),
-          ...(fresh === true && collection ? ["collection"] : []),
-        ],
-        ignored_operators: ignoredOperators(slug, parsedQuery),
-        ...(languageUnsupported.length > 0 ? { language_unsupported: languageUnsupported } : {}),
-        deep: true,
-        ...rescueMeta,
-        direction: direction(chain),
-        pages_read: deepMeta.pages_read,
-        ...(slug !== primarySlug ? { attempts: attemptTrail } : {}),
-        processing: processingForUrls(deepMeta.results.map((result) => result.url), collapsedCount),
-        ...(domainPolicyResult && (domainPolicyResult.excluded > 0 || domainPolicyResult.matched > 0)
-          ? { include_domains: { mode: domainPolicy?.mode ?? "restrict", matched: domainPolicyResult.matched, excluded: domainPolicyResult.excluded } }
-          : {}),
-        ...kbMeta,
-        ...(config.source_quality?.enabled !== false ? { blocked_count: blockedCount } : {}),
-        ...(analyze && deepMeta.results.length > 0 ? { analysis: analyzeResults(deepMeta.results, config.analysis) } : {}),
-        ...(policyNote ?? {}),
-      }))}`;
+      return finalizeResponse({
+        slug,
+        results: deepMeta.results,
+        elapsed,
+        finalized,
+        directionBlock: direction(chain),
+        languageChain: chain,
+        processing: processingForUrls(deepMeta.results.map((result) => result.url), finalized.collapsedCount),
+        rescued,
+        showAttempts: slug !== primarySlug,
+        extraMeta: { deep: true, pages_read: deepMeta.pages_read },
+      });
     }
 
-    return `[OK] ${json(ok(slug, finalResults, {
-      query_time_ms: elapsed,
-      fallback_used: slug !== primarySlug,
-      task_type: taskType,
-      quota_remaining: checkQuota(slug, config.providers[slug]?.rate_limit).daily.remaining,
-      ignored_params: [
-        ...ignoredParams(slug, { safe_search: safeSearch, time_range: timeRange, page, content_type: contentType, region, language }),
-        ...(fresh === true && collection ? ["collection"] : []),
-      ],
-      ignored_operators: ignoredOperators(slug, parsedQuery),
-      ...(languageUnsupported.length > 0 ? { language_unsupported: languageUnsupported } : {}),
-      ...rescueMeta,
-      ...(slug !== primarySlug ? { attempts: attemptTrail } : {}),
-      ...kbMeta,
-      ...(config.source_quality?.enabled !== false ? { blocked_count: blockedCount } : {}),
-      ...(analyze && finalResults.length > 0 ? { analysis: analyzeResults(finalResults, config.analysis) } : {}),
-      direction: direction(chain),
-      processing: processingForUrls(finalResults.map((result) => result.url), collapsedCount),
-      ...(domainPolicyResult && (domainPolicyResult.excluded > 0 || domainPolicyResult.matched > 0)
-        ? { include_domains: { mode: domainPolicy?.mode ?? "restrict", matched: domainPolicyResult.matched, excluded: domainPolicyResult.excluded } }
-        : {}),
-      ...(policyNote ?? {}),
-    }))}`;
+    return finalizeResponse({
+      slug,
+      results: finalized.results,
+      elapsed,
+      finalized,
+      directionBlock: direction(chain),
+      languageChain: chain,
+      rescued,
+      showAttempts: slug !== primarySlug,
+    });
   };
+
+  // REQ-020a / D-072: an academic query fans out to the bounded scholarly trio
+  // in parallel and merges by identifier before the shared filter stage. A
+  // seed query also snowballs into its citations and references.
+  if (taskType === "academic" && !preferredProvider && !deep) {
+    const fanout = academicFanoutSlugs(chain).filter((slug) => providerUsable(slug, config));
+    if (fanout.length > 1) {
+      const started = Date.now();
+      const settled = await Promise.all(fanout.map((slug) => attempt(slug)));
+      const groups = settled
+        .filter((entry): entry is { slug: string; filtered: SearchResult[]; elapsed: number } => entry !== null)
+        .map((entry) => ({ provider: entry.slug, results: entry.filtered }));
+      const snowball = await snowballFromSeed(String(query)).catch(() => null);
+      if (snowball && snowball.results.length > 0) {
+        groups.push({ provider: "semantic_scholar_snowball", results: snowball.results });
+      }
+      if (groups.length > 0) {
+        const merged = mergeAcademicGroups(String(query), groups);
+        const finalized = await finalizeResults(groups[0]!.provider, merged);
+        return finalizeResponse({
+          slug: "academic",
+          results: finalized.results,
+          elapsed: Date.now() - started,
+          finalized,
+          directionBlock: direction(chain),
+          languageChain: chain,
+          ignoredSlug: groups[0]!.provider,
+          extraMeta: {
+            academic_fanout: { providers: groups.map((group) => group.provider), merged: merged.length },
+            ...(snowball ? { snowballed: { citations: snowball.citations, references: snowball.references } } : {}),
+          },
+        });
+      }
+    }
+  }
 
   if (hedgeEnabled && chain.length > 1) {
     // REQ-031 (hedged dispatch): run the primary alone for its hedge window;
@@ -1061,19 +1212,27 @@ async function doWebSearch(
     if (kbCached.length > 0) {
       // REQ-020h: the failure path serves the same cached rows, so it takes the
       // same source-quality ordering before the response bound applies.
-      const cachedOrdered = reconcileResults(kbCached, query, undefined, {
-        qualityWeight: config.source_quality?.enabled === false ? 0 : (config.source_quality?.weight ?? 0.15),
-        qualityScore: (result) => qualityScore(result.url, config.source_quality),
-      }).slice(0, maxResults);
-      return `[OK] ${json(ok("knowledge_base", cachedOrdered, {
-        query_time_ms: 0,
-        fallback_used: true,
-        task_type: taskType,
-        kb_recall: "blended",
-        kb_results: cachedOrdered.length,
-        kb_duplicates: 0,
-        direction: direction(chain),
-      }))}`;
+      const finalized = await finalizeResults("knowledge_base", kbCached, { policy: false, blend: false, kb: false });
+      const processing = buildProcessing(
+        finalized.results.map((result) => processingEntry({ url: result.url, served: "cache", freshness: "stable" })),
+        finalized.collapsedCount,
+      );
+      return finalizeResponse({
+        slug: "knowledge_base",
+        results: finalized.results,
+        elapsed: 0,
+        finalized,
+        directionBlock: direction(chain),
+        processing,
+        fallbackUsed: true,
+        includeProviderMeta: false,
+        extraMeta: {
+          task_type: taskType,
+          kb_recall: "blended",
+          kb_results: finalized.results.length,
+          kb_duplicates: 0,
+        },
+      });
     }
 
     // REQ-031 / REQ-038: report the attempted chain, each quota-exhausted
@@ -1088,7 +1247,19 @@ async function doWebSearch(
       })
     )}`;
   }
-  return `[OK] ${json(ok("none", [], { query_time_ms: 0, fallback_used: true, task_type: taskType, direction: direction(chain), ignored_params: [], no_results: true }))}`;
+  const empty = await finalizeResults("none", [], { policy: false, reorder: false, kb: false });
+  return finalizeResponse({
+    slug: "none",
+    results: [],
+    elapsed: 0,
+    finalized: empty,
+    directionBlock: direction(chain),
+    processing: processingForUrls([], 0),
+    ignoredParamsOverride: [],
+    fallbackUsed: true,
+    includeProviderMeta: false,
+    extraMeta: { task_type: taskType, no_results: true },
+  });
 }
 
 // REQ-021c: best-effort last-updated detection. Reads the last-modified header
