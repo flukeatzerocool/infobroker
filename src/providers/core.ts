@@ -3,7 +3,7 @@ import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
-import { noteAuthStatus, resolveApiKey } from "../key-pool.js";
+import { markKeySuccess, noteAuthStatus, resolveApiKey } from "../key-pool.js";
 
 const CORE_API = "https://api.core.ac.uk/v3/search/works";
 
@@ -29,6 +29,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
     throw new RetryableError(`CORE returned HTTP ${resp.status}`, resp.status);
   }
 
+  if (apiKey) markKeySuccess("core", apiKey);
   const data = (await resp.json()) as {
     results?: Array<{
       title: string;

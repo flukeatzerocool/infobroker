@@ -13,6 +13,7 @@ import {
   poolKeysForEnv,
   hasUsableKey,
   keyPoolStatus,
+  markKeySuccess,
   resetKeyPoolStateForTests,
 } from "./key-pool.js";
 
@@ -83,12 +84,50 @@ describe("key pool (REQ-104)", () => {
     expect(resolveApiKey("acme", Date.now() + 120_000)).toBe("k1");
   });
 
-  it("maps 401/403 to disable and 429 to cooldown", () => {
+  it("benches auth and rate-limit failures on their own ladders", () => {
     process.env["INFOBROKER_ACME_API_KEYS"] = "k1,k2";
     noteAuthStatus("acme", "k1", 401);
-    expect(keyPoolStatus("acme").find((s) => s.index === 0)?.reason).toBe("rejected");
+    expect(keyPoolStatus("acme").find((s) => s.index === 0)?.reason).toBe("cooldown");
     noteAuthStatus("acme", "k2", 429);
     expect(keyPoolStatus("acme").find((s) => s.index === 1)?.reason).toBe("cooldown");
+  });
+
+  it("a 429 benches only the rejected key", () => {
+    process.env["INFOBROKER_ACME_API_KEYS"] = "k1,k2";
+    markKeyRateLimited("acme", "k1");
+    const rows = keyPoolStatus("acme");
+    expect(rows.find((row) => row.index === 0)).toMatchObject({ available: false, reason: "cooldown" });
+    expect(rows.find((row) => row.index === 1)).toMatchObject({ available: true });
+    expect(resolveApiKey("acme")).toBe("k2");
+  });
+
+  it("escalates the rate-limit bench on repeated failures and clears it on success", () => {
+    process.env["INFOBROKER_ACME_API_KEYS"] = "k1";
+    markKeyRateLimited("acme", "k1");
+    const first = keyPoolStatus("acme")[0]!;
+    expect(first.strikes).toBe(1);
+    markKeyRateLimited("acme", "k1");
+    expect(keyPoolStatus("acme")[0]!.strikes).toBe(2);
+    markKeySuccess("acme", "k1");
+    expect(keyPoolStatus("acme")[0]).toMatchObject({ available: true });
+  });
+
+  it("reports masked identifiers without the secret", () => {
+    process.env["INFOBROKER_ACME_API_KEYS"] = "supersecret1,supersecret2";
+    const rows = keyPoolStatus("acme");
+    expect(rows.map((row) => row.masked)).toEqual(["su…t1", "su…t2"]);
+    for (const row of rows) expect(JSON.stringify(row)).not.toContain("supersecret");
+  });
+
+  it("supports sticky and drain strategies", () => {
+    process.env["INFOBROKER_ACME_API_KEYS"] = "k1,k2";
+    process.env["INFOBROKER_KEY_POOL_STRATEGY"] = "sticky";
+    expect(resolveApiKey("acme")).toBe("k1");
+    expect(resolveApiKey("acme")).toBe("k1");
+    process.env["INFOBROKER_KEY_POOL_STRATEGY"] = "drain";
+    expect(resolveApiKey("acme")).toBe("k1");
+    markKeyRateLimited("acme", "k1");
+    expect(resolveApiKey("acme")).toBe("k2");
   });
 
   it("persists state without writing key material", () => {

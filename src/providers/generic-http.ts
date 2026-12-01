@@ -3,7 +3,7 @@ import type { SearchResult, Provider, ProviderConfig } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { ParseError, RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
-import { noteAuthStatus, resolveApiKeyForEnv } from "../key-pool.js";
+import { markKeySuccess, noteAuthStatus, resolveApiKeyForEnv } from "../key-pool.js";
 
 type FieldMap = NonNullable<ProviderConfig["field_map"]>;
 
@@ -113,6 +113,7 @@ export function createGenericProvider(slug: string, cfg: ProviderConfig): Provid
       throw new RetryableError(`${slug} returned HTTP ${resp.status}`, resp.status);
     }
 
+    if (key) markKeySuccess(slug, key);
     const data = await readJson(resp, slug);
     const list = getAtPath(data, cfg.results_path ?? "");
     if (!Array.isArray(list)) {

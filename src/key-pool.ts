@@ -26,7 +26,15 @@ import { audit } from "./audit-log.js";
 interface KeyState {
   disabled?: boolean;
   cooldownUntil?: number;
+  /** REQ-104: escalation count for the bench ladder; cleared on success. */
+  strikes?: number;
 }
+
+export type KeyPoolStrategy = "round_robin" | "sticky" | "drain";
+
+/** REQ-104: per-class escalating benches, in milliseconds. */
+export const RATE_LIMIT_BENCH_MS = [60_000, 300_000, 900_000];
+export const AUTH_BENCH_MS = [1_800_000, 21_600_000, 86_400_000];
 
 interface PoolState {
   cursor: number;
@@ -83,6 +91,9 @@ function sanitizePoolState(raw: unknown): PoolState {
       if (v.disabled === true) entry.disabled = true;
       if (typeof v.cooldownUntil === "number" && Number.isFinite(v.cooldownUntil)) {
         entry.cooldownUntil = v.cooldownUntil;
+      }
+      if (typeof v.strikes === "number" && Number.isInteger(v.strikes) && v.strikes >= 0) {
+        entry.strikes = v.strikes;
       }
       if (Object.keys(entry).length > 0) out.keys[id] = entry;
     }
@@ -203,9 +214,20 @@ function available(id: string, now: number): boolean {
   return true;
 }
 
-// Next usable credential in round-robin order, or undefined when the pool is
-// empty or every credential is disabled/cooling down. A single-key provider
-// behaves exactly as before.
+/** REQ-104: the configured rotation strategy; round_robin is the default. */
+export function keyPoolStrategy(): KeyPoolStrategy {
+  const raw = (process.env["INFOBROKER_KEY_POOL_STRATEGY"] ?? "").trim().toLowerCase();
+  return raw === "sticky" || raw === "drain" ? raw : "round_robin";
+}
+
+function benchFrom(ladder: number[], strikes: number): number {
+  return ladder[Math.min(Math.max(0, strikes), ladder.length - 1)] ?? ladder[ladder.length - 1] ?? 0;
+}
+
+// Next usable credential, or undefined when the pool is empty or every
+// credential is disabled/cooling down. A single-key provider behaves exactly
+// as before. `round_robin` advances every call, `sticky` holds the current key
+// until it becomes unavailable, and `drain` moves on only when it must.
 export function resolveApiKeyForEnv(
   envName: string,
   scope: string,
@@ -214,11 +236,13 @@ export function resolveApiKeyForEnv(
   const keys = poolKeysForEnv(envName);
   if (keys.length === 0) return undefined;
   const s = loadState();
+  const strategy = keyPoolStrategy();
   for (let offset = 0; offset < keys.length; offset++) {
     const idx = (s.cursor + offset) % keys.length;
     const id = scopedId(scope, keys[idx]);
     if (available(id, now)) {
-      s.cursor = (idx + 1) % keys.length;
+      const advance = strategy === "round_robin" || offset > 0;
+      s.cursor = advance ? (idx + 1) % keys.length : idx;
       saveState();
       return keys[idx];
     }
@@ -252,32 +276,57 @@ export function markKeyRejected(slug: string, key: string): void {
   saveState();
 }
 
-export function markKeyRateLimited(slug: string, key: string, durationMs: number = DEFAULT_KEY_COOLDOWN_MS): void {
-  if (durationMs <= 0) return;
+export function markKeyRateLimited(slug: string, key: string, durationMs?: number): void {
   const s = loadState();
-  s.keys[scopedId(slug, key)] = { ...s.keys[scopedId(slug, key)], cooldownUntil: Date.now() + durationMs };
+  const id = scopedId(slug, key);
+  const prior = s.keys[id] ?? {};
+  const strikes = prior.strikes ?? 0;
+  // REQ-104: an explicit duration (for example Retry-After) wins; otherwise
+  // the key escalates 1/5/15 minutes as it is rate-limited again.
+  const bench = durationMs ?? benchFrom(RATE_LIMIT_BENCH_MS, strikes);
+  if (bench <= 0) return;
+  s.keys[id] = { ...prior, cooldownUntil: Date.now() + bench, strikes: strikes + 1 };
+  saveState();
+}
+
+/** REQ-104: a successful use clears the key's escalation. */
+export function markKeySuccess(slug: string, key: string): void {
+  const s = loadState();
+  const id = scopedId(slug, key);
+  if (!s.keys[id]) return;
+  delete s.keys[id].strikes;
+  delete s.keys[id].cooldownUntil;
   saveState();
 }
 
 // Apply a provider response status to the pool: 401/403 disables the key for
 // the session, 429 cools it down. Other statuses are left to the retry policy.
-export function noteAuthStatus(slug: string, key: string, status: number, cooldownMs: number = DEFAULT_KEY_COOLDOWN_MS): void {
-  if (status === 401 || status === 403) markKeyRejected(slug, key);
-  else if (status === 429) markKeyRateLimited(slug, key, cooldownMs);
+export function noteAuthStatus(slug: string, key: string, status: number, cooldownMs?: number): void {
+  if (status === 401 || status === 403) {
+    // REQ-104: an auth failure benches the key 30 min / 6 h / 24 h rather than
+    // discarding it; a rotated key can be a transient permission issue.
+    const s = loadState();
+    const id = scopedId(slug, key);
+    const strikes = s.keys[id]?.strikes ?? 0;
+    s.keys[id] = { ...s.keys[id], cooldownUntil: Date.now() + benchFrom(AUTH_BENCH_MS, strikes), strikes: strikes + 1 };
+    saveState();
+  } else if (status === 429) markKeyRateLimited(slug, key, cooldownMs);
 }
 
-export function keyPoolStatus(slug: string, now: number = Date.now()): Array<{ index: number; available: boolean; reason?: string }> {
+export function keyPoolStatus(slug: string, now: number = Date.now()): Array<{ index: number; available: boolean; reason?: string; masked?: string; strikes?: number }> {
   const keys = poolKeys(slug);
   if (keys.length === 0) return [];
   const s = loadState();
   return keys.map((key, index) => {
     const st = s.keys[scopedId(slug, key)];
-    if (!st) return { index, available: true };
-    if (st.disabled) return { index, available: false, reason: "rejected" };
+    // REQ-104: a masked identifier, never the credential itself.
+    const mask = key.length <= 4 ? "*".repeat(key.length) : `${key.slice(0, 2)}…${key.slice(-2)}`;
+    if (!st) return { index, available: true, masked: mask };
+    if (st.disabled) return { index, available: false, reason: "rejected", masked: mask };
     if (st.cooldownUntil && st.cooldownUntil > now) {
-      return { index, available: false, reason: "cooldown", };
+      return { index, available: false, reason: "cooldown", masked: mask, strikes: st.strikes ?? 0 };
     }
-    return { index, available: true };
+    return { index, available: true, masked: mask };
   });
 }
 

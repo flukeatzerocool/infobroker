@@ -2,7 +2,7 @@
 import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
-import { resolveApiKey, noteAuthStatus } from "../key-pool.js";
+import { markKeySuccess, noteAuthStatus, resolveApiKey } from "../key-pool.js";
 import { infobrokerFetch } from "../http.js";
 
 const TAVILY_API = "https://api.tavily.com/search";
@@ -26,6 +26,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
     throw new RetryableError(`Tavily returned HTTP ${resp.status}`, resp.status);
   }
 
+  if (apiKey) markKeySuccess("tavily", apiKey);
   const data = (await resp.json()) as {
     results?: Array<{ title: string; url: string; content: string; published_date?: string }>;
   };

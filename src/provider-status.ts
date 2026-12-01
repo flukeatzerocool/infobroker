@@ -77,6 +77,9 @@ export interface KeyPoolEntry {
   index: number;
   available: boolean;
   reason?: string;
+  /** REQ-104: masked credential identifier; never the secret. */
+  masked?: string;
+  strikes?: number;
 }
 
 /**

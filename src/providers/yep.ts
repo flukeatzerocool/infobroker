@@ -2,7 +2,7 @@
 import type { SearchResult, SearchOptions, Provider } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
-import { resolveApiKey, noteAuthStatus } from "../key-pool.js";
+import { markKeySuccess, noteAuthStatus, resolveApiKey } from "../key-pool.js";
 import { infobrokerFetch } from "../http.js";
 
 const YEP_API = "https://platform.yep.com/api/search";
@@ -43,6 +43,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
     throw new RetryableError(`Yep returned HTTP ${resp.status}`, resp.status);
   }
 
+  if (apiKey) markKeySuccess("yep", apiKey);
   const data = (await resp.json()) as {
     results?: Array<{ title?: string; url?: string; description?: string; highlights?: string[]; published_date?: string; source?: { site?: string; name?: string; url?: string } }>;
   };
