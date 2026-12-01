@@ -63,6 +63,12 @@ export function circuitOpenCount(slug: string): number {
   return circuits.get(slug)?.opens ?? 0;
 }
 
+/** REQ-111b: clear one circuit, or every circuit when no slug is given. */
+export function resetCircuit(slug?: string): void {
+  if (slug === undefined) circuits.clear();
+  else circuits.delete(slug);
+}
+
 /** A success closes the circuit and clears the escalation. */
 export function markCircuitSuccess(slug: string): void {
   circuits.delete(slug);

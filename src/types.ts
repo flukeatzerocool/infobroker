@@ -125,6 +125,8 @@ export interface Config {
    * the shipped entries, without replacing the chain (REQ-010).
    */
   dispatch_append?: Record<string, string[]>;
+  /** REQ-020a: provider slugs tried behind a chain whose primary is not healthy. */
+  reserve?: string[];
   defaults?: {
     timeout?: number;
     retry_count?: number;

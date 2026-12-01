@@ -43,6 +43,8 @@ when no shape is named (`decision-tree.md` §1.0).
 | Multi-source truth-finding | `verify_claims` | search → iterate → cross-source verify → confidence-scored findings |
 | Academic references | `get_citations` | search scholarly sources → BibTeX citation per reference |
 | Check provider status | `inspect_providers (action: list)` / `inspect_providers (action: health)` | list state (incl. inactivity reason) → live health per slug |
+| Inspect the provider pool | `inspect_providers (action: pool)` / `inspect_providers (action: reset)` | circuit state, cooldown, success rate, p95, and masked key rows → clear circuit state for one provider or all |
+| Probe one provider | `inspect_providers (action: probe)` | live, quota-consuming health check with an audit record |
 | Report build and spec identity | `inspect_providers (action: spec)` | build version, provider counts, token footprint, state paths, state health (config drift, migrations, update status) |
 | Knowledge base search | `manage_kb (action: search)` | vector + keyword hybrid → freshness-adjusted score; pass `collection: "reports"` to recall stored reports (search/list default to the `default` collection) |
 | Store a report | `manage_kb (action: ingest, source_type: report)` | index → `reports` collection with a receipt (manifest claims + Source Register `sources`) → require `meta.report_id` before declaring completion → revisit via list/get with `collection: "reports"` → `verify_report` before reuse |

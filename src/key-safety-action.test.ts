@@ -153,7 +153,7 @@ test("REQ-104 pool-state: a rejected pool is reported without key material", asy
     expect(pool).toHaveLength(2);
     for (const entry of pool) {
       expect(entry.available).toBe(false);
-      expect(entry.reason).toBe("rejected");
+      expect(entry.reason).toBe("cooldown");
     }
     expectNoSentinel(toolText(first) + toolText(second) + JSON.stringify(pool));
   });

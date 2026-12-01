@@ -1,4 +1,4 @@
-// @implements REQ-001 REQ-002 REQ-004 REQ-013 REQ-015 REQ-020 REQ-020a REQ-020b REQ-020c REQ-020d REQ-020e REQ-020f REQ-020h REQ-020i REQ-076a REQ-120a REQ-021 REQ-021a REQ-021b REQ-021c REQ-021d REQ-021e REQ-021f REQ-024 REQ-024a REQ-024b REQ-024c REQ-026 REQ-027 REQ-028 REQ-030 REQ-031 REQ-032 REQ-034 REQ-035 REQ-036 REQ-040 REQ-060 REQ-060a REQ-060b REQ-060c REQ-060d REQ-060e REQ-060f REQ-060g REQ-064 REQ-065 REQ-066 REQ-067 REQ-070 REQ-074 REQ-075 REQ-076 REQ-079 REQ-081 REQ-083 REQ-086 REQ-097 REQ-098 REQ-099 REQ-102 REQ-105 REQ-060i REQ-110 REQ-111 REQ-111a REQ-112 REQ-113
+// @implements REQ-001 REQ-002 REQ-004 REQ-013 REQ-015 REQ-020 REQ-020a REQ-020b REQ-020c REQ-020d REQ-020e REQ-020f REQ-020h REQ-020i REQ-076a REQ-120a REQ-021 REQ-021a REQ-021b REQ-021c REQ-021d REQ-021e REQ-021f REQ-024 REQ-024a REQ-024b REQ-024c REQ-026 REQ-027 REQ-028 REQ-030 REQ-031 REQ-032 REQ-034 REQ-035 REQ-036 REQ-040 REQ-060 REQ-060a REQ-060b REQ-060c REQ-060d REQ-060e REQ-060f REQ-060g REQ-064 REQ-065 REQ-066 REQ-067 REQ-070 REQ-074 REQ-075 REQ-076 REQ-079 REQ-081 REQ-083 REQ-086 REQ-097 REQ-098 REQ-099 REQ-102 REQ-105 REQ-060i REQ-110 REQ-111 REQ-111a REQ-111b REQ-112 REQ-113
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -15,7 +15,7 @@ import { corroborate, UnusableProviderError } from "./corroborate.js";
 import { snapshotSource } from "./preservation.js";
 import { ignoredParams, selectChain, demoteQuotaWarnings, crossTaskFallbackChain, preferLanguageCapable, languageUnsupportedProviders, rescueChain, orderByHealth, appendReserveChain } from "./chain.js";
 import { ignoredOperators, parseQuery } from "./query.js";
-import { shouldCooldown, markCooldown, inCooldown, cooldownRemainingMs, cooldownDurationMs, activeCooldowns, circuitState, circuitOpenCount, markCircuitSuccess, panicPick } from "./cooldown.js";
+import { shouldCooldown, markCooldown, inCooldown, cooldownRemainingMs, cooldownDurationMs, activeCooldowns, circuitState, circuitOpenCount, markCircuitSuccess, panicPick, resetCircuit } from "./cooldown.js";
 import { decideCircuit, DEFAULT_CIRCUIT_POLICY, type CircuitErrorClass, type CircuitPolicyConfig } from "./circuit-policy.js";
 import { recordAttempt, recordTool, callLogTarget } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
@@ -45,7 +45,7 @@ import { createLatencyTracker } from "./latency.js";
 import { compactMode, compactResults, CITATION_REQUIRED_META_KEYS, pickRequiredMeta } from "./verbosity.js";
 import { requestLimit } from "./normalizer.js";
 import { deriveResearchVariants, compileResearchGroups } from "./research.js";
-import { keyPoolStatus } from "./key-pool.js";
+import { hasUsableKey, keyPoolStatus } from "./key-pool.js";
 import { matchQuality, rankPassages } from "./rerank.js";
 import { envelopeOutputSchema } from "./output-schema.js";
 import { finalizeToolResult, mergeIgnoredParams, parseEnvelopeObject, rawRequestError, rawTextFromEnvelope } from "./structured-output.js";
@@ -554,7 +554,7 @@ async function doWebSearch(
   });
   chain = appendReserveChain(
     chain,
-    config.dispatch["reserve"] ?? [],
+    config.reserve ?? [],
     circuitState(chain[0] ?? "") === "closed",
     (slug) => providerUsable(slug, config),
     Math.max(chain.length, config.output.fallback_depth),
@@ -727,7 +727,10 @@ async function doWebSearch(
                     ? "server"
                     : "timeout";
       const decision = decideCircuit(errorClass, bumpFailureStreak(slug), circuitOpenCount(slug), circuitPolicy);
-      if (decision.action === "bench" && decision.bench_ms !== undefined) {
+      // A keyed provider with another usable key rotates credentials instead of
+      // benching the whole provider on one key's auth failure.
+      const rotateOnly = errorClass === "auth" && hasUsableKey(slug);
+      if (!rotateOnly && decision.action === "bench" && decision.bench_ms !== undefined) {
         markCooldown(slug, decision.bench_ms);
       }
       if (e instanceof RetryableError && e.status === 429) {
@@ -753,7 +756,7 @@ async function doWebSearch(
 
   // REQ-139: opt-in quality mode fans out to independent providers, fuses
   // their lists by reciprocal rank, and reports consensus via `found_by`.
-  if (priority === "quality" && config.quality?.enabled !== false) {
+  if (priority === "quality" && !preferredProvider && config.quality?.enabled !== false) {
     const started = Date.now();
     const fanout = chain.slice(0, config.quality?.fuse_providers ?? 3);
     const settled = await Promise.all(fanout.map((slug) => attempt(slug)));
@@ -2046,6 +2049,38 @@ function doListProviders(filter?: string): string {
   })}`;
 }
 
+// REQ-111b: the pool action reports circuit, latency, success, and credential
+// state in one place. `probe` stays a live health check (quota-consuming) and
+// `reset` clears circuit state; neither exposes credential material.
+function doProviderPool(provider?: string): string {
+  const config = getConfig();
+  const slugs = provider ? [provider] : Object.keys(config.providers);
+  const results = slugs
+    .filter((slug) => config.providers[slug])
+    .map((slug) => ({
+      provider: slug,
+      circuit: circuitState(slug),
+      cooldown_remaining_ms: cooldownRemainingMs(slug),
+      success_rate: Number(providerSuccessRate(slug).toFixed(3)),
+      p95_ms: Math.round(latency.p95(slug)),
+      key_pool: keyPoolRow(keyPoolStatus(slug)) ?? [],
+    }));
+  if (provider && results.length === 0) {
+    return `[ERROR] ${json(err(provider, "invalid_input", `Provider "${provider}" not found in config`, "Use the list action to see providers"))}`;
+  }
+  return `[OK] ${json({ status: "ok", provider: "system", results })}`;
+}
+
+function doProviderReset(provider?: string): string {
+  resetCircuit(provider);
+  audit("provider_circuit_reset", provider ?? "all");
+  return `[OK] ${json({
+    status: "ok",
+    provider: "system",
+    results: [{ title: "circuit reset", url: "", snippet: provider ? `Cleared circuit state for ${provider}.` : "Cleared circuit state for every provider." }],
+  })}`;
+}
+
 async function doProviderHealth(providerSlug: string): Promise<string> {
   const config = getConfig();
   const p = config.providers[providerSlug];
@@ -2386,9 +2421,9 @@ instrumentTool(
   "infobroker_inspect_providers",
   {
     title: "Inspect Providers",
-    description: "Inspect configured search providers: list their state, run a live health check, or report build and spec identity. Use when searches return empty or slow results and you want provider status, quota, or latency, or when choosing which backend to trust. Do NOT use to search (use infobroker_search_web) or to read a page (use infobroker_fetch_page). Read-only: it never modifies configuration, providers, or stored data. `list` snapshots provider state (including each provider's derived privacy posture) and `status` filters it; `health` runs a live outbound probe against `provider` (required for the `health` action; subject to that provider's rate limits, so it can be slow; for a `generic_http` provider with no `health_endpoint` the probe is a real search query and may consume provider quota or credits); `spec` reports build and spec identity plus local state health (config drift, backend capabilities, update status) and session counters. Returns an [OK] or [ERROR] JSON envelope with status, provider, and results.",
+    description: "Inspect configured search providers: list their state, run a live health check, report provider-pool circuit/latency/credential state, reset a circuit, or report build and spec identity. Use when searches return empty or slow results and you want provider status, quota, or latency, or when choosing which backend to trust. Do NOT use to search (use infobroker_search_web) or to read a page (use infobroker_fetch_page). Read-only: it never modifies configuration, providers, or stored data. `list` snapshots provider state (including each provider's derived privacy posture) and `status` filters it; `health` runs a live outbound probe against `provider` (required for the `health` action; subject to that provider's rate limits, so it can be slow; for a `generic_http` provider with no `health_endpoint` the probe is a real search query and may consume provider quota or credits); `spec` reports build and spec identity plus local state health (config drift, backend capabilities, update status) and session counters. Returns an [OK] or [ERROR] JSON envelope with status, provider, and results.",
     inputSchema: {
-      action: z.enum(["list", "health", "spec"]).describe("Operation to perform"),
+      action: z.enum(["list", "health", "spec", "pool", "probe", "reset"]).describe("Operation to perform: list, health, spec, pool, probe, or reset"),
       provider: z.string().optional().describe("Provider slug (required for health)"),
       status: z.enum(["active", "all"]).optional().describe("Filter for list action"),
     },
@@ -2401,16 +2436,21 @@ instrumentTool(
     outputSchema: envelopeOutputSchema,
   },
   async (params: any) => {
-    const action = params.action as "list" | "health" | "spec";
+    const action = params.action as "list" | "health" | "spec" | "pool" | "probe" | "reset";
     let content: string;
     if (action === "list") {
       content = doListProviders(params.status as string | undefined);
-    } else if (action === "health") {
+    } else if (action === "health" || action === "probe") {
       if (!params.provider) {
-        content = `[ERROR] ${json(err("system", "invalid_input", "provider is required for health action", "Provide a provider slug"))}`;
+        content = `[ERROR] ${json(err("system", "invalid_input", `provider is required for ${action} action`, "Provide a provider slug"))}`;
       } else {
+        if (action === "probe") audit("provider_probe", String(params.provider));
         content = await doProviderHealth(String(params.provider));
       }
+    } else if (action === "pool") {
+      content = doProviderPool(params.provider as string | undefined);
+    } else if (action === "reset") {
+      content = doProviderReset(params.provider as string | undefined);
     } else {
       content = doSpecHealth();
     }

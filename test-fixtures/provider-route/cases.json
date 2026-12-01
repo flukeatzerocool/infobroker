@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "route-authoritative",
+      "query": "electric vehicle battery range",
+      "providers": [
+        {
+          "name": "duckduckgo",
+          "latency_ms": 320,
+          "results": [
+            { "url": "https://energy.gov/ev-range", "title": "EV range", "grade": 2, "freshness_hours": 12 },
+            { "url": "https://auto.example.org/battery-guide", "title": "Battery guide", "grade": 1, "freshness_hours": 48 },
+            { "url": "https://news.example.net/ev-sales", "title": "EV sales", "grade": 1, "freshness_hours": 6 }
+          ]
+        },
+        {
+          "name": "mojeek",
+          "latency_ms": 410,
+          "results": [
+            { "url": "https://energy.gov/ev-range/", "title": "EV range", "grade": 2, "freshness_hours": 12 },
+            { "url": "https://blog.example.com/ev-tips", "title": "Tips", "grade": 0, "freshness_hours": 240 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "route-duplicates",
+      "query": "pdf binary content rejection",
+      "providers": [
+        {
+          "name": "searxng",
+          "latency_ms": 780,
+          "results": [
+            { "url": "https://content.example.org/binary-detection", "title": "Detect binary", "grade": 2, "freshness_hours": 24 },
+            { "url": "https://content.example.org/binary-detection/", "title": "Detect binary", "grade": 2, "freshness_hours": 24 },
+            { "url": "https://mirror.example.net/binary-detection", "title": "Detect binary copy", "grade": 1, "freshness_hours": 30 }
+          ]
+        }
+      ]
+    }
+  ]
+}

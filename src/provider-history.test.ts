@@ -29,7 +29,7 @@ describe("provider operational history (REQ-024b)", () => {
 
   it("records an error message and timestamp", () => {
     recordProviderError("arxiv", "arXiv returned HTTP 503", 1_700_000_000_500);
-    expect(providerHistory("arxiv")).toEqual({
+    expect(providerHistory("arxiv")).toMatchObject({
       lastError: { message: "arXiv returned HTTP 503", timestamp: 1_700_000_000_500 },
     });
   });

@@ -170,7 +170,7 @@ const FROZEN: Record<string, [boolean, boolean, boolean]> = {
   exa: [false, false, false],
   tavily: [false, false, false],
   searxng: [false, false, false],
-  yep: [false, false, false],
+  yep: [false, true, false],
   native_fetch: [true, true, true],
 };
 

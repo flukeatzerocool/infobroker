@@ -102,6 +102,13 @@ Audience key: **Reader** (uses the server through a client), **Researcher**
 | `output.call_log` | `stderr` | Developer | `stderr` keeps the call log off disk; switch to `file` to retain it. |
 | `output.call_log_path` | `~/.local/share/infobroker/call-log.jsonl` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `output.call_log_max_bytes` | `2000000` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
+| `reserve` | `["yep","searxng"]` | Operator | Ordered backstop tried when the primary provider is unhealthy; remove an entry to drop that tier. |
+| `output.circuit` | ladder object | Operator | Escalating benches for rate-limit, auth, timeout, and parse failures; raise on a metered provider, lower to recover faster. |
+| `quality.enabled` | `true` | Operator | `false` disables the opt-in quality fusion path without changing fast search. |
+| `quality.fuse_providers` | `3` | Operator | Number of independent providers fanned out for fusion; lower to bound spend. |
+| `quality.rrf_k` | `60` | Operator | Advanced tuning for reciprocal-rank fusion; leave at the shipped value. |
+| `quality.mmr_lambda` | `0.7` | Operator | Raise for relevance, lower for more diversity in fused results. |
+| `quality.max_latency_ms` | `4000` | Operator | Latency ceiling reported for a fused response; lower on a slow link. |
 
 ## Source quality
 

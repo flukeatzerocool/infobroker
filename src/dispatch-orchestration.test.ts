@@ -375,6 +375,38 @@ describe("hedge, cross-task fallback and cooldown (REQ-031, REQ-031a, REQ-038)",
   });
 });
 
+// @implements REQ-111b pool
+describe("provider pool action (REQ-111b)", () => {
+  test("reports circuit state and resets it", async () => {
+    const a = await stub("rate_limited");
+    const { cfg } = await setup([provider("stub_a", a.url)]);
+
+    await withServer({ env: cfg.env }, async (call) => {
+      const searchResult = await search(call, { query: "pool state" });
+      expect(searchResult.status).toBe("error");
+      const inspect = async (args: Record<string, unknown>): Promise<ToolPayload> => {
+        const msg = await call("tools/call", { name: "infobroker_inspect_providers", arguments: args });
+        const text = (msg.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? "";
+        return parse(text);
+      };
+
+      const pool = await inspect({ action: "pool" });
+      expect(pool.status).toBe("ok");
+      const row = (pool.results as Array<{ provider: string; circuit: string; cooldown_remaining_ms: number; key_pool: unknown[] }>).find(
+        (entry) => entry.provider === "stub_a",
+      )!;
+      expect(row.circuit).toBe("open");
+      expect(row.cooldown_remaining_ms).toBeGreaterThan(0);
+      expect(Array.isArray(row.key_pool)).toBe(true);
+
+      const reset = await inspect({ action: "reset", provider: "stub_a" });
+      expect(reset.status).toBe("ok");
+      const after = await inspect({ action: "pool", provider: "stub_a" });
+      expect((after.results as Array<{ circuit: string }>)[0]?.circuit).toBe("closed");
+    });
+  });
+});
+
 describe("cooldown notice on tool responses (REQ-111a)", () => {
   // The existing search() helper hardcodes infobroker_search_web; the notice
   // contract is about every tool response, so this local helper calls any tool
