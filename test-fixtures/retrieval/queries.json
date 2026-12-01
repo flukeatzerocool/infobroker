@@ -979,6 +979,34 @@
           "snippet": "Toxin removal options."
         }
       ]
+    },
+    {
+      "id": "bin-pdf-rejection",
+      "query": "pdf binary content rejection",
+      "language": "en",
+      "judgments": [
+        {
+          "url": "https://content.example.org/binary-detection",
+          "grade": 2
+        },
+        {
+          "url": "https://content.example.org/binary-report.pdf",
+          "grade": 0
+        }
+      ],
+      "results": [
+        {
+          "title": "Detecting binary content",
+          "url": "https://content.example.org/binary-detection",
+          "snippet": "Text heuristics detect binary payloads by control-character density and document magic bytes.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "2026 report (PDF)",
+          "url": "https://content.example.org/binary-report.pdf",
+          "snippet": "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nstream\n\u0000\u0001\u0002\u0003\nendstream"
+        }
+      ]
     }
   ]
 }

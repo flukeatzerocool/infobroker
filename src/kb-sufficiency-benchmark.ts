@@ -4,7 +4,7 @@
 // `kbSearch`, and applies the real admission predicate — so the report scores
 // the server's own path, not a copy of it.
 //
-// The corpus is the committed retrieval fixture (26 cases, 114 results). One
+// The corpus is the committed retrieval fixture (27 cases, 116 results). One
 // store holds every case's documents, so a query can retrieve another topic's
 // chunk — which is the failure this measurement exists to observe. Labels come
 // from `test-fixtures/kb-sufficiency/judgments.json`; a result the fixture does
@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initKb, kbIngest, kbSearch, kbStats } from "./kb.js";
 import { partitionBySufficiency, sufficiencyThresholds } from "./kb-sufficiency.js";
+import { isLikelyBinary } from "./content-sniff.js";
 import { tokenize } from "./embed.js";
 import type { KbConfig } from "./types.js";
 
@@ -57,6 +58,8 @@ export interface SufficiencyCaseReport {
   top_matched_tokens: number | null;
   top_label: SufficiencyLabel | null;
   binary_hit_admitted: number;
+  /** Admitted rows whose chunk text is non-text content; must be zero (REQ-060b). */
+  binary_content_admitted: number;
   /** Admitted rows with their evidence, so a decision can cite a specific chunk. */
   admitted_rows: Array<{ url: string; score: number; matched_tokens: number; label: SufficiencyLabel }>;
 }
@@ -75,6 +78,8 @@ export interface SufficiencyReport {
   sufficiency_recall: number;
   /** Admitted chunks carrying one matched query token while the query has two or more. */
   binary_hit_admitted: number;
+  /** Admitted chunks whose text is non-text content; must be zero (REQ-060b). */
+  binary_content_admitted: number;
   /** Cases whose highest-ranked admitted chunk is a cross-topic document. */
   cases_with_irrelevant_top: number;
   /**
@@ -172,6 +177,7 @@ export function runSufficiencyBenchmark(
       let irrelevantInstances = 0;
       let unjudgedInstances = 0;
       let binaryHits = 0;
+      let binaryContent = 0;
       let recallNumerator = 0;
       let recallDenominator = 0;
       let irrelevantTop = 0;
@@ -189,6 +195,7 @@ export function runSufficiencyBenchmark(
         const counts: Record<SufficiencyLabel, number> = { relevant: 0, irrelevant: 0, unjudged: 0 };
         const admittedRows: SufficiencyCaseReport["admitted_rows"] = [];
         let caseBinary = 0;
+        let caseBinaryContent = 0;
         for (const row of sufficient) {
           let rowLabel: SufficiencyLabel;
           if (relevant.has(row.source_url)) rowLabel = "relevant";
@@ -207,6 +214,10 @@ export function runSufficiencyBenchmark(
           if ((row.matched_tokens ?? 0) === 1 && queryTokens.length >= 2) {
             caseBinary++;
             binaryHits++;
+          }
+          if (isLikelyBinary(row.snippet)) {
+            caseBinaryContent++;
+            binaryContent++;
           }
         }
         if (relevant.size > 0 && seenHasAny(seen, relevant)) {
@@ -234,6 +245,7 @@ export function runSufficiencyBenchmark(
           top_matched_tokens: top?.matched_tokens ?? null,
           top_label: topLabel,
           binary_hit_admitted: caseBinary,
+          binary_content_admitted: caseBinaryContent,
           admitted_rows: admittedRows,
         });
       }
@@ -250,6 +262,7 @@ export function runSufficiencyBenchmark(
           admittedInstances === 0 ? 0 : Number((unjudgedInstances / admittedInstances).toFixed(4)),
         sufficiency_recall: recallDenominator === 0 ? 0 : Number((recallNumerator / recallDenominator).toFixed(4)),
         binary_hit_admitted: binaryHits,
+        binary_content_admitted: binaryContent,
         cases_with_irrelevant_top: irrelevantTop,
         cases_sufficient_on_non_relevant: caseReports.filter(
           (entry) => entry.admitted > 0 && entry.labels.relevant === 0,

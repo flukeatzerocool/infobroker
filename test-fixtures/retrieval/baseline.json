@@ -1,18 +1,18 @@
 {
   "version": 1,
   "k": 5,
-  "corpus": 26,
+  "corpus": 27,
   "reconciled": {
     "mean_precision": 0.498,
     "mean_recall": 1,
-    "mrr": 0.971,
-    "ndcg": 0.941
+    "mrr": 0.972,
+    "ndcg": 0.943
   },
   "raw": {
-    "mean_precision": 0.462,
-    "mean_recall": 0.923,
-    "mrr": 0.619,
-    "ndcg": 0.686
+    "mean_precision": 0.463,
+    "mean_recall": 0.926,
+    "mrr": 0.633,
+    "ndcg": 0.698
   },
   "cases": [
     {
@@ -247,6 +247,15 @@
       "mrr": 1,
       "ndcg_at_k": 1,
       "returned": 8,
+      "relevant": 1
+    },
+    {
+      "id": "bin-pdf-rejection",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1,
+      "returned": 2,
       "relevant": 1
     }
   ]

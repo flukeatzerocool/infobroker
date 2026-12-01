@@ -428,6 +428,18 @@
         "https://water.example.org/reuse",
         "https://water.example.net/algae"
       ]
+    },
+    "bin-pdf-rejection": {
+      "query": "pdf binary content rejection",
+      "relevant": [
+        {
+          "url": "https://content.example.org/binary-detection",
+          "grade": 2
+        }
+      ],
+      "unjudged": [
+        "https://content.example.org/binary-report.pdf"
+      ]
     }
   }
 }

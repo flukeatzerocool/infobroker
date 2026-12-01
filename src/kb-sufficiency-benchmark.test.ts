@@ -27,17 +27,19 @@ beforeAll(() => {
 describe("KB-first sufficiency measurement", () => {
   it("measures both chunk scales over the committed corpus", () => {
     expect(main.map((report) => report.scale)).toEqual(["snippet", "page"]);
-    // 114 results, 111 distinct URLs: three URLs appear in two cases' result sets.
+    // 116 results, 113 distinct URLs: three URLs appear in two cases' result sets.
     const distinct = new Set(
       loadSufficiencyFixtures().fixture.queries.flatMap((entry) => entry.results.map((result) => result.url)),
     ).size;
     for (const report of main) {
       expect(report.documents).toBe(distinct);
-      expect(report.cases).toHaveLength(26);
+      expect(report.cases).toHaveLength(27);
+      expect(report.binary_content_admitted).toBe(0);
       // Every admitted row is accounted for by exactly one label bucket.
       for (const entry of report.cases) {
         const labelled = entry.labels.relevant + entry.labels.irrelevant + entry.labels.unjudged;
         expect(entry.admitted).toBe(labelled);
+        expect(entry.binary_content_admitted).toBe(0);
       }
     }
     // The page-scale corpus really is page scale: no short-chunk shortcut.

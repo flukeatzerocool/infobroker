@@ -47,6 +47,7 @@ import {
   type ResolvedKey,
 } from "./kb-crypto.js";
 import { checkContent } from "./content-policy.js";
+import { isLikelyBinary } from "./content-sniff.js";
 import { audit } from "./audit-log.js";
 import {
   createModel,
@@ -605,6 +606,9 @@ function sqliteSearch(
   const collect = (chunk: KbChunk): void => {
     if (collection && chunk.collection !== collection) return;
     if (sourceType && chunk.source_type !== sourceType) return;
+    // REQ-060b: a chunk already stored before the ingest guard existed is still
+    // non-text content and must not be returned to a caller.
+    if (isLikelyBinary(chunk.text)) return;
     const vecSimilarity = cosineSimilarity(queryVec, chunk.embedding);
     // REQ-076b: evidence counts distinct query tokens present in the stored
     // chunk. The snippet below is truncated at 200 characters, so it cannot
@@ -958,6 +962,12 @@ export function kbIngest(
 ): number {
   if (!kbConfig) throw new Error(CONFIG_ERROR_CODE);
   if (!sqliteStore) return 0;
+  // REQ-060b: non-text content never enters the store, so it can never be
+  // returned by search later.
+  if (isLikelyBinary(text)) {
+    sqliteStore.appendEvent(`Ingest skipped at ${new Date().toISOString()}: non-text content (${title || sourceUrl || "untitled"})`);
+    return 0;
+  }
   return sqliteIngest(text, title, sourceUrl, provider, collection, sourceType, freshnessTier, sourceUpdatedAt);
 }
 
@@ -1242,10 +1252,16 @@ export function autoIndex(
     try {
       let totalChunks = 0;
       let flagged = 0;
+      let binarySkipped = 0;
       const tier = classifyFreshness(query, timeRange, provider, sourceType || provider);
       for (const r of results) {
         if (!r.snippet && !r.title) continue;
         const text = r.snippet || r.title;
+        // REQ-064: a rendered page or snippet carrying raw bytes is not content.
+        if (isLikelyBinary(text)) {
+          binarySkipped++;
+          continue;
+        }
         const sourceUrl = r.url || "";
         // REQ-097: content the policy flags is never stored, in every mode.
         const policy = await checkContent(`${r.title}\n${text}`, sourceUrl);
@@ -1257,6 +1273,9 @@ export function autoIndex(
       }
       if (flagged > 0) {
         sqliteStore?.appendEvent(`Auto-index skipped ${flagged} flagged item(s) at ${new Date().toISOString()}`);
+      }
+      if (binarySkipped > 0) {
+        sqliteStore?.appendEvent(`Auto-index skipped ${binarySkipped} non-text item(s) at ${new Date().toISOString()}`);
       }
       if (totalChunks > 0) flushKbWrites();
     } catch {

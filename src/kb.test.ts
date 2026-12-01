@@ -1,6 +1,7 @@
 // @implements REQ-075 REQ-082 REQ-060a REQ-060b REQ-060d REQ-060e REQ-060f REQ-065 REQ-072 REQ-074 REQ-087 REQ-076 REQ-083
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { mkdtempSync, rmSync, existsSync, statSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testTmpDir } from "./lib/test-tmp.js";
@@ -526,5 +527,52 @@ describe("confidence decay (F-R6-C-3 / REQ-075)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// @implements REQ-060b binary-ingest
+describe("binary content in the knowledge base (REQ-060b)", () => {
+  const binaryDir = join(dir, "binary-guard");
+
+  beforeAll(() => {
+    initKb(makeConfig({ storage_path: binaryDir }));
+  });
+
+  it("binary content is not ingested", () => {
+    const before = kbStats().chunk_count;
+    const ingested = kbIngest(
+      "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nstream\n\u0000\u0001\u0002\u0003",
+      "binary document",
+      "https://example.com/binary.pdf",
+      "test",
+    );
+    expect(ingested).toBe(0);
+    expect(kbStats().chunk_count).toBe(before);
+    expect(kbGet("https://example.com/binary.pdf")).toBeNull();
+  });
+
+  it("binary chunks are filtered from search", () => {
+    kbIngest(
+      "quantum computing error correction advances quickly",
+      "quantum seed",
+      "https://example.com/quantum-seed",
+      "test",
+    );
+    // Simulate a chunk stored before the ingest guard existed.
+    const db = new DatabaseSync(join(binaryDir, "vector-store.sqlite"));
+    const row = db.prepare("select id, payload from chunks limit 1").get() as
+      | { id: string; payload: Uint8Array }
+      | undefined;
+    expect(row).toBeDefined();
+    const parsed = JSON.parse(Buffer.from(row!.payload).toString("utf8")) as { text: string };
+    parsed.text = "%PDF-1.7\n1 0 obj\n\u0000\u0000\u0000 stream";
+    db.prepare("update chunks set payload = ? where id = ?").run(
+      Buffer.from(JSON.stringify(parsed)),
+      row!.id,
+    );
+    db.close();
+
+    const rows = kbSearch("quantum computing", 10);
+    expect(rows.map((r) => r.source_url)).not.toContain("https://example.com/quantum-seed");
   });
 });
