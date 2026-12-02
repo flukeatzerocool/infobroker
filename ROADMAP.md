@@ -14,6 +14,13 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
+## Search accuracy and evidence programme
+
+- Execute the approved nine-increment programme in `docs/search-accuracy-program-2026-12-02.md`: answer-level measurement, effort tiers, parallel research compile, query decomposition, a measured reranker, support spans, authority and freshness, and a description A/B.
+- Each increment is independently shippable and closes with a recorded decision; the reranker and the planner may close as rejections rather than ships.
+
+**Trigger:** starts when Increment 0 begins; closes when all nine increments land or are rejected with a record, `npm run check` is green, and the increment records return `LOOP PAUSED`.
+
 ## Session-findings remediation and provider resilience
 
 - Fix the three integrity defects: batch-safe research compile, KB binary-content rejection and filtering, and fetch-cache/request-contract handling (error pages never cached, a `fresh` bypass, unknown parameters reported).
