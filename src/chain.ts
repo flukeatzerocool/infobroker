@@ -16,7 +16,6 @@ export const SUPPORTED_OPTIONS: Record<
   wikidata: { language: true },
   gdelt: { language: true, time_range: true },
   searxng: { language: true },
-  mojeek: { page: true },
   arxiv: { page: true, time_range: true },
   semantic_scholar: { page: true },
   openalex: { page: true, time_range: true },
@@ -25,11 +24,7 @@ export const SUPPORTED_OPTIONS: Record<
   github: { time_range: true },
   hacker_news: { time_range: true },
   sec_edgar: { time_range: true },
-  exa: { time_range: true },
   tavily: { time_range: true },
-  // Yep reads `region` (location), `time_range`, and `language`; it applies
-  // `safe_search` only for the `strict` value, so `off` stays ignored.
-  yep: { time_range: true, region: true, language: true },
 };
 
 export function ignoredParams(

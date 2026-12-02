@@ -95,7 +95,7 @@ test("REQ-011 missing-key: a required credential absent marks the provider inact
   // The child must not inherit a real credential from the parent environment.
   expect(config.env["INFOBROKER_KEYREQ_API_KEY"]).toBeUndefined();
   expect(config.env["INFOBROKER_KEYOPT_API_KEY"]).toBeUndefined();
-  expect(config.env["INFOBROKER_CORE_API_KEY"]).toBeUndefined();
+  expect(config.env["INFOBROKER_OPENALEX_API_KEY"]).toBeUndefined();
 
   await withServer({ env: config.env }, async (call) => {
     const required = await providerRow(call, "keyreq", "list");

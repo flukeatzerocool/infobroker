@@ -19,7 +19,7 @@ beforeEach(() => {
 
 describe("selectChain", () => {
   it("returns the default chain for quality or omitted priority", () => {
-    const chain = ["exa", "duckduckgo", "marginalia"];
+    const chain = ["tavily", "duckduckgo", "wiby"];
     vi.mocked(getConfig).mockReturnValue({ providers: {}, dispatch: {}, output: { fallback_depth: 10 } } as any);
     expect(selectChain(chain, "quality", () => 0)).toEqual(chain);
     expect(selectChain(chain, undefined, () => 0)).toEqual(chain);
@@ -27,29 +27,29 @@ describe("selectChain", () => {
 
   it("routes privacy priority to the privacy_critical chain", () => {
     vi.mocked(getConfig).mockReturnValue({ providers: {}, dispatch: {}, output: { fallback_depth: 10 } } as any);
-    vi.mocked(getDispatchChain).mockReturnValue(["duckduckgo", "searxng", "mojeek"]);
-    expect(selectChain(["exa", "duckduckgo"], "privacy", () => 0)).toEqual(["duckduckgo", "searxng", "mojeek"]);
+    vi.mocked(getDispatchChain).mockReturnValue(["duckduckgo", "searxng", "wiby"]);
+    expect(selectChain(["tavily", "duckduckgo"], "privacy", () => 0)).toEqual(["duckduckgo", "searxng", "wiby"]);
   });
 
   it("falls back to the given chain when privacy_critical is empty", () => {
     vi.mocked(getConfig).mockReturnValue({ providers: {}, dispatch: {}, output: { fallback_depth: 10 } } as any);
     vi.mocked(getDispatchChain).mockReturnValue([]);
-    expect(selectChain(["exa", "duckduckgo"], "privacy", () => 0)).toEqual(["exa", "duckduckgo"]);
+    expect(selectChain(["tavily", "duckduckgo"], "privacy", () => 0)).toEqual(["tavily", "duckduckgo"]);
   });
 
   it("free_only excludes keyed and self-hosted providers", () => {
     vi.mocked(getConfig).mockReturnValue({
       providers: {
-        exa: makeProvider("keyed_http"),
+        tavily: makeProvider("keyed_http"),
         duckduckgo: makeProvider("builtin"),
-        marginalia: makeProvider("builtin"),
+        wiby: makeProvider("builtin"),
         searxng: makeProvider("self_hosted_http"),
       },
-      dispatch: { general_web: ["duckduckgo", "marginalia"] },
+      dispatch: { general_web: ["duckduckgo", "wiby"] },
       output: { fallback_depth: 10 },
     } as any);
-    expect(selectChain(["exa", "duckduckgo", "marginalia", "searxng"], "free_only", () => 0))
-      .toEqual(["duckduckgo", "marginalia"]);
+    expect(selectChain(["tavily", "duckduckgo", "wiby", "searxng"], "free_only", () => 0))
+      .toEqual(["duckduckgo", "wiby"]);
   });
 
   it("speed orders providers by ascending latency", () => {
@@ -60,24 +60,24 @@ describe("selectChain", () => {
 
   it("caps the chain at the configured fallback_depth", () => {
     vi.mocked(getConfig).mockReturnValue({ providers: {}, dispatch: {}, output: { fallback_depth: 2 } } as any);
-    expect(selectChain(["exa", "duckduckgo", "marginalia", "mojeek"], undefined, () => 0))
-      .toEqual(["exa", "duckduckgo"]);
+    expect(selectChain(["tavily", "duckduckgo", "wiby", "wikipedia"], undefined, () => 0))
+      .toEqual(["tavily", "duckduckgo"]);
   });
 });
 
 describe("crossTaskFallbackChain", () => {
   it("returns the general_web chain minus attempted providers for a non-general task", () => {
-    expect(crossTaskFallbackChain("academic", ["semantic_scholar", "arxiv"], ["duckduckgo", "marginalia", "mojeek"]))
-      .toEqual(["duckduckgo", "marginalia", "mojeek"]);
+    expect(crossTaskFallbackChain("academic", ["semantic_scholar", "arxiv"], ["duckduckgo", "wiby", "wikipedia"]))
+      .toEqual(["duckduckgo", "wiby", "wikipedia"]);
   });
 
   it("excludes providers already attempted in the serving chain", () => {
-    expect(crossTaskFallbackChain("academic", ["duckduckgo"], ["duckduckgo", "marginalia"]))
-      .toEqual(["marginalia"]);
+    expect(crossTaskFallbackChain("academic", ["duckduckgo"], ["duckduckgo", "wiby"]))
+      .toEqual(["wiby"]);
   });
 
   it("returns an empty chain for the general_web task itself", () => {
-    expect(crossTaskFallbackChain("general_web", ["duckduckgo"], ["marginalia"])).toEqual([]);
+    expect(crossTaskFallbackChain("general_web", ["duckduckgo"], ["wiby"])).toEqual([]);
   });
 });
 
@@ -110,7 +110,7 @@ describe("ignoredParams", () => {
   });
 
   it("does not flag page for providers with an offset (REQ-020d)", () => {
-    for (const slug of ["wikipedia", "mojeek", "arxiv", "semantic_scholar", "openalex", "crossref"]) {
+    for (const slug of ["wikipedia", "arxiv", "semantic_scholar", "openalex", "crossref"]) {
       expect(ignoredParams(slug, { page: 3 }), slug).toEqual([]);
     }
   });
@@ -143,21 +143,21 @@ describe("ignoredParams", () => {
     expect(ignoredParams("duckduckgo", { region: "de-de" })).toEqual([]);
   });
 
-  it("does not flag region or time_range for Yep, which honors both (REQ-020d)", () => {
-    expect(ignoredParams("yep", { region: "DE", time_range: "week" })).toEqual([]);
+  it("does not flag region or time_range for DuckDuckGo, which honors both (REQ-020d)", () => {
+    expect(ignoredParams("duckduckgo", { region: "DE", time_range: "week" })).toEqual([]);
   });
 
-  it("flags safe_search off for Yep, which applies only strict (REQ-020d)", () => {
-    expect(ignoredParams("yep", { safe_search: "off" })).toEqual(["safe_search"]);
+  it("flags safe_search off for SearXNG, which does not advertise it (REQ-020d)", () => {
+    expect(ignoredParams("searxng", { safe_search: "off" })).toEqual(["safe_search"]);
   });
 });
 
 describe("preferLanguageCapable (REQ-128)", () => {
   it("moves language-capable providers ahead without dropping others", () => {
-    expect(preferLanguageCapable(["duckduckgo", "wikipedia", "mojeek"], "de")).toEqual([
+    expect(preferLanguageCapable(["duckduckgo", "wikipedia", "wiby"], "de")).toEqual([
       "wikipedia",
       "duckduckgo",
-      "mojeek",
+      "wiby",
     ]);
   });
 
@@ -197,12 +197,12 @@ describe("speed tie order (REQ-020c)", () => {
 // reported, excluding the serving provider.
 describe("languageUnsupportedProviders (REQ-128)", () => {
   it("lists non-capable providers in chain order, excluding the server", () => {
-    const chain = ["duckduckgo", "mojeek", "wikipedia"];
-    expect(languageUnsupportedProviders(chain, "duckduckgo", "fr")).toEqual(["mojeek"]);
+    const chain = ["duckduckgo", "wiby", "wikipedia"];
+    expect(languageUnsupportedProviders(chain, "duckduckgo", "fr")).toEqual(["wiby"]);
   });
 
   it("returns an empty list when no language is requested or every provider is capable", () => {
-    expect(languageUnsupportedProviders(["duckduckgo", "mojeek"], "duckduckgo", undefined)).toEqual([]);
+    expect(languageUnsupportedProviders(["duckduckgo", "wiby"], "duckduckgo", undefined)).toEqual([]);
     expect(languageUnsupportedProviders(["wikipedia", "wiktionary"], "wikipedia", "de")).toEqual([]);
   });
 });
@@ -212,22 +212,22 @@ describe("languageUnsupportedProviders (REQ-128)", () => {
 describe("rescueChain (REQ-031)", () => {
   const providers = {
     duckduckgo: { capabilities: ["web_search"], priority: 10 },
-    exa: { capabilities: ["semantic"], priority: 30 },
+    searxng: { capabilities: ["web_search"], priority: 30 },
     tavily: { capabilities: ["synthesis"], priority: 31 },
     jina: { capabilities: ["content_fetch"], priority: 5 },
   };
 
   it("returns unattempted search-capable providers in priority order", () => {
-    expect(rescueChain(["duckduckgo"], providers, () => true, 5)).toEqual(["exa", "tavily"]);
+    expect(rescueChain(["duckduckgo"], providers, () => true, 5)).toEqual(["searxng", "tavily"]);
   });
 
   it("excludes providers that are not usable and respects the depth", () => {
-    expect(rescueChain(["duckduckgo"], providers, (slug) => slug !== "exa", 5)).toEqual(["tavily"]);
-    expect(rescueChain(["duckduckgo"], providers, () => true, 1)).toEqual(["exa"]);
+    expect(rescueChain(["duckduckgo"], providers, (slug) => slug !== "searxng", 5)).toEqual(["tavily"]);
+    expect(rescueChain(["duckduckgo"], providers, () => true, 1)).toEqual(["searxng"]);
   });
 
   it("never returns a renderer or an already-attempted provider", () => {
-    expect(rescueChain(["duckduckgo", "exa", "tavily"], providers, () => true, 5)).toEqual([]);
+    expect(rescueChain(["duckduckgo", "searxng", "tavily"], providers, () => true, 5)).toEqual([]);
   });
 });
 
@@ -271,9 +271,9 @@ describe("reserveTierFor (REQ-020a)", () => {
   // A configuration fixture: it names the primary chain and the reserve slugs,
   // and the quota signal is read for the primary only.
   const config = {
-    reserve: ["yep", "searxng"],
+    reserve: ["searxng", "tavily"],
     output: { fallback_depth: 5 },
-    providers: { duckduckgo: {}, yep: {}, searxng: {} },
+    providers: { duckduckgo: {}, searxng: {}, tavily: {} },
   };
   const usable = (slug: string) => slug in config.providers;
   const quota = (state: "ok" | "warning" | "exhausted") => (slug: string) =>
@@ -282,7 +282,7 @@ describe("reserveTierFor (REQ-020a)", () => {
   it("adds the configured reserve when the primary is quota-warned", () => {
     expect(
       reserveTierFor(["duckduckgo"], config.reserve, quota("warning"), usable, config.output.fallback_depth),
-    ).toEqual(["duckduckgo", "yep", "searxng"]);
+    ).toEqual(["duckduckgo", "searxng", "tavily"]);
   });
 
   it("adds nothing when the primary is healthy", () => {
@@ -294,14 +294,14 @@ describe("reserveTierFor (REQ-020a)", () => {
   it("adds the reserve when the primary is exhausted", () => {
     expect(
       reserveTierFor(["duckduckgo"], config.reserve, quota("exhausted"), usable, config.output.fallback_depth),
-    ).toEqual(["duckduckgo", "yep", "searxng"]);
+    ).toEqual(["duckduckgo", "searxng", "tavily"]);
   });
 
   it("keeps the total at the configured depth", () => {
     const full = ["duckduckgo", "a", "b", "c", "d"];
     const out = reserveTierFor(full, config.reserve, quota("warning"), () => true, config.output.fallback_depth);
     expect(out).toHaveLength(5);
-    expect(out.slice(-2)).toEqual(["yep", "searxng"]);
+    expect(out.slice(-2)).toEqual(["searxng", "tavily"]);
     expect(out[0]).toBe("duckduckgo");
   });
 });

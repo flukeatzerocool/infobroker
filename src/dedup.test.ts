@@ -80,11 +80,11 @@ describe("reconcileResults (REQ-020g)", () => {
   it("records every contributing provider on the representative (REQ-020g)", () => {
     const results = [
       { ...r("Quantum error correction breakthrough", "https://a.com/1", "Researchers demonstrate quantum error correction at scale"), provider: "duckduckgo" },
-      { ...r("Quantum error correction breakthrough", "https://b.com/2", "Researchers demonstrate quantum error correction at scale"), provider: "mojeek" },
+      { ...r("Quantum error correction breakthrough", "https://b.com/2", "Researchers demonstrate quantum error correction at scale"), provider: "wiby" },
     ];
     const out = reconcileResults(results, "quantum error correction");
     expect(out).toHaveLength(1);
-    expect(out[0].providers).toEqual(["duckduckgo", "mojeek"]);
+    expect(out[0].providers).toEqual(["duckduckgo", "wiby"]);
     expect(out[0].provider).toBe("duckduckgo");
   });
 
@@ -107,14 +107,14 @@ describe("reconcileResults snippet basis (REQ-020j)", () => {
   it("collapses a reheadlined syndication on the snippet (REQ-020j snippet-basis)", () => {
     const results = [
       { ...r("Central bank holds rates", "https://news.example.com/rates", SYNDICATED), provider: "duckduckgo" },
-      { ...r("Rate decision: no change", "https://wire.example.net/story-1182", SYNDICATED), provider: "mojeek" },
+      { ...r("Rate decision: no change", "https://wire.example.net/story-1182", SYNDICATED), provider: "wiby" },
       r("Analyst outlook", "https://research.example.net/outlook", "Economists expect one cut before year end."),
     ];
     const out = reconcileResults(results, "central bank rate decision");
     expect(out).toHaveLength(2);
     const pair = out.filter((x) => x.url.includes("rates") || x.url.includes("story-1182"));
     expect(pair).toHaveLength(1);
-    expect(pair[0].providers).toEqual(["duckduckgo", "mojeek"]);
+    expect(pair[0].providers).toEqual(["duckduckgo", "wiby"]);
   });
 
   it("accepts a snippet of exactly eight tokens (REQ-020j token-floor)", () => {

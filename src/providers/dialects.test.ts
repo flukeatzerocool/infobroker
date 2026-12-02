@@ -23,9 +23,7 @@ import { provider as github } from "./github.js";
 import { provider as hackerNews } from "./hacker_news.js";
 import { provider as gdelt } from "./gdelt.js";
 import { provider as sec } from "./sec_edgar.js";
-import { provider as exa } from "./exa.js";
 import { provider as tavily } from "./tavily.js";
-import { provider as yep } from "./yep.js";
 
 const RAW = 'site:example.com "exact words" -spam filetype:pdf budget';
 const NOW = new Date("2026-12-01T00:00:00Z");
@@ -102,15 +100,6 @@ describe("provider dialect fixtures (REQ-140)", () => {
     expect(lastUrl()).toContain("startdt=2026-11-01");
   });
 
-  it("exa emits includeDomains and startPublishedDate", async () => {
-    mockFetch.mockImplementation(async () => new Response(JSON.stringify({ results: [] }), { status: 200 }));
-    const { query, options } = optionsFor("exa");
-    await exa.search(query, options);
-    const body = lastBody();
-    expect(body.includeDomains).toEqual(["example.com"]);
-    expect(body.startPublishedDate).toBe("2026-11-01");
-  });
-
   it("tavily emits include_domains and days", async () => {
     mockFetch.mockImplementation(async () => new Response(JSON.stringify({ results: [] }), { status: 200 }));
     const { query, options } = optionsFor("tavily");
@@ -118,14 +107,5 @@ describe("provider dialect fixtures (REQ-140)", () => {
     const body = lastBody();
     expect(body.include_domains).toEqual(["example.com"]);
     expect(body.days).toBe(30);
-  });
-
-  it("yep emits an operator-free query", async () => {
-    mockFetch.mockImplementation(async () => new Response(JSON.stringify({ results: [] }), { status: 200 }));
-    const { query, options } = optionsFor("yep");
-    await yep.search(query, options);
-    const body = lastBody();
-    expect(String(body.query)).not.toContain("site:");
-    expect(String(body.query)).not.toContain("filetype:");
   });
 });

@@ -106,7 +106,7 @@ route to Infobroker first, falling back to built-ins only on error.
 - **SR-001 Outbound by design.** Infobroker's primary operation is outbound HTTP requests. A local knowledge base may cache and index prior research results for semantic retrieval. The knowledge base is derivative — the server must function correctly when the KB is uninitialized or disabled.
 - **SR-002 Single user.** One connection = one config. No multi-tenancy.
 - **SR-003 API keys never surfaced.** Keys from env vars are injected at startup and never appear in tool output, logs, errors, or `inspect_providers` health responses.
-- **SR-004 Zero-config works.** DuckDuckGo, Marginalia, Mojeek, Wiby (in-process scraping) + Jina Reader, Wikipedia, Wiktionary, Wikidata, OpenStreetMap, Internet Archive, arXiv, Semantic Scholar, Stack Exchange, GitHub, OpenAlex, Europe PMC, Crossref, Hacker News, GDELT, SEC EDGAR, World Bank (free HTTP, no API key required), with CORE on a free API key, provide a functional default.
+- **SR-004 Zero-config works.** DuckDuckGo and Wiby (in-process scraping) + Jina Reader, Wikipedia, Wiktionary, Wikidata, OpenStreetMap, Internet Archive, arXiv, Semantic Scholar, Stack Exchange, GitHub, OpenAlex, Europe PMC, Crossref, Hacker News, GDELT, SEC EDGAR, World Bank (free HTTP, no API key required) provide a functional default.
 - **SR-005 Providers are standalone modules.** Each search/content backend exports functions matching a common signature convention. Adding, removing, or swapping a provider requires updating the tool dispatch table but does not require modifying the tool surface — tool names, schemas, and response formats remain unchanged.
 - **SR-006 Config hot-reloadable.** The config file is reloaded on `reload_config` invocation (or SIGHUP on the process) without dropping active connections.
 - **SR-007 Quota state persists.** Quota counters survive restarts via a JSON state file.
@@ -160,7 +160,7 @@ route to Infobroker first, falling back to built-ins only on error.
 
 | Term | Definition |
 |------|-----------|
-| **Provider** | A search or content-extraction backend (DuckDuckGo, Wikipedia, Exa, etc.) |
+| **Provider** | A search or content-extraction backend (DuckDuckGo, Wikipedia, Crossref, etc.) |
 | **Provider tier** | Built-in (in-process, zero config) / Free HTTP (keyless or free registration) / Self-hosted HTTP (user runs) / Keyed HTTP (API key required) / Generic HTTP (user-defined endpoint, configuration-defined) |
 | **Fallback chain** | The ordered provider list for a task type (§7.2) as exercised on failure: the first entry is primary and remaining entries are tried in sequence per REQ-031. The same object as the dispatch chain. |
 | **Content renderer** | A backend that fetches and formats a URL's content (Jina Reader, native HTTP). A renderer is a provider (e.g. Jina, Wikipedia) or an inline tool-handler fallback (`native_fetch`, §5.2), and is not necessarily a standalone provider module. A `renderer` parameter value resolves to the provider with that slug when it implements content fetching, or to the inline fallback. Task type for dispatch: `content_fetch`. |
@@ -173,7 +173,7 @@ route to Infobroker first, falling back to built-ins only on error.
 | **Embedding model** | The in-process component that converts text into the embedding vectors stored in the knowledge base and used for retrieval; it executes within the server instance (REQ-103). |
 | **KB** | Abbreviation for "knowledge base." |
 | **Freshness tier** | A classification assigned to knowledge base content at ingest time that determines how quickly its retrieval confidence decays and when it expires. Tiers range from volatile content that loses accuracy rapidly to stable content that remains accurate indefinitely. |
-| **Provider slug** | The lowercase machine identifier for a provider, used in tool responses, configuration, and env-var names (e.g. `duckduckgo`, `exa`). |
+| **Provider slug** | The lowercase machine identifier for a provider, used in tool responses, configuration, and env-var names (e.g. `duckduckgo`, `openalex`). |
 | **Dispatch chain** | The ordered provider list for a task type (§7.2), primary first; used for auto-selection (REQ-020a) and, on failure, as the fallback chain (REQ-031). |
 | **Capability** | A function a provider declares (e.g. `web_search`, `academic`, `content_fetch`). Capability tokens name the task types (§7.1) a provider serves plus `web_search`, `suggest`, and `content_fetch`; they are declarative metadata, and chain membership comes from the `dispatch` configuration (§7.2). |
 | **Provider status** | A configured provider's assessed state: `active`, `inactive` (missing key or unreachable), `degraded` (latency above a configurable threshold, a provider that reports itself degraded, or quota at the warning threshold), or `exhausted` (quota consumed; REQ-013, REQ-034). |
@@ -783,10 +783,10 @@ Every tool response that carries externally retrieved text SHALL include a top-l
 Layer 3: Tools                 search_web, fetch_page, verify_claims, get_citations,
                                inspect_providers, manage_kb, reload_config
 
-Layer 2: Provider Backends     duckduckgo, marginalia, mojeek, wiby, searxng,
+Layer 2: Provider Backends     duckduckgo, wiby, searxng,
                                wikipedia, wiktionary, wikidata, openstreetmap,
-                               semantic_scholar, arxiv, core, stack_exchange,
-                               github, jina, internet_archive, exa, tavily, yep,
+                               semantic_scholar, arxiv, stack_exchange,
+                               github, jina, internet_archive, tavily,
                                openalex, europe_pmc, crossref, hacker_news,
                                gdelt, sec_edgar, world_bank
 
@@ -839,8 +839,8 @@ chain names it, not because of a capability token.
 ### 5.4 Build Phases
 
 1. **MCP Skeleton**: stdio transport, tool registration, config loader, env var reader.
-2. **Zero-Config Providers**: DuckDuckGo, Marginalia, Mojeek, and Wiby (HTML scraping) plus the keyless HTTP providers (Jina Reader, Wikipedia, Wiktionary, Wikidata, OpenStreetMap, Internet Archive, arXiv, OpenAlex, Europe PMC, Crossref, Hacker News, GDELT, SEC EDGAR, World Bank).
-3. **Free HTTP & Keyed Providers** (optional): Semantic Scholar, Stack Exchange, GitHub, CORE (free tiers; see §A.3); Exa, Tavily, Yep (API key required; see §A.4). Generic HTTP provider support (REQ-014): the shared generic-http implementation parameterized by configuration.
+2. **Zero-Config Providers**: DuckDuckGo and Wiby (HTML scraping) plus the keyless HTTP providers (Jina Reader, Wikipedia, Wiktionary, Wikidata, OpenStreetMap, Internet Archive, arXiv, OpenAlex, Europe PMC, Crossref, Hacker News, GDELT, SEC EDGAR, World Bank).
+3. **Free HTTP & Keyed Providers** (optional): Semantic Scholar, Stack Exchange, GitHub (free tiers; see §A.3); Tavily (API key required; see §A.4). Generic HTTP provider support (REQ-014): the shared generic-http implementation parameterized by configuration.
 4. **Tools**: Wire providers to tool handlers. Implement fallback chains, rate limiting, quota tracking, normalization.
 5. **Corroboration Engine**: Multi-pass search loop with cross-reference, refinement, and confidence scoring.
 6. **Client Artifacts**: Generate `search-preferences.md`, skill files, README.
@@ -902,13 +902,8 @@ Tool responses are JSON with this envelope:
 | Stack Exchange | `https://api.stackexchange.com/2.3/` | 300/day unauth, 10,000/day keyed |
 | GitHub | `https://api.github.com/search/code` | 60/hr unauth, 5,000/hr token |
 | SearXNG | User-configured (`/search?format=json`) | Requires Docker, JSON format must be enabled |
-| Marginalia | `https://search.marginalia.nu/search` | HTML scraping, open source |
-| Mojeek | `https://www.mojeek.com/search` | HTML scraping, independent index |
 | Wiby | `https://wiby.me/` | HTML scraping, curated small-web directory |
-| Exa | `https://api.exa.ai/search` | 1,000/mo free tier, neural search |
 | Tavily | `https://api.tavily.com/search` | 1,000/mo free credits |
-| Yep | `https://platform.yep.com/api/search` | 1,000 free requests, Ahrefs first-party index |
-| CORE | `https://api.core.ac.uk/v3/search/works` | Free API key; open access research |
 | OpenAlex | `https://api.openalex.org/works` | Keyless academic, 250M+ works |
 | Europe PMC | `https://www.ebi.ac.uk/europepmc/webservices/rest/search` | Biomedical literature |
 | Crossref | `https://api.crossref.org/works` | Keyless DOI metadata and reference records |
@@ -960,8 +955,8 @@ Task-type classification MAY consider semantic similarity between the query and 
 
 | Task type | Primary | Fallback 1 | Fallback 2 | Fallback 3 | Fallback 4 |
 |-----------|---------|-----------|-----------|-----------|-----------|
-| `general_web` | duckduckgo | marginalia | mojeek | wiby | — |
-| `small_web` | marginalia | mojeek | wiby | duckduckgo | — |
+| `general_web` | duckduckgo | wiby | — | — | — |
+| `small_web` | wiby | duckduckgo | — | — | — |
 | `encyclopedia` | wikipedia | duckduckgo | — | — | — |
 | `definition` | wiktionary | duckduckgo | — | — | — |
 | `structured_fact` | wikidata | wikipedia | duckduckgo | — | — |
@@ -971,9 +966,9 @@ Task-type classification MAY consider semantic similarity between the query and 
 | `code` | stack_exchange | github | duckduckgo | — | — |
 | `news` | duckduckgo | gdelt | hacker_news | — | — |
 | `archive` | internet_archive | duckduckgo | — | — | — |
-| `semantic` | exa (if keyed) | duckduckgo | — | — | — |
-| `synthesis` | tavily (if keyed) | exa (if keyed) | duckduckgo | — | — |
-| `privacy_critical` | searxng (if configured) | mojeek | duckduckgo | — | — |
+| `semantic` | duckduckgo | — | — | — | — |
+| `synthesis` | tavily (if keyed) | duckduckgo | — | — | — |
+| `privacy_critical` | searxng (if configured) | duckduckgo | — | — | — |
 | `content_fetch` | jina | native_fetch | — | — | — |
 
 ### 7.3 Provider Deprioritization
@@ -993,7 +988,7 @@ chain with an intent-first selection:
 
 | Priority | Routing behavior |
 |----------|------------------|
-| `privacy` | Use the `privacy_critical` chain (SearXNG if configured, Mojeek, DuckDuckGo); fall back to the task chain if empty |
+| `privacy` | Use the `privacy_critical` chain (SearXNG if configured, DuckDuckGo); fall back to the task chain if empty |
 | `free_only` | Exclude `keyed_http` and `self_hosted_http` providers from the selected chain |
 | `speed` | Order the selected chain by lowest recent average latency; providers with no recorded latency retain configuration priority order |
 | `quality` | Use the default task-type dispatch chain (unchanged) |
@@ -1222,7 +1217,6 @@ verdict is preserved (REQ-026f).
 - Provider pool action: cool a provider down → verify `pool` reports its open circuit and cooldown, `reset` clears it, and the response names no credential (REQ-111b)
 - Provider-route replay: run `scripts/benchmarks/provider-route.ts` over its fixture → verify authoritative hits, duplicates, freshness, and latency are scored (REQ-111b)
 - Quality fusion: request the quality intent with two stub providers that agree on one document → verify it ranks first with both providers in `found_by`, and the response reports whether it met the latency ceiling (REQ-139)
-- Reserve tier: omit the Yep key → verify Yep is excluded from `general_web`; provide it → verify a keyed install serves while the keyless chain is open (REQ-020a)
 - SearXNG failover: configure two instances, make the first fail → verify the second serves (REQ-020a)
 - Circuit escalation: mock a provider returning 429 twice across its half-open probes → verify its bench grows through the configured ladder (REQ-038a)
 - Panic dispatch: put every provider in cooldown, then search → verify one panic provider is probed and the response names every attempt (REQ-038a)
@@ -1678,7 +1672,7 @@ different shipped default (REQ-010).
 
 ### A.3 Free HTTP (Free Key Optional)
 
-Keys are optional for these providers; CORE requires a free key.
+Keys are optional for these providers.
 
 **Semantic Scholar** — `https://api.semanticscholar.org/graph/v1/paper/search?query={query}`. Shared pool at 1,000 RPS; dedicated pool with key at 1 RPS. Covers 214M papers, 2.5B citations.
 
@@ -1686,15 +1680,9 @@ Keys are optional for these providers; CORE requires a free key.
 
 **GitHub** — `https://api.github.com/search/code?q={query}`. 60 req/hour baseline, 5,000/hr with token. Can search code, repos, issues.
 
-**CORE** — `https://api.core.ac.uk/v3/search/works?q={query}`. Free API key; open access research papers.
-
 ### A.4 Keyed HTTP (Free Tier)
 
-**Exa** — `https://api.exa.ai/search`. 1,000 searches/mo free. Neural/semantic search. Best for "find companies like X" or conceptual queries. Can filter by date, domain, content type.
-
 **Tavily** — `https://api.tavily.com/search`. 1,000 credits/mo free. RAG-optimized results with inline citations. Good for "give me sources about X."
-
-**Yep** — `https://platform.yep.com/api/search` (POST, JSON body, Bearer auth). First-party index built on AhrefsBot (100B+ pages, 8B crawled daily). 1,000 free requests, then pay-as-you-go. Native `content_type`, `location`, `language`, `safe_search`, and publication-date filters. `highlights` type returns query-relevant excerpts at no extra cost.
 
 ### A.5 Self-hosted HTTP
 
@@ -1704,10 +1692,6 @@ Keys are optional for these providers; CORE requires a free key.
 
 These providers are builtin-tier (in-process scraping, zero config) — grouped
 here by transport, not by a separate tier.
-
-**Marginalia** — `https://search.marginalia.nu/search?query={query}`. Open-source search engine prioritizing non-commercial content. HTML scraping. Unknown rate limits — conservative 5s interval.
-
-**Mojeek** — `https://www.mojeek.com/search?q={query}`. Privacy-first search engine with independent index. HTML scraping. Unknown rate limits — conservative 5s interval.
 
 **Wiby** — `https://wiby.me/?q={query}`. Curated directory of the non-commercial "small web". HTML scraping. Low volume, high signal; conservative 5s interval.
 

@@ -141,19 +141,19 @@ test("search_web rejects an explicitly named disabled provider (REQ-015)", async
 
 test("search_web excludes an explicit unauthenticated provider instead of calling it (REQ-020a)", async () => {
   scenario = "search-unauthenticated-provider";
-  // CORE is enabled in the shipped config but its credential is stripped by the
-  // Arena. REQ-020a excludes it from selection, so the academic chain serves and
-  // no outbound request reaches the credential-gated host.
+  // Tavily is enabled in the harness config but its credential is stripped by
+  // the Arena. REQ-020a excludes it from selection, so the academic chain serves
+  // and no outbound request reaches the credential-gated host.
   const out = await call("infobroker_search_web", {
     query: "retrieval augmented generation",
-    provider: "core",
+    provider: "tavily",
     task_type: "academic",
     max_results: 2,
     deep: false,
   });
   const body = expectOk(out.text);
-  expect(providerOf(body)).not.toBe("core");
-  expect(server.unmatched().join("\n")).not.toContain("api.core.ac.uk");
+  expect(providerOf(body)).not.toBe("tavily");
+  expect(server.unmatched().join("\n")).not.toContain("api.tavily.com");
 });
 
 test("search_web analyze attaches in-process analysis (REQ-127)", async () => {

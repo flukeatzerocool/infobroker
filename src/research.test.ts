@@ -52,7 +52,7 @@ describe("compileResearchGroups (REQ-020f)", () => {
 
   it("reports a variant with no fetchable page as its search results, not a failure", async () => {
     const groups = await compileResearchGroups(["v1"], async () =>
-      '[OK] {"status":"ok","provider":"mojeek","results":[{"title":"t","url":"u","snippet":"s"}]}'
+      '[OK] {"status":"ok","provider":"wiby","results":[{"title":"t","url":"u","snippet":"s"}]}'
     );
     expect(groups[0].status).toBe("ok");
     expect(groups[0].results).toHaveLength(1);

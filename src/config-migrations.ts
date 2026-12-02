@@ -44,7 +44,47 @@ export const REMOVE_MIGRATIONS: readonly RemovalMigration[] = [
     path: "kb.store_backend",
     reason: "the legacy JSON backend was removed; a legacy store migrates automatically",
   },
+  {
+    path: "providers.marginalia",
+    reason: "the provider was removed for licence compliance",
+  },
+  {
+    path: "providers.core",
+    reason: "the provider was removed for licence compliance",
+  },
+  {
+    path: "providers.mojeek",
+    reason: "the provider was removed because compliant access is paid-only",
+  },
+  {
+    path: "providers.exa",
+    reason: "the provider was removed because compliant access is paid-only",
+  },
+  {
+    path: "providers.yep",
+    reason: "the provider was removed because compliant access is paid-only",
+  },
 ];
+
+// Provider slugs dropped from the shipped configuration. A user layer may still
+// name them in a dispatch chain or the reserve list; prune those references so a
+// migrated layer does not point at a provider module that no longer exists.
+export const REMOVED_PROVIDER_SLUGS: readonly string[] = [
+  "marginalia",
+  "core",
+  "mojeek",
+  "exa",
+  "yep",
+];
+
+function pruneChain(
+  value: unknown,
+  removed: ReadonlySet<string>
+): { value: unknown; changed: boolean } {
+  if (!Array.isArray(value)) return { value, changed: false };
+  const kept = value.filter((slug) => typeof slug !== "string" || !removed.has(slug));
+  return { value: kept, changed: kept.length !== value.length };
+}
 
 export interface ConfigDrift {
   declaredVersion: number | null;
@@ -133,6 +173,46 @@ export function detectConfigDrift(
 }
 
 /**
+ * Filter removed provider slugs out of the user layer's dispatch chains and
+ * reserve list. Idempotent: a layer with no removed slug is returned with no
+ * changes, and unrelated provider values are preserved.
+ */
+export function pruneRemovedProviders(layer: Record<string, unknown>): {
+  layer: Record<string, unknown>;
+  changes: string[];
+} {
+  const pruned: Record<string, unknown> = JSON.parse(JSON.stringify(layer));
+  const removed = new Set<string>(REMOVED_PROVIDER_SLUGS);
+  const changes: string[] = [];
+
+  const tables: Array<[string, unknown]> = [
+    ["dispatch", pruned["dispatch"]],
+    ["dispatch_append", pruned["dispatch_append"]],
+  ];
+  for (const [label, table] of tables) {
+    if (!isPlainObject(table)) continue;
+    let changed = false;
+    for (const [task, chain] of Object.entries(table)) {
+      const result = pruneChain(chain, removed);
+      if (result.changed) {
+        table[task] = result.value;
+        changed = true;
+        changes.push(`pruned removed providers from "${label}.${task}"`);
+      }
+    }
+    if (changed) pruned[label] = table;
+  }
+
+  const reserve = pruneChain(pruned["reserve"], removed);
+  if (reserve.changed) {
+    pruned["reserve"] = reserve.value;
+    changes.push(`pruned removed providers from "reserve"`);
+  }
+
+  return { layer: pruned, changes };
+}
+
+/**
  * Apply the registered key relocations and stamp the current schema version.
  * Returns a new layer (the input is not mutated) plus a human-readable list of
  * applied changes. When a target key already holds a user value, the user's
@@ -143,7 +223,7 @@ export function applyConfigMigrations(
   userLayer: Record<string, unknown>,
   drift: ConfigDrift
 ): { layer: Record<string, unknown>; changes: string[] } {
-  const layer: Record<string, unknown> = JSON.parse(JSON.stringify(userLayer));
+  let layer: Record<string, unknown> = JSON.parse(JSON.stringify(userLayer));
   const changes: string[] = [];
 
   for (const removal of drift.removals) {
@@ -151,6 +231,10 @@ export function applyConfigMigrations(
     deletePath(layer, removal.path);
     changes.push(`removed obsolete "${removal.path}" (${removal.reason})`);
   }
+
+  const pruned = pruneRemovedProviders(layer);
+  layer = pruned.layer;
+  changes.push(...pruned.changes);
 
   for (const rename of drift.renames) {
     const value = getPath(layer, rename.from);

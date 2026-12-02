@@ -35,7 +35,6 @@ Knowledge base: src/kb.ts (tool logic) → src/kb-store.ts (seam + artifact pred
 | Semantic Scholar | `src/providers/semantic_scholar.ts` | free_http |
 | Stack Exchange | `src/providers/stack_exchange.ts` | free_http |
 | GitHub | `src/providers/github.ts` | free_http |
-| CORE | `src/providers/core.ts` | free_http |
 | OpenAlex | `src/providers/openalex.ts` | free_http |
 | Europe PMC | `src/providers/europe_pmc.ts` | free_http |
 | Crossref | `src/providers/crossref.ts` | free_http |
@@ -43,12 +42,8 @@ Knowledge base: src/kb.ts (tool logic) → src/kb-store.ts (seam + artifact pred
 | GDELT | `src/providers/gdelt.ts` | free_http |
 | SEC EDGAR | `src/providers/sec_edgar.ts` | free_http |
 | World Bank | `src/providers/world_bank.ts` | free_http |
-| Marginalia | `src/providers/marginalia.ts` | builtin |
-| Mojeek | `src/providers/mojeek.ts` | builtin |
 | Wiby | `src/providers/wiby.ts` | builtin |
-| Exa | `src/providers/exa.ts` | keyed_http |
 | Tavily | `src/providers/tavily.ts` | keyed_http |
-| Yep | `src/providers/yep.ts` | keyed_http |
 | SearXNG | `src/providers/searxng.ts` | self_hosted_http |
 
 Provider auth requirements are generated from `config.json` into

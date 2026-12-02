@@ -8,8 +8,8 @@ dispatch chain, falling back in order.
 
 | Task type | Primary | Fallback 1 | Fallback 2 |
 |-----------|---------|-----------|-----------|
-| General web search | DuckDuckGo | Marginalia | Mojeek, Wiby, Yep (if keyed) |
-| Small web / blogs / non-commercial | Marginalia | Mojeek | Wiby, DuckDuckGo |
+| General web search | DuckDuckGo | Wiby | — |
+| Small web / blogs / non-commercial | Wiby | DuckDuckGo | — |
 | Encyclopedia article | Wikipedia | DuckDuckGo | — |
 | Word definition / etymology | Wiktionary | DuckDuckGo | — |
 | Structured fact (dates, stats) | Wikidata | Wikipedia | DuckDuckGo |
@@ -19,9 +19,9 @@ dispatch chain, falling back in order.
 | Recent news | DuckDuckGo | GDELT | Hacker News |
 | Financial filings / economic data | SEC EDGAR | World Bank | DuckDuckGo |
 | Historical web page | Internet Archive | DuckDuckGo | — |
-| Semantic / "find things like X" | Exa (if keyed) | DuckDuckGo | — |
-| Synthesized answer with citations | Tavily (if keyed) | Exa (if keyed) | DuckDuckGo |
-| Privacy-critical search | SearXNG (if configured) | Mojeek | DuckDuckGo |
+| Semantic / "find things like X" | DuckDuckGo | — | — |
+| Synthesized answer with citations | Tavily (if keyed) | DuckDuckGo | — |
+| Privacy-critical search | SearXNG (if configured) | DuckDuckGo | — |
 | URL content → Markdown | Jina Reader | Native HTTP fetch | — |
 
 ## Provider Capabilities
@@ -39,9 +39,6 @@ dispatch chain, falling back in order.
 | Semantic Scholar | — | Yes | — | — | — | — | — | No* |
 | Stack Exchange | — | — | Yes | — | — | — | — | No* |
 | GitHub | — | — | Yes | — | — | — | — | No* |
-| CORE | — | Yes | — | — | — | — | — | No* |
-| Marginalia | Yes | — | — | — | — | — | — | No* |
-| Mojeek | Yes | — | — | — | — | — | — | No |
 | Wiby | Yes | — | — | — | — | — | — | No |
 | OpenAlex | — | Yes | — | — | — | — | — | No |
 | Europe PMC | — | Yes | — | — | — | — | — | No |
@@ -50,9 +47,7 @@ dispatch chain, falling back in order.
 | GDELT | — | — | — | — | Yes | — | — | No |
 | SEC EDGAR | — | — | — | — | — | — | — | No |
 | World Bank | — | — | — | — | — | — | — | No |
-| Exa | — | — | — | — | — | — | — | Yes |
 | Tavily | — | — | — | — | — | — | — | Yes |
 | SearXNG | Yes | — | — | — | — | — | — | No* |
-| Yep | Yes | — | — | — | — | — | — | Yes |
 
 \* No key required for baseline access (rate-limited); key increases quota.

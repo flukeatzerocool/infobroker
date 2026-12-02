@@ -863,10 +863,10 @@ describe("numeric config hardening (REQ-067, REQ-010)", () => {
 
 // @implements REQ-031
 describe("keyed provider activation (REQ-031)", () => {
-  const savedKey = process.env["INFOBROKER_EXA_API_KEY"];
+  const savedKey = process.env["INFOBROKER_TAVILY_API_KEY"];
   afterEach(() => {
-    if (savedKey === undefined) delete process.env["INFOBROKER_EXA_API_KEY"];
-    else process.env["INFOBROKER_EXA_API_KEY"] = savedKey;
+    if (savedKey === undefined) delete process.env["INFOBROKER_TAVILY_API_KEY"];
+    else process.env["INFOBROKER_TAVILY_API_KEY"] = savedKey;
   });
 
   it("includes a keyed provider only when its credential is present", async () => {
@@ -874,60 +874,60 @@ describe("keyed provider activation (REQ-031)", () => {
       ...BASE,
       providers: {
         ...BASE.providers,
-        exa: {
+        tavily: {
           tier: "keyed_http",
           capabilities: ["web_search"],
           rate_limit: {},
-          auth_env: "INFOBROKER_EXA_API_KEY",
+          auth_env: "INFOBROKER_TAVILY_API_KEY",
           enabled: true,
           priority: 30,
         },
       },
-      dispatch: { ...BASE.dispatch, general_web: ["exa", "duckduckgo"] },
+      dispatch: { ...BASE.dispatch, general_web: ["tavily", "duckduckgo"] },
     };
     await loadWithOverlay(keyedBase, {});
     const mod = await import("./config.js");
 
-    process.env["INFOBROKER_EXA_API_KEY"] = "test-key";
-    expect(mod.getDispatchChain("general_web")[0]).toBe("exa");
+    process.env["INFOBROKER_TAVILY_API_KEY"] = "test-key";
+    expect(mod.getDispatchChain("general_web")[0]).toBe("tavily");
 
-    delete process.env["INFOBROKER_EXA_API_KEY"];
-    expect(mod.getDispatchChain("general_web")).not.toContain("exa");
+    delete process.env["INFOBROKER_TAVILY_API_KEY"];
+    expect(mod.getDispatchChain("general_web")).not.toContain("tavily");
   });
 });
 
-// @implements REQ-020a yep-auth-gate
+// @implements REQ-020a tavily-auth-gate
 describe("Yep joins the general pool only with a key (REQ-020a)", () => {
-  const savedYep = process.env["INFOBROKER_YEP_API_KEY"];
+  const savedYep = process.env["INFOBROKER_TAVILY_API_KEY"];
   afterEach(() => {
-    if (savedYep === undefined) delete process.env["INFOBROKER_YEP_API_KEY"];
-    else process.env["INFOBROKER_YEP_API_KEY"] = savedYep;
+    if (savedYep === undefined) delete process.env["INFOBROKER_TAVILY_API_KEY"];
+    else process.env["INFOBROKER_TAVILY_API_KEY"] = savedYep;
   });
 
-  it("yep is excluded without a key and included with one", async () => {
+  it("tavily is excluded without a key and included with one", async () => {
     const base: Config = {
       ...BASE,
       providers: {
         ...BASE.providers,
-        yep: {
+        tavily: {
           tier: "keyed_http",
           capabilities: ["web_search"],
           rate_limit: {},
-          auth_env: "INFOBROKER_YEP_API_KEY",
+          auth_env: "INFOBROKER_TAVILY_API_KEY",
           enabled: true,
           priority: 30,
         },
       },
-      dispatch: { ...BASE.dispatch, general_web: ["duckduckgo", "yep"] },
+      dispatch: { ...BASE.dispatch, general_web: ["duckduckgo", "tavily"] },
     };
     await loadWithOverlay(base, {});
     const mod = await import("./config.js");
 
-    delete process.env["INFOBROKER_YEP_API_KEY"];
-    expect(mod.getDispatchChain("general_web")).not.toContain("yep");
+    delete process.env["INFOBROKER_TAVILY_API_KEY"];
+    expect(mod.getDispatchChain("general_web")).not.toContain("tavily");
 
-    process.env["INFOBROKER_YEP_API_KEY"] = "yep-test-key";
-    expect(mod.getDispatchChain("general_web")).toContain("yep");
+    process.env["INFOBROKER_TAVILY_API_KEY"] = "tavily-test-key";
+    expect(mod.getDispatchChain("general_web")).toContain("tavily");
   });
 });
 
@@ -939,7 +939,7 @@ describe("disabled provider exclusion in dispatch (REQ-015)", () => {
       providers: {
         ...BASE.providers,
         duckduckgo: { ...BASE.providers.duckduckgo!, enabled: false },
-        marginalia: {
+        wiby: {
           tier: "builtin",
           capabilities: ["web_search"],
           rate_limit: {},
@@ -947,13 +947,13 @@ describe("disabled provider exclusion in dispatch (REQ-015)", () => {
           priority: 20,
         },
       },
-      dispatch: { ...BASE.dispatch, general_web: ["duckduckgo", "marginalia"] },
+      dispatch: { ...BASE.dispatch, general_web: ["duckduckgo", "wiby"] },
     };
     await loadWithOverlay(disabledBase, {});
     const mod = await import("./config.js");
 
     expect(mod.getDispatchChain("general_web")).not.toContain("duckduckgo");
-    expect(mod.getDispatchChain("general_web")).toContain("marginalia");
+    expect(mod.getDispatchChain("general_web")).toContain("wiby");
   });
 });
 
@@ -963,8 +963,8 @@ describe("credential-pool activation in dispatch (REQ-104)", () => {
   let dir: string;
 
   beforeEach(() => {
-    delete process.env["INFOBROKER_CORE_API_KEY"];
-    delete process.env["INFOBROKER_CORE_API_KEYS"];
+    delete process.env["INFOBROKER_OPENALEX_API_KEY"];
+    delete process.env["INFOBROKER_OPENALEX_API_KEYS"];
     dir = mkdtempSync(join(tmpdir(), "ib-pool-"));
     process.env["INFOBROKER_KEYPOOL_STATE"] = join(dir, "key-pool.json");
     resetKeyPoolStateForTests();
@@ -979,11 +979,11 @@ describe("credential-pool activation in dispatch (REQ-104)", () => {
     ...BASE,
     providers: {
       ...BASE.providers,
-      core: {
+      openalex: {
         tier: "free_http",
         capabilities: ["academic"],
         rate_limit: {},
-        auth_env: "INFOBROKER_CORE_API_KEY",
+        auth_env: "INFOBROKER_OPENALEX_API_KEY",
         enabled: true,
         priority: 15,
       },
@@ -997,29 +997,29 @@ describe("credential-pool activation in dispatch (REQ-104)", () => {
         priority: 25,
       },
     },
-    dispatch: { ...BASE.dispatch, academic: ["core", "duckduckgo"], optional: ["optional_search", "duckduckgo"] },
+    dispatch: { ...BASE.dispatch, academic: ["openalex", "duckduckgo"], optional: ["optional_search", "duckduckgo"] },
   });
 
   it("excludes a required-key provider whose pool is absent (F-R2-8)", async () => {
     await loadWithOverlay(dispatchBase(), {});
     const mod = await import("./config.js");
-    expect(mod.getDispatchChain("academic")).not.toContain("core");
+    expect(mod.getDispatchChain("academic")).not.toContain("openalex");
   });
 
   it("includes a required-key provider that declares a pool (F-R2-8)", async () => {
-    process.env["INFOBROKER_CORE_API_KEYS"] = "k1,k2";
+    process.env["INFOBROKER_OPENALEX_API_KEYS"] = "k1,k2";
     await loadWithOverlay(dispatchBase(), {});
     const mod = await import("./config.js");
-    expect(mod.getDispatchChain("academic")).toContain("core");
+    expect(mod.getDispatchChain("academic")).toContain("openalex");
   });
 
   it("excludes a provider whose every pooled credential is rejected (F-R2-8)", async () => {
-    process.env["INFOBROKER_CORE_API_KEYS"] = "k1,k2";
-    markKeyRejected("core", "k1");
-    markKeyRejected("core", "k2");
+    process.env["INFOBROKER_OPENALEX_API_KEYS"] = "k1,k2";
+    markKeyRejected("openalex", "k1");
+    markKeyRejected("openalex", "k2");
     await loadWithOverlay(dispatchBase(), {});
     const mod = await import("./config.js");
-    expect(mod.getDispatchChain("academic")).not.toContain("core");
+    expect(mod.getDispatchChain("academic")).not.toContain("openalex");
   });
 
   it("keeps an optional-key provider without any credential (REQ-011)", async () => {
@@ -1094,34 +1094,34 @@ describe("knowledge base configuration reload (REQ-067, REQ-040)", () => {
 // @implements REQ-037 url-env
 // @implements REQ-037 auth-optional
 describe("provider auth field validation (REQ-037)", () => {
-  const EXA = {
+  const TAVILY = {
     tier: "keyed_http" as const,
     capabilities: ["web_search"],
     rate_limit: {},
     enabled: true,
     priority: 5,
-    auth_env: "INFOBROKER_EXA_API_KEY",
+    auth_env: "INFOBROKER_TAVILY_API_KEY",
   };
 
   function withExa(field: Record<string, unknown>): Config {
     return {
       ...BASE,
-      providers: { ...BASE.providers, exa: { ...EXA, ...field } },
+      providers: { ...BASE.providers, tavily: { ...TAVILY, ...field } },
     };
   }
 
   const cases: Array<[string, Record<string, unknown>, RegExp]> = [
-    ["auth_env as a number", { auth_env: 42 }, /Provider "exa": auth_env must be a non-empty string/],
-    ["auth_env as an empty string", { auth_env: "" }, /Provider "exa": auth_env must be a non-empty string/],
-    ["auth_env as null", { auth_env: null }, /Provider "exa": auth_env must be a non-empty string/],
-    ["auth_env as an array", { auth_env: ["sk-sentinel-a"] }, /Provider "exa": auth_env must be a non-empty string/],
-    ["auth_env as a boolean", { auth_env: true }, /Provider "exa": auth_env must be a non-empty string/],
-    ["url_env as an array", { url_env: [] }, /Provider "exa": url_env must be a non-empty string/],
-    ["url_env as an empty string", { url_env: "" }, /Provider "exa": url_env must be a non-empty string/],
-    ["url_env as null", { url_env: null }, /Provider "exa": url_env must be a non-empty string/],
-    ["url_env as an object", { url_env: {} }, /Provider "exa": url_env must be a non-empty string/],
-    ["auth_optional as a string", { auth_optional: "true" }, /Provider "exa": auth_optional must be a boolean/],
-    ["auth_optional as null", { auth_optional: null }, /Provider "exa": auth_optional must be a boolean/],
+    ["auth_env as a number", { auth_env: 42 }, /Provider "tavily": auth_env must be a non-empty string/],
+    ["auth_env as an empty string", { auth_env: "" }, /Provider "tavily": auth_env must be a non-empty string/],
+    ["auth_env as null", { auth_env: null }, /Provider "tavily": auth_env must be a non-empty string/],
+    ["auth_env as an array", { auth_env: ["sk-sentinel-a"] }, /Provider "tavily": auth_env must be a non-empty string/],
+    ["auth_env as a boolean", { auth_env: true }, /Provider "tavily": auth_env must be a non-empty string/],
+    ["url_env as an array", { url_env: [] }, /Provider "tavily": url_env must be a non-empty string/],
+    ["url_env as an empty string", { url_env: "" }, /Provider "tavily": url_env must be a non-empty string/],
+    ["url_env as null", { url_env: null }, /Provider "tavily": url_env must be a non-empty string/],
+    ["url_env as an object", { url_env: {} }, /Provider "tavily": url_env must be a non-empty string/],
+    ["auth_optional as a string", { auth_optional: "true" }, /Provider "tavily": auth_optional must be a boolean/],
+    ["auth_optional as null", { auth_optional: null }, /Provider "tavily": auth_optional must be a boolean/],
   ];
 
   for (const [name, field, message] of cases) {
@@ -1132,7 +1132,7 @@ describe("provider auth field validation (REQ-037)", () => {
 
   it("rejects a malformed field on a disabled provider", () => {
     expect(() => validateConfig(withExa({ enabled: false, url_env: "" }))).toThrow(
-      /Provider "exa": url_env must be a non-empty string/
+      /Provider "tavily": url_env must be a non-empty string/
     );
   });
 
@@ -1142,7 +1142,7 @@ describe("provider auth field validation (REQ-037)", () => {
 
   it("accepts an absent auth field", () => {
     const cfg = withExa({});
-    delete (cfg.providers.exa as unknown as Record<string, unknown>)["auth_env"];
+    delete (cfg.providers.tavily as unknown as Record<string, unknown>)["auth_env"];
     expect(() => validateConfig(cfg)).not.toThrow();
   });
 });
@@ -1160,13 +1160,13 @@ describe("provider auth field recovery and reload (REQ-037, REQ-113)", () => {
       ...BASE,
       providers: {
         ...BASE.providers,
-        exa: {
+        tavily: {
           tier: "keyed_http",
           capabilities: ["web_search"],
           rate_limit: {},
           enabled: true,
           priority: 5,
-          auth_env: "INFOBROKER_EXA_API_KEY",
+          auth_env: "INFOBROKER_TAVILY_API_KEY",
         },
       },
     };
@@ -1185,8 +1185,8 @@ describe("provider auth field recovery and reload (REQ-037, REQ-113)", () => {
 
   it("starts on shipped defaults for a malformed auth field and does not throw in dispatch", async () => {
     const overlay = JSON.stringify({
-      providers: { exa: { enabled: true, auth_env: 42 } },
-      dispatch: { general_web: ["exa", "duckduckgo"] },
+      providers: { tavily: { enabled: true, auth_env: 42 } },
+      dispatch: { general_web: ["tavily", "duckduckgo"] },
     });
     writeFileSync(overlayPath, overlay);
     const mod = await import("./config.js");
@@ -1197,14 +1197,14 @@ describe("provider auth field recovery and reload (REQ-037, REQ-113)", () => {
     expect(cfg?.output.max_chars).toBe(50000);
     const issue = mod.getStartupConfigIssue();
     expect(issue?.code).toBe("invalid_merged_user_layer");
-    expect(issue?.message).toMatch(/exa/);
+    expect(issue?.message).toMatch(/tavily/);
     expect(issue?.message).toMatch(/auth_env/);
     expect(() => mod.getDispatchChain("general_web")).not.toThrow();
     expect(readFileSync(overlayPath, "utf-8")).toBe(overlay);
   });
 
   it("starts on shipped defaults for a null auth field", async () => {
-    const overlay = JSON.stringify({ providers: { exa: { auth_env: null } } });
+    const overlay = JSON.stringify({ providers: { tavily: { auth_env: null } } });
     writeFileSync(overlayPath, overlay);
     const mod = await import("./config.js");
     mod.loadConfig();
@@ -1221,7 +1221,7 @@ describe("provider auth field recovery and reload (REQ-037, REQ-113)", () => {
     const first = mod.loadConfig();
     expect(first.output.max_chars).toBe(42000);
 
-    writeFileSync(overlayPath, JSON.stringify({ output: { max_chars: 41000 }, providers: { exa: { auth_env: 42 } } }));
+    writeFileSync(overlayPath, JSON.stringify({ output: { max_chars: 41000 }, providers: { tavily: { auth_env: 42 } } }));
     expect(() => mod.reloadConfig()).toThrow(/auth_env/);
     expect(mod.getConfig().output.max_chars).toBe(42000);
   });
@@ -1230,26 +1230,26 @@ describe("provider auth field recovery and reload (REQ-037, REQ-113)", () => {
     writeFileSync(overlayPath, JSON.stringify({ output: { max_chars: 42000 } }));
     const mod = await import("./config.js");
     mod.loadConfig();
-    writeFileSync(overlayPath, JSON.stringify({ providers: { exa: { auth_env: null } } }));
+    writeFileSync(overlayPath, JSON.stringify({ providers: { tavily: { auth_env: null } } }));
     expect(() => mod.reloadConfig()).toThrow(/auth_env/);
   });
 
   it("does not leak a credential-shaped value into the startup issue or the warning log", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      const overlay = JSON.stringify({ providers: { exa: { auth_env: ["sk-sentinel-a"] } } });
+      const overlay = JSON.stringify({ providers: { tavily: { auth_env: ["sk-sentinel-a"] } } });
       writeFileSync(overlayPath, overlay);
       const mod = await import("./config.js");
       mod.loadConfig();
       const issue = mod.getStartupConfigIssue();
       expect(issue?.message).toBeTruthy();
-      expect(issue?.message).toMatch(/exa/);
+      expect(issue?.message).toMatch(/tavily/);
       expect(issue?.message).toMatch(/auth_env/);
       expect(issue?.message).not.toContain("sk-sentinel-a");
       expect(issue?.message).not.toContain("sk-sentin");
       const logged = warn.mock.calls.map((c) => c.join(" ")).join("\n");
       expect(logged).toBeTruthy();
-      expect(logged).toMatch(/exa/);
+      expect(logged).toMatch(/tavily/);
       expect(logged).toMatch(/auth_env/);
       expect(logged).not.toContain("sk-sentinel-a");
       expect(logged).not.toContain("sk-sentin");
@@ -1262,7 +1262,7 @@ describe("provider auth field recovery and reload (REQ-037, REQ-113)", () => {
     writeFileSync(overlayPath, JSON.stringify({ output: { max_chars: 42000 } }));
     const mod = await import("./config.js");
     mod.loadConfig();
-    writeFileSync(overlayPath, JSON.stringify({ providers: { exa: { auth_env: ["sk-sentinel-a"] } } }));
+    writeFileSync(overlayPath, JSON.stringify({ providers: { tavily: { auth_env: ["sk-sentinel-a"] } } }));
     let message = "";
     try {
       mod.reloadConfig();
@@ -1270,7 +1270,7 @@ describe("provider auth field recovery and reload (REQ-037, REQ-113)", () => {
       message = error instanceof Error ? error.message : String(error);
     }
     expect(message).toBeTruthy();
-    expect(message).toMatch(/exa/);
+    expect(message).toMatch(/tavily/);
     expect(message).toMatch(/auth_env/);
     expect(message).not.toContain("sk-sentinel-a");
     expect(message).not.toContain("sk-sentin");

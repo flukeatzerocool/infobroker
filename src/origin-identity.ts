@@ -35,11 +35,6 @@ export const ORIGIN_PRODUCERS: readonly OriginProducer[] = [
     semantics: "the configured field_map key for original_source",
   },
   {
-    file: "src/providers/yep.ts",
-    kind: "extract",
-    semantics: "item.source.url | .site | .name",
-  },
-  {
     file: "src/dedup.ts",
     kind: "merge",
     semantics: "carries a collapsed duplicate's value onto the representative",

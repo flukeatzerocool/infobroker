@@ -146,47 +146,6 @@
       "enabled": true,
       "priority": 15
     },
-    "core": {
-      "tier": "free_http",
-      "capabilities": [
-        "academic"
-      ],
-      "rate_limit": {
-        "per_second": 1
-      },
-      "auth_env": "INFOBROKER_CORE_API_KEY",
-      "enabled": true,
-      "priority": 15
-    },
-    "marginalia": {
-      "tier": "builtin",
-      "capabilities": [
-        "web_search",
-        "small_web"
-      ],
-      "rate_limit": {
-        "per_second": 0.2
-      },
-      "auth_env": "INFOBROKER_MARGINALIA_API_KEY",
-      "auth_optional": true,
-      "enabled": true,
-      "priority": 5,
-      "timeout": 30000,
-      "resells": true
-    },
-    "mojeek": {
-      "tier": "builtin",
-      "capabilities": [
-        "web_search"
-      ],
-      "rate_limit": {
-        "per_second": 0.2
-      },
-      "enabled": true,
-      "priority": 5,
-      "timeout": 30000,
-      "resells": true
-    },
     "wiby": {
       "tier": "builtin",
       "capabilities": [
@@ -286,20 +245,6 @@
       "priority": 15,
       "timeout": 15000
     },
-    "exa": {
-      "tier": "keyed_http",
-      "capabilities": [
-        "semantic",
-        "synthesis"
-      ],
-      "rate_limit": {
-        "per_month": 1000
-      },
-      "auth_env": "INFOBROKER_EXA_API_KEY",
-      "enabled": false,
-      "priority": 30,
-      "resells": true
-    },
     "tavily": {
       "tier": "keyed_http",
       "capabilities": [
@@ -330,22 +275,6 @@
       "priority": 40,
       "resells": true
     },
-    "yep": {
-      "tier": "keyed_http",
-      "capabilities": [
-        "web_search",
-        "semantic",
-        "synthesis"
-      ],
-      "languages": "*",
-      "rate_limit": {
-        "per_month": 1000
-      },
-      "auth_env": "INFOBROKER_YEP_API_KEY",
-      "enabled": true,
-      "priority": 30,
-      "resells": true
-    },
     "native_fetch": {
       "tier": "builtin",
       "capabilities": [
@@ -360,14 +289,9 @@
   "dispatch": {
     "general_web": [
       "duckduckgo",
-      "marginalia",
-      "mojeek",
-      "wiby",
-      "yep"
+      "wiby"
     ],
     "small_web": [
-      "marginalia",
-      "mojeek",
       "wiby",
       "duckduckgo"
     ],
@@ -416,17 +340,14 @@
       "duckduckgo"
     ],
     "semantic": [
-      "exa",
       "duckduckgo"
     ],
     "synthesis": [
       "tavily",
-      "exa",
       "duckduckgo"
     ],
     "privacy_critical": [
       "searxng",
-      "mojeek",
       "duckduckgo"
     ],
     "content_fetch": [
@@ -436,7 +357,6 @@
   },
   "dispatch_append": {},
   "reserve": [
-    "yep",
     "searxng"
   ],
   "fetch": {

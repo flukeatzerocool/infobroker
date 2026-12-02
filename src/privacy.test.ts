@@ -51,7 +51,7 @@ describe("derivePrivacy (REQ-129)", () => {
 
   it("derives the account requirement from the declared credential, not the tier", () => {
     // A required credential makes an account necessary regardless of tier.
-    expect(derivePrivacy(provider({ tier: "free_http", auth_env: "INFOBROKER_CORE_API_KEY" })).requires_account).toBe(true);
+    expect(derivePrivacy(provider({ tier: "free_http", auth_env: "INFOBROKER_TAVILY_API_KEY" })).requires_account).toBe(true);
     // An optional credential does not: the provider operates anonymously.
     expect(
       derivePrivacy(provider({ tier: "free_http", auth_env: "INFOBROKER_GITHUB_API_KEY", auth_optional: true })).requires_account,
@@ -66,10 +66,7 @@ describe("derivePrivacy (REQ-129)", () => {
     const { getConfig } = await import("./config.js");
     const config = getConfig();
     const expected: Record<string, boolean> = {
-      core: true,
-      exa: true,
       tavily: true,
-      yep: true,
       semantic_scholar: false,
       stack_exchange: false,
       github: false,

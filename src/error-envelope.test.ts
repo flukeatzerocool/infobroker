@@ -18,24 +18,24 @@ describe("provider remediation (REQ-038)", () => {
 
 describe("chain exhaustion (REQ-002, REQ-038)", () => {
   it("reports rate_limited when the failure was classified as rate limiting", () => {
-    const body = chainExhaustion(["duckduckgo", "marginalia"], {
+    const body = chainExhaustion(["duckduckgo", "wikipedia"], {
       rateLimited: true,
-      quotaExhausted: { marginalia: 0 },
+      quotaExhausted: { wikipedia: 0 },
       remainingMs: () => 0,
     });
     expect(body.status).toBe("error");
     expect(body.provider).toBe("none");
     expect(body.error.code).toBe("rate_limited");
-    expect(body.error.message).toContain("duckduckgo, marginalia");
+    expect(body.error.message).toContain("duckduckgo, wikipedia");
     expect(body.error.remediation).toMatch(/inspect_providers action=health/);
-    expect(body.error.details?.exhausted_chain).toEqual(["duckduckgo", "marginalia"]);
-    expect(body.error.details?.quota_exhausted).toEqual([{ slug: "marginalia", remaining_daily: 0 }]);
+    expect(body.error.details?.exhausted_chain).toEqual(["duckduckgo", "wikipedia"]);
+    expect(body.error.details?.quota_exhausted).toEqual([{ slug: "wikipedia", remaining_daily: 0 }]);
   });
 
   it("reports a real retry_after_ms from an active cooldown, even without the rateLimited flag", () => {
     // A bot challenge puts the provider in cooldown without setting
     // rateLimited; the remaining time must still be reported.
-    const body = chainExhaustion(["duckduckgo", "mojeek"], {
+    const body = chainExhaustion(["duckduckgo", "wiby"], {
       rateLimited: false,
       remainingMs: (slug) => (slug === "duckduckgo" ? 29000 : 0),
     });
@@ -53,11 +53,11 @@ describe("chain exhaustion (REQ-002, REQ-038)", () => {
   it("uses the attempted chain for provenance while naming the serving chain", () => {
     const body = chainExhaustion(["duckduckgo"], {
       rateLimited: false,
-      attempted: ["duckduckgo", "marginalia", "mojeek"],
+      attempted: ["duckduckgo", "wikipedia", "wiby"],
       remainingMs: () => 0,
     });
     expect(body.error.message).toContain("duckduckgo");
-    expect(body.error.details?.exhausted_chain).toEqual(["duckduckgo", "marginalia", "mojeek"]);
+    expect(body.error.details?.exhausted_chain).toEqual(["duckduckgo", "wikipedia", "wiby"]);
   });
 });
 

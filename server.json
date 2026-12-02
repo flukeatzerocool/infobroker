@@ -20,20 +20,8 @@
       },
       "environmentVariables": [
         {
-          "name": "INFOBROKER_EXA_API_KEY",
-          "description": "Exa API key for the keyed Exa provider",
-          "isRequired": false,
-          "isSecret": true
-        },
-        {
           "name": "INFOBROKER_TAVILY_API_KEY",
           "description": "Tavily API key for the keyed Tavily provider",
-          "isRequired": false,
-          "isSecret": true
-        },
-        {
-          "name": "INFOBROKER_YEP_API_KEY",
-          "description": "Yep API key for the keyed Yep provider",
           "isRequired": false,
           "isSecret": true
         },

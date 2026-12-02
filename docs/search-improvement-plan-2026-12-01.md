@@ -1,5 +1,7 @@
 # Search architecture improvement plan — 2026-12-01
 
+> Superseded by the 2026-12-02 licence-compliance plan; provider recommendations are historical.
+
 Status: proposed. Roadmap entry: `ROADMAP.md` → Search architecture improvement plan.
 Evidence base: `docs/search-architecture-review-2026-12-01.md`.
 

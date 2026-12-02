@@ -101,21 +101,21 @@ describe("patchUserConfigLayer (REQ-040)", () => {
         ...BASE,
         providers: {
           ...BASE.providers,
-          exa: {
+          tavily: {
             tier: "keyed_http",
             capabilities: ["web_search"],
             rate_limit: {},
             enabled: true,
             priority: 5,
-            auth_env: "INFOBROKER_EXA_API_KEY",
+            auth_env: "INFOBROKER_TAVILY_API_KEY",
           },
         },
       })
     );
     const mod = await loadModule();
     mod.loadConfig();
-    expect(() => mod.patchUserConfigLayer({ providers: { exa: { auth_env: 42 } } })).toThrow(
-      /Provider "exa": auth_env must be a non-empty string/
+    expect(() => mod.patchUserConfigLayer({ providers: { tavily: { auth_env: 42 } } })).toThrow(
+      /Provider "tavily": auth_env must be a non-empty string/
     );
     expect(existsSync(userPath)).toBe(false);
   });
@@ -140,7 +140,7 @@ const GENERIC_PROVIDER = {
   capabilities: ["web_search"],
   enabled: true,
   priority: 20,
-  endpoint: "https://api.example.com/search",
+  endpoint: "https://api.tavilymple.com/search",
   query_param: "q",
   rate_limit: {},
 };
@@ -195,7 +195,7 @@ describe("patchUserConfigLayer write ordering (REQ-040 fresh-layer, backup-bytes
     expect(written.output).toEqual({ hedge_enabled: false, hedge_max_delay_ms: 500 });
   });
 
-  it("backs up the exact layer bytes it read (REQ-040 backup-bytes)", async () => {
+  it("backs up the tavilyct layer bytes it read (REQ-040 backup-bytes)", async () => {
     const odd = '{\n    "output" : {"hedge_enabled": false}\n}\n';
     writeFileSync(userPath, odd);
     const mod = await loadModule();
@@ -276,22 +276,22 @@ describe("patchUserConfigLayer null removal (REQ-040 patch-null-removal)", () =>
 
   it("restores the shipped declaration when a shipped field is removed", async () => {
     writeBaseWith(basePath, {
-      exa: {
+      tavily: {
         tier: "keyed_http",
         capabilities: ["web_search"],
         enabled: false,
         priority: 5,
         rate_limit: {},
-        auth_env: "INFOBROKER_EXA_API_KEY",
+        auth_env: "INFOBROKER_TAVILY_API_KEY",
       },
     });
-    writeFileSync(userPath, JSON.stringify({ providers: { exa: { auth_env: "MY_EXA_KEY" } } }));
+    writeFileSync(userPath, JSON.stringify({ providers: { tavily: { auth_env: "MY_TAVILY_KEY" } } }));
     const mod = await loadModule();
     mod.loadConfig();
-    mod.patchUserConfigLayer({ providers: { exa: { auth_env: null } } });
+    mod.patchUserConfigLayer({ providers: { tavily: { auth_env: null } } });
     const written = JSON.parse(readFileSync(userPath, "utf-8"));
-    expect(written.providers.exa.auth_env).toBeUndefined();
-    expect(mod.reloadConfig().providers.exa?.auth_env).toBe("INFOBROKER_EXA_API_KEY");
+    expect(written.providers.tavily.auth_env).toBeUndefined();
+    expect(mod.reloadConfig().providers.tavily?.auth_env).toBe("INFOBROKER_TAVILY_API_KEY");
   });
 
   it("treats a null on an absent key as a no-op", async () => {

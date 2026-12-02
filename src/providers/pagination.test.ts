@@ -9,7 +9,6 @@ vi.mock("../http.js", () => ({
 }));
 
 import { provider as wikipedia } from "./wikipedia.js";
-import { provider as mojeek } from "./mojeek.js";
 import { provider as arxiv } from "./arxiv.js";
 import { provider as semanticScholar } from "./semantic_scholar.js";
 import { provider as openalex } from "./openalex.js";
@@ -28,12 +27,6 @@ describe("provider pagination (REQ-020d)", () => {
     mockFetch.mockImplementation(async () => new Response(JSON.stringify({ query: { search: [] } }), { status: 200 }));
     await wikipedia.search("page probe", { page: 2, max_results: 10 });
     expect(lastUrl()).toContain("sroffset=10");
-  });
-
-  it("mojeek sends s", async () => {
-    mockFetch.mockImplementation(async () => new Response("<html></html>", { status: 200 }));
-    await mojeek.search("page probe", { page: 2 });
-    expect(lastUrl()).toContain("s=10");
   });
 
   it("arxiv sends start", async () => {

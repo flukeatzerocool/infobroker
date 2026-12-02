@@ -23,13 +23,10 @@ afterEach(() => {
 });
 
 const AUTH_VARS = [
-  "INFOBROKER_CORE_API_KEY",
   "INFOBROKER_SEMANTIC_SCHOLAR_API_KEY",
   "INFOBROKER_STACK_EXCHANGE_API_KEY",
   "INFOBROKER_GITHUB_API_KEY",
-  "INFOBROKER_EXA_API_KEY",
   "INFOBROKER_TAVILY_API_KEY",
-  "INFOBROKER_YEP_API_KEY",
 ];
 
 function base(overrides: Partial<ProviderStatusInput> = {}): ProviderStatusInput {
@@ -108,23 +105,23 @@ describe("assessProvider (REQ-013)", () => {
 
 describe("classifyCredential (REQ-011/REQ-104)", () => {
   it("returns none for a provider with no declared credential", () => {
-    process.env["INFOBROKER_CORE_API_KEY"] = "k";
+    process.env["INFOBROKER_TAVILY_API_KEY"] = "k";
     expect(classifyCredential("wikipedia", getConfig().providers["wikipedia"])).toBe("none");
   });
 
   it("returns absent for a required credential with no key", () => {
-    expect(classifyCredential("core", getConfig().providers["core"])).toBe("absent");
+    expect(classifyCredential("tavily", getConfig().providers["tavily"])).toBe("absent");
   });
 
   it("returns usable for a required credential with a key", () => {
-    process.env["INFOBROKER_CORE_API_KEY"] = "k";
-    expect(classifyCredential("core", getConfig().providers["core"])).toBe("usable");
+    process.env["INFOBROKER_TAVILY_API_KEY"] = "k";
+    expect(classifyCredential("tavily", getConfig().providers["tavily"])).toBe("usable");
   });
 
   it("returns unusable when every configured key is rejected", () => {
-    process.env["INFOBROKER_CORE_API_KEY"] = "k";
-    markKeyRejected("core", "k");
-    expect(classifyCredential("core", getConfig().providers["core"])).toBe("unusable");
+    process.env["INFOBROKER_TAVILY_API_KEY"] = "k";
+    markKeyRejected("tavily", "k");
+    expect(classifyCredential("tavily", getConfig().providers["tavily"])).toBe("unusable");
   });
 
   it("returns optional-absent for an optional credential with no key", () => {
@@ -156,11 +153,6 @@ const FROZEN: Record<string, [boolean, boolean, boolean]> = {
   semantic_scholar: [true, true, false],
   stack_exchange: [true, true, false],
   github: [true, true, false],
-  core: [false, true, false],
-  // Optional-key providers: usable keyless and with a key, unusable once the
-  // key is rejected. Marginalia joined this row when its key became declared.
-  marginalia: [true, true, false],
-  mojeek: [true, true, true],
   wiby: [true, true, true],
   openalex: [true, true, true],
   europe_pmc: [true, true, true],
@@ -169,10 +161,8 @@ const FROZEN: Record<string, [boolean, boolean, boolean]> = {
   gdelt: [true, true, true],
   sec_edgar: [true, true, true],
   world_bank: [true, true, true],
-  exa: [false, false, false],
   tavily: [false, false, false],
   searxng: [false, false, false],
-  yep: [false, true, false],
   native_fetch: [true, true, true],
 };
 

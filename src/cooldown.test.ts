@@ -86,8 +86,8 @@ describe("bench ladder and jitter (REQ-038a)", () => {
     expect(cooldownRemainingMs("searxng", now)).toBe(60_000);
 
     configureCircuit({ jitter_ratio: 0.2 }, () => 1);
-    markCooldown("mojeek", 60_000, now);
-    expect(cooldownRemainingMs("mojeek", now)).toBe(72_000);
+    markCooldown("wiby", 60_000, now);
+    expect(cooldownRemainingMs("wiby", now)).toBe(72_000);
 
     configureCircuit({ jitter_ratio: 0.2 }, () => 0);
     markCooldown("wiby", 60_000, now);
@@ -97,18 +97,18 @@ describe("bench ladder and jitter (REQ-038a)", () => {
   it("keeps half-open and the open count across a status read", () => {
     const now = 9_000_000;
     configureCircuit({ jitter_ratio: 0 });
-    markCooldown("marginalia", 1_000, now);
+    markCooldown("wikipedia", 1_000, now);
     expect(activeCooldowns(now)).toHaveLength(1);
 
     const later = now + 1_000;
     expect(activeCooldowns(later)).toEqual([]);
-    expect(circuitState("marginalia", later)).toBe("half-open");
-    expect(circuitOpenCount("marginalia")).toBe(1);
+    expect(circuitState("wikipedia", later)).toBe("half-open");
+    expect(circuitOpenCount("wikipedia")).toBe(1);
 
     // A second read must not clear the state either.
     activeCooldowns(later);
-    expect(circuitState("marginalia", later)).toBe("half-open");
-    expect(circuitOpenCount("marginalia")).toBe(1);
+    expect(circuitState("wikipedia", later)).toBe("half-open");
+    expect(circuitOpenCount("wikipedia")).toBe(1);
   });
 });
 

@@ -118,9 +118,9 @@ README DESIGN:
 
 Infobroker is a multi-provider MCP server that unifies web search,
 structured knowledge, academic, archive, and content-extraction APIs
-behind a single tool surface. Twenty-one zero-config providers ship in the
+behind a single tool surface. Nineteen zero-config providers ship in the
 box — search the web, look up facts, fetch articles — with nothing to
-configure. Five more providers unlock with an API key or self-hosting.
+configure. Two more providers unlock with an API key or self-hosting.
 A built-in corroboration engine cross-references independent sources to
 separate established facts from contested claims. Bundled client skills
 transform raw research into polished writing. Free first. Privacy always.
@@ -202,20 +202,20 @@ The `mcp` block starts the server; the `instructions` and `skills` blocks
 are what activate the bundled client skills. Without them the skills ship
 with the package but stay inert.
 
-Most free providers work immediately; CORE needs a free API key. The keyed
-providers — Exa, Tavily, Yep — unlock higher throughput and specialized
-search when enabled, and a self-hosted SearXNG instance puts the search path
-on infrastructure you operate:
+Most free providers work immediately; DuckDuckGo is the free general-web
+primary with Wiby as the second source. Tavily stays available on its free
+tier for synthesis when enabled, and a self-hosted SearXNG instance puts the
+search path on infrastructure you operate:
 
 ```bash
-export INFOBROKER_EXA_API_KEY="your-key"
+export INFOBROKER_TAVILY_API_KEY="your-key"
 ```
 
 Requirements: Node.js 24+.
 
 ## MCP Server
 
-Your research backend. Seven tools, twenty-six providers, one
+Your research backend. Seven tools, twenty-one providers, one
 corroboration engine. The complete feature inventory is documented in the
 [feature taxonomy](infobroker.md#d-appendix-feature-taxonomy) in the
 spec. Each tool and requirement has exactly one home there, and each area's
@@ -474,7 +474,7 @@ documented answers.
 
 ## Providers
 
-Twenty-six providers. Twenty-one work with zero configuration.
+Twenty-one providers. Nineteen work with zero configuration.
 
 | Provider | Tier | Type | Key Required |
 |----------|------|------|-------------|
@@ -489,7 +489,6 @@ Twenty-six providers. Twenty-one work with zero configuration.
 | Semantic Scholar | Free HTTP | Academic | Optional |
 | Stack Exchange | Free HTTP | Code Q&A | Optional |
 | GitHub | Free HTTP | Code search | Optional |
-| CORE | Free HTTP | Open access | Required (free) |
 | OpenAlex | Free HTTP | Academic | No |
 | Europe PMC | Free HTTP | Academic | No |
 | Crossref | Free HTTP | Academic | No |
@@ -497,22 +496,17 @@ Twenty-six providers. Twenty-one work with zero configuration.
 | GDELT | Free HTTP | News | No |
 | SEC EDGAR | Free HTTP | Financial filings | No |
 | World Bank | Free HTTP | Economic data | No |
-| Marginalia | Built-in | Small web | No |
-| Mojeek | Built-in | Independent index | No |
 | Wiby | Built-in | Small web | No |
-| Exa | Keyed HTTP | Semantic | Yes |
 | Tavily | Keyed HTTP | Synthesis | Yes |
-| Yep | Keyed HTTP | Web, Semantic | Yes |
 | SearXNG | Self-hosted | Self-hosted search backend | Yes (self) |
 
-Built-in providers and most free-HTTP providers are active out of the box;
-CORE needs a free API key. Exa, Tavily, and Yep ship disabled; set
-`"enabled": true` for those in your user layer
-(`~/.config/infobroker/config.local.json` by default, or the path in
-`INFOBROKER_CONFIG_LOCAL`), and export the matching key. A
-keyed provider whose key is absent is excluded from dispatch, so nothing
-changes for a keyless install. Self-hosted providers point at a server you run
-yourself:
+Built-in providers and most free-HTTP providers are active out of the box.
+No paid provider is required. Tavily ships disabled; set `"enabled": true`
+for it in your user layer (`~/.config/infobroker/config.local.json` by
+default, or the path in `INFOBROKER_CONFIG_LOCAL`), and export the matching
+key. A keyed provider whose key is absent is excluded from dispatch, so
+nothing changes for a keyless install. Self-hosted providers point at a
+server you run yourself:
 
 ```bash
 export INFOBROKER_SEARXNG_URL="http://localhost:8080"
@@ -529,7 +523,7 @@ through and through. Nothing in the server requires it, and nothing is
 bundled or installed on its behalf — SearXNG runs as a container you
 operate, and Infobroker queries its JSON endpoint like any other backend.
 Leave it disabled (the default) and you lose nothing: the
-privacy-critical chain still serves via Mojeek and DuckDuckGo. Enable it
+privacy-critical chain still serves via DuckDuckGo. Enable it
 to control the search path: the instance you run receives each query
 first and forwards it to its configured upstream engines, so disable the
 engines you do not want to reach.
@@ -784,9 +778,8 @@ Two optional keys tune per-provider behavior in `config.json`:
 - `resells` — set `true` on aggregator/reseller backends (search engines
   that surface other publishers' pages, like DuckDuckGo or
   SearXNG). The server reports each result's `original_source` where the
-  backing API exposes one (e.g. Yep's `source` field); first-party
-  sources (Wikipedia, arXiv) leave it empty because the page is the
-  origin.
+  backing API exposes one; first-party sources (Wikipedia, arXiv) leave it
+  empty because the page is the origin.
 
 ### Source quality and blocklisting
 
@@ -842,9 +835,9 @@ chain exhausts, the server retries the `general_web` chain before failing.
 
 | Tool name | What you're used to | How Infobroker differs |
 |-----------|--------------------|-----------------------|
-| Built-in `websearch` / `webfetch` | One search engine, one fetch mode, no configuration, no visibility into what backend is used | Twenty-one zero-config providers with a unified tool surface. Choose the right source for each task. Fall back automatically on failure. See every provider's status and quota. |
+| Built-in `websearch` / `webfetch` | One search engine, one fetch mode, no configuration, no visibility into what backend is used | Nineteen zero-config providers with a unified tool surface. Choose the right source for each task. Fall back automatically on failure. See every provider's status and quota. |
 | Raw API calls | Manual HTTP requests, per-provider auth, per-provider response parsing, no fallback, no quota tracking | One interface for every provider. API keys configured once. Results normalized to a common shape. Rate limits and quota tracked automatically. |
-| Dedicated search APIs | Pay-per-query, vendor lock-in, opaque routing | Free-first design. DuckDuckGo, Wikipedia, and nineteen other providers work with zero configuration. Upgrade paths for Exa, Tavily, and Yep. A self-hosted SearXNG to keep the front door on your own machine. |
+| Dedicated search APIs | Pay-per-query, vendor lock-in, opaque routing | Free-first design. DuckDuckGo, Wikipedia, and seventeen other providers work with zero configuration. Tavily on its free tier is the optional upgrade path. A self-hosted SearXNG to keep the front door on your own machine. |
 | Other search MCP servers | Single-provider focus, no fallback, no corroboration, no writing pipeline | Multi-provider with automatic fallback. Corroboration engine cross-references independent sources. Bundled writing skills transform research into finished documents. |
 | AI with built-in search | The model picks the search engine, serves stale cache, no reproducibility | You control the provider chain. Queries are reproducible. Fallback behavior is visible. The corroboration engine verifies facts across independent sources. |
 

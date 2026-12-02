@@ -60,7 +60,7 @@ describe("mergeItems (REQ-020/REQ-021 array inputs)", () => {
   it("flattens and dedupes results, recording per-query provenance", () => {
     const merged = mergeItems([
       { query: "q1", envelope: okEnv("https://a.com", "duckduckgo") },
-      { query: "q2", envelope: okEnv("https://a.com", "mojeek") },
+      { query: "q2", envelope: okEnv("https://a.com", "wiby") },
       { query: "q3", envelope: okEnv("https://b.com", "duckduckgo") },
     ]) as { status: string; provider: string; results: Array<{ url: string }>; meta: { per_query: Array<{ query: string; result_count: number }> } };
 
@@ -68,7 +68,7 @@ describe("mergeItems (REQ-020/REQ-021 array inputs)", () => {
     expect(merged.results.map((r) => r.url)).toEqual(["https://a.com", "https://b.com"]);
     expect(merged.meta.per_query).toEqual([
       { query: "q1", provider: "duckduckgo", status: "ok", result_count: 1 },
-      { query: "q2", provider: "mojeek", status: "ok", result_count: 1 },
+      { query: "q2", provider: "wiby", status: "ok", result_count: 1 },
       { query: "q3", provider: "duckduckgo", status: "ok", result_count: 1 },
     ]);
   });
@@ -76,7 +76,7 @@ describe("mergeItems (REQ-020/REQ-021 array inputs)", () => {
   it("returns the first error envelope when every item failed", () => {
     const merged = mergeItems([
       { query: "q1", envelope: errEnv("duckduckgo") },
-      { query: "q2", envelope: errEnv("mojeek") },
+      { query: "q2", envelope: errEnv("wiby") },
     ]) as { status: string; provider: string };
 
     expect(merged.status).toBe("error");
@@ -212,7 +212,7 @@ describe("mergeItems (REQ-020/REQ-021 array inputs)", () => {
   it("returns the ok subset with per-query error detail", () => {
     const failed = `[ERROR] ${JSON.stringify({
       status: "error",
-      provider: "mojeek",
+      provider: "wiby",
       error: {
         code: "provider_unavailable",
         message: "timeout",
@@ -262,13 +262,13 @@ describe("mergeItems (REQ-020/REQ-021 array inputs)", () => {
     const env = `[OK] ${JSON.stringify({
       status: "ok",
       provider: "duckduckgo",
-      results: [{ title: "t", url: "https://a.example/1", snippet: "s", provider: "mojeek" }],
+      results: [{ title: "t", url: "https://a.example/1", snippet: "s", provider: "wiby" }],
     })}`;
     const merged = mergeItems([{ query: "q1", envelope: env }]) as unknown as {
       results: Array<{ provider?: string }>;
     };
 
-    expect(merged.results[0].provider).toBe("mojeek");
+    expect(merged.results[0].provider).toBe("wiby");
   });
 });
 
@@ -486,7 +486,7 @@ describe("research elements in a batch (REQ-020i)", () => {
       },
       {
         query: "q3",
-        envelope: `[ERROR] ${JSON.stringify({ status: "error", provider: "mojeek", error: { code: "provider_unavailable", message: "x" } })}`,
+        envelope: `[ERROR] ${JSON.stringify({ status: "error", provider: "wiby", error: { code: "provider_unavailable", message: "x" } })}`,
       },
     ]) as unknown as {
       status: string;

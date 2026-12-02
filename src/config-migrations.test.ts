@@ -103,6 +103,53 @@ describe("config migration application (REQ-105)", () => {
     const second = applyConfigMigrations(first.layer, detectConfigDrift(first.layer, SHIPPED, renames));
     expect(second.changes).toEqual([]);
   });
+
+  it("prunes every removed provider slug from dispatch chains and reserve", () => {
+    const layer = {
+      config_version: CURRENT_CONFIG_VERSION,
+      dispatch: {
+        general_web: ["duckduckgo", "marginalia", "mojeek", "wiby", "yep"],
+        semantic: ["exa", "duckduckgo"],
+        academic: ["semantic_scholar", "core", "arxiv"],
+      },
+      dispatch_append: { general_web: ["yep"] },
+      reserve: ["yep", "searxng"],
+    };
+    const drift = detectConfigDrift(layer, SHIPPED);
+    const { layer: out, changes } = applyConfigMigrations(layer, drift);
+    const dispatch = out.dispatch as Record<string, string[]>;
+    expect(dispatch.general_web).toEqual(["duckduckgo", "wiby"]);
+    expect(dispatch.semantic).toEqual(["duckduckgo"]);
+    expect(dispatch.academic).toEqual(["semantic_scholar", "arxiv"]);
+    expect((out.dispatch_append as Record<string, string[]>).general_web).toEqual([]);
+    expect(out.reserve).toEqual(["searxng"]);
+    expect(changes.some((c) => c.includes("dispatch.general_web"))).toBe(true);
+    // Idempotent after the prune.
+    const again = applyConfigMigrations(out, detectConfigDrift(out, SHIPPED));
+    expect(again.changes).toEqual([]);
+  });
+
+  it("prunes a full removed-provider block so it cannot resolve to a missing module", () => {
+    const layer = {
+      config_version: CURRENT_CONFIG_VERSION,
+      providers: {
+        exa: {
+          tier: "keyed_http",
+          capabilities: ["semantic"],
+          rate_limit: { per_month: 1000 },
+          auth_env: "INFOBROKER_EXA_API_KEY",
+          enabled: true,
+        },
+        duckduckgo: { tier: "builtin", enabled: true },
+      },
+    };
+    const drift = detectConfigDrift(layer, SHIPPED);
+    expect(drift.removals.map((r) => r.path)).toContain("providers.exa");
+    const { layer: out } = applyConfigMigrations(layer, drift);
+    const providers = out.providers as Record<string, unknown>;
+    expect(providers.exa).toBeUndefined();
+    expect(providers.duckduckgo).toEqual({ tier: "builtin", enabled: true });
+  });
 });
 
 describe("atomic write and backup (REQ-105)", () => {

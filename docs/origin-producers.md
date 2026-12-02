@@ -14,14 +14,13 @@ silently).
 |---|---|---|
 | `src/normalizer.ts` | extract | `original_source \| origin \| source` from the raw provider item |
 | `src/providers/generic-http.ts` | extract | the configured `field_map` key for `original_source` |
-| `src/providers/yep.ts` | extract | `item.source.url \| .site \| .name` |
 | `src/dedup.ts` | merge | a collapsed duplicate's value, carried onto the representative |
 | `src/corroborate.ts` | merge | copied into a corroboration source record |
 
 `extract` sites fabricate a value; `merge` sites carry an existing one forward.
 Only an `extract` site can make a claim about a document, and none of them
-promises one: `normalizer` takes whatever `source` holds, `field_map` takes what
-the operator maps, and `yep` prefers a URL but falls back to a site or name.
+promises one: `normalizer` takes whatever `source` holds and `field_map` takes
+what the operator maps.
 
 ## Declarations
 
@@ -37,10 +36,12 @@ output) and `src/origin-identity.ts` (the rule and this inventory).
 ## Roadmap trigger verdict
 
 The roadmap item asked whether `original_source` carries a document-identifying
-URL for at least one enabled provider. It does: `src/providers/yep.ts` sets
-`item.source.url` first, which is a document URL whenever the provider returns
-one. The other paths are configuration- or provider-dependent, which is exactly
-why identity is derived (`originIdentity`) rather than trusted: a site root
-returns null, a feed suffix is stripped, and a query string is ignored, so a
-publisher value cannot group distinct documents. The condition for origin
-grouping in reconciliation is met.
+URL for at least one enabled provider. The removed Yep adapter set
+`item.source.url` first, which was a document URL whenever the provider
+returned one; no remaining adapter unconditionally does, so the field stays
+derived rather than trusted. The other paths are configuration- or
+provider-dependent, which is exactly why identity is derived (`originIdentity`)
+rather than trusted: a site root returns null, a feed suffix is stripped, and a
+query string is ignored, so a publisher value cannot group distinct documents.
+The condition for origin grouping in reconciliation is met when a provider or
+a configured mapping supplies a document URL.

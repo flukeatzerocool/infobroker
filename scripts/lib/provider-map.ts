@@ -45,9 +45,6 @@ export const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   semantic_scholar: "Semantic Scholar",
   stack_exchange: "Stack Exchange",
   github: "GitHub",
-  core: "CORE",
-  marginalia: "Marginalia",
-  mojeek: "Mojeek",
   wiby: "Wiby",
   openalex: "OpenAlex",
   europe_pmc: "Europe PMC",
@@ -56,10 +53,8 @@ export const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   gdelt: "GDELT",
   sec_edgar: "SEC EDGAR",
   world_bank: "World Bank",
-  exa: "Exa",
   tavily: "Tavily",
   searxng: "SearXNG",
-  yep: "Yep",
   native_fetch: "Native HTTP fetch",
 };
 

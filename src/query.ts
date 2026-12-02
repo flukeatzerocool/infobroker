@@ -16,17 +16,13 @@ export interface ParsedQuery {
 
 export type OperatorKind = "site" | "filetype" | "phrase" | "exclusion";
 
-// Per-provider operator support. A missing provider supports none. Marginalia
-// is scoped to quoted title phrases; Mojeek has no `filetype:` filter. Wiby and
-// Yep document no operators, so neither is listed.
+// Per-provider operator support. A missing provider supports none. Wiby
+// documents no operators, so it is not listed.
 const OPERATOR_CAPABLE: Record<string, ReadonlySet<OperatorKind>> = {
   duckduckgo: new Set<OperatorKind>(["site", "filetype", "phrase", "exclusion"]),
-  mojeek: new Set<OperatorKind>(["site", "phrase", "exclusion"]),
-  marginalia: new Set<OperatorKind>(["phrase"]),
   searxng: new Set<OperatorKind>(["site", "filetype", "phrase", "exclusion"]),
   // REQ-140: structured providers that translate a domain or file-type filter
   // into a native parameter still honor that operator.
-  exa: new Set<OperatorKind>(["site"]),
   tavily: new Set<OperatorKind>(["site"]),
   github: new Set<OperatorKind>(["site", "filetype"]),
   gdelt: new Set<OperatorKind>(["site"]),

@@ -1247,18 +1247,18 @@ describe("corroborate", () => {
     mockConfig({
       providers: {
         duckduckgo: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 10, timeout: 10000 },
-        mojeek: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 5, timeout: 10000 },
+        wiby: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 5, timeout: 10000 },
         wikipedia: { enabled: true, capabilities: ["encyclopedia"], rate_limit: {}, priority: 20, timeout: 10000 },
       },
     });
-    vi.mocked(getDispatchChain).mockReturnValue(["duckduckgo", "mojeek"]);
+    vi.mocked(getDispatchChain).mockReturnValue(["duckduckgo", "wiby"]);
 
     let wikipediaCalled = false;
     const result = await corroborate("test", {
       priority: "privacy",
       searchers: {
         duckduckgo: async () => [],
-        mojeek: async () => [],
+        wiby: async () => [],
         wikipedia: async () => { wikipediaCalled = true; return []; },
       },
     });
@@ -1271,8 +1271,8 @@ describe("corroborate", () => {
     mockConfig({
       providers: {
         duckduckgo: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 10, timeout: 10000 },
-        marginalia: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 5, timeout: 10000 },
-        mojeek: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 5, timeout: 10000 },
+        wikipedia: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 5, timeout: 10000 },
+        wiby: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 5, timeout: 10000 },
       },
       corroboration: { max_iterations: 3, max_http_calls: 30, confidence_threshold: 0.8 },
     });
@@ -1299,8 +1299,8 @@ describe("corroborate", () => {
     const resultPromise = corroborate("first distinct claim; second distinct claim; third distinct claim", {
       searchers: {
         duckduckgo: phaseAwareSearcher("duckduckgo", makeResult("First Distinct Topic", "https://a.com/1", "first distinct claim")),
-        marginalia: phaseAwareSearcher("marginalia", makeResult("Second Distinct Topic", "https://b.com/1", "second distinct claim")),
-        mojeek: phaseAwareSearcher("mojeek", makeResult("Third Distinct Topic", "https://c.com/1", "third distinct claim")),
+        wikipedia: phaseAwareSearcher("wikipedia", makeResult("Second Distinct Topic", "https://b.com/1", "second distinct claim")),
+        wiby: phaseAwareSearcher("wiby", makeResult("Third Distinct Topic", "https://c.com/1", "third distinct claim")),
       },
     });
 
@@ -1318,7 +1318,7 @@ describe("corroborate", () => {
     mockConfig({
       providers: {
         duckduckgo: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 10, timeout: 10000 },
-        marginalia: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 5, timeout: 10000 },
+        wikipedia: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 5, timeout: 10000 },
       },
       corroboration: { max_iterations: 3, max_http_calls: 3, confidence_threshold: 0.8 },
     });
@@ -1329,7 +1329,7 @@ describe("corroborate", () => {
     const result = await corroborate("topic", {
       searchers: {
         duckduckgo: searcherFor(makeResult("First Distinct Topic", "https://a.com/1", "first distinct claim")),
-        marginalia: searcherFor(makeResult("Second Distinct Topic", "https://b.com/1", "second distinct claim")),
+        wikipedia: searcherFor(makeResult("Second Distinct Topic", "https://b.com/1", "second distinct claim")),
       },
     });
 
@@ -1516,11 +1516,11 @@ describe("corroborate", () => {
   });
 
   it("excludes providers whose auth env is unset", async () => {
-    process.env["INFOBROKER_EXA_API_KEY"] = "";
+    process.env["INFOBROKER_TAVILY_API_KEY"] = "";
     mockConfig({
       providers: {
         duckduckgo: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 10, timeout: 10000 },
-        exa: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 30, timeout: 10000, auth_env: "INFOBROKER_EXA_API_KEY" },
+        tavily: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 30, timeout: 10000, auth_env: "INFOBROKER_TAVILY_API_KEY" },
       },
       corroboration: { max_iterations: 1, max_http_calls: 30, confidence_threshold: 0.8 },
     });
@@ -1529,12 +1529,12 @@ describe("corroborate", () => {
     await corroborate("topic", {
       searchers: {
         duckduckgo: async () => [makeResult("T", "https://a.com/1", "x")],
-        exa: async () => { exaCalled = true; return []; },
+        tavily: async () => { exaCalled = true; return []; },
       },
     });
 
     expect(exaCalled).toBe(false);
-    delete process.env["INFOBROKER_EXA_API_KEY"];
+    delete process.env["INFOBROKER_TAVILY_API_KEY"];
   });
 
   it("caps the first pass to first_pass_max_providers, highest priority first", async () => {
@@ -1545,7 +1545,7 @@ describe("corroborate", () => {
         wikidata: { enabled: true, capabilities: ["structured_fact"], rate_limit: {}, priority: 20, timeout: 10000 },
         arxiv: { enabled: true, capabilities: ["academic"], rate_limit: {}, priority: 15, timeout: 10000 },
         hacker_news: { enabled: true, capabilities: ["news"], rate_limit: {}, priority: 15, timeout: 10000 },
-        marginalia: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 5, timeout: 10000 },
+        wiby: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 5, timeout: 10000 },
       },
       corroboration: { max_iterations: 1, max_http_calls: 30, confidence_threshold: 0.8, first_pass_max_providers: 3 },
     });
@@ -1563,7 +1563,7 @@ describe("corroborate", () => {
         wikidata: searcherFor("wikidata"),
         arxiv: searcherFor("arxiv"),
         hacker_news: searcherFor("hacker_news"),
-        marginalia: searcherFor("marginalia"),
+        wiby: searcherFor("wiby"),
       },
     });
 
@@ -1609,7 +1609,7 @@ describe("providerOperational optional keys (REQ-011)", () => {
 
   const ENV_KEYS = [
     "INFOBROKER_SEMANTIC_SCHOLAR_API_KEY",
-    "INFOBROKER_CORE_API_KEY",
+    "INFOBROKER_OPENALEX_API_KEY",
     "INFOBROKER_SEARXNG_URL",
   ];
   let savedEnv: Record<string, string | undefined>;
@@ -1643,20 +1643,20 @@ describe("providerOperational optional keys (REQ-011)", () => {
   });
 
   it("skips a required-key provider without its key", () => {
-    delete process.env["INFOBROKER_CORE_API_KEY"];
+    delete process.env["INFOBROKER_OPENALEX_API_KEY"];
     const config = configWith({
-      core: { enabled: true, tier: "free_http", auth_env: "INFOBROKER_CORE_API_KEY" },
+      openalex: { enabled: true, tier: "free_http", auth_env: "INFOBROKER_OPENALEX_API_KEY" },
     });
-    expect(providerOperational("core", config)).toBe(false);
+    expect(providerOperational("openalex", config)).toBe(false);
   });
 
   it("keeps a required-key provider operational when its key is present", () => {
-    process.env["INFOBROKER_CORE_API_KEY"] = "test-key";
+    process.env["INFOBROKER_OPENALEX_API_KEY"] = "test-key";
     const config = configWith({
-      core: { enabled: true, tier: "free_http", auth_env: "INFOBROKER_CORE_API_KEY" },
+      openalex: { enabled: true, tier: "free_http", auth_env: "INFOBROKER_OPENALEX_API_KEY" },
     });
-    expect(providerOperational("core", config)).toBe(true);
-    delete process.env["INFOBROKER_CORE_API_KEY"];
+    expect(providerOperational("openalex", config)).toBe(true);
+    delete process.env["INFOBROKER_OPENALEX_API_KEY"];
   });
 
   it("still requires a self-hosted URL even when the key is optional", () => {

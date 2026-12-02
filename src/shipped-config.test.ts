@@ -58,12 +58,10 @@ describe("shipped rate limits and dispatch order (REQ-030, REQ-031)", () => {
     ).toBeLessThanOrEqual(MAX_IMPLIED_INTERVAL_MS);
   });
 
-  it("tries the self-hosted and independent engines before the reselling one", () => {
+  it("tries the self-hosted engine before the reselling one", () => {
     const chain = shippedConfig().dispatch.privacy_critical ?? [];
     expect(chain).toContain("searxng");
-    expect(chain).toContain("mojeek");
     expect(chain).toContain("duckduckgo");
-    expect(chain.indexOf("searxng")).toBeLessThan(chain.indexOf("mojeek"));
-    expect(chain.indexOf("mojeek")).toBeLessThan(chain.indexOf("duckduckgo"));
+    expect(chain.indexOf("searxng")).toBeLessThan(chain.indexOf("duckduckgo"));
   });
 });

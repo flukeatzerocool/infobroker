@@ -1,5 +1,7 @@
 # Search Architecture Review: Infobroker Against the State of the Art
 
+> Superseded by the 2026-12-02 licence-compliance plan; provider recommendations are historical.
+
 ```report-manifest
 {
   "shape": "Deep-Dive",

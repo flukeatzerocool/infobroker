@@ -51,19 +51,14 @@ describe("provider query dialects (REQ-140)", () => {
     expect(compiled.constraints.params.startdt).toBe("2026-11-01");
   });
 
-  it("maps Exa and Tavily domains into structured constraints", () => {
-    const exa = compileQuery(RAW, "exa", "month", NOW);
-    expect(exa.constraints.sites).toEqual(["example.com"]);
-    expect(exa.constraints.params.startPublishedDate).toBe("2026-11-01");
-    expect(exa.constraints.applied).toContain("site");
-
+  it("maps Tavily domains into structured constraints", () => {
     const tavily = compileQuery(RAW, "tavily", "month", NOW);
     expect(tavily.constraints.sites).toEqual(["example.com"]);
     expect(tavily.constraints.params.days).toBe("30");
   });
 
-  it("strips unsupported operators but keeps their terms for Yep", () => {
-    const compiled = compileQuery(RAW, "yep");
+  it("strips unsupported operators but keeps their terms for Wiby", () => {
+    const compiled = compileQuery(RAW, "wiby");
     expect(compiled.query).not.toContain("site:");
     expect(compiled.query).not.toContain("filetype:");
     expect(compiled.query).not.toContain("-spam");

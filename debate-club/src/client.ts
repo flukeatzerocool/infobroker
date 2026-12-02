@@ -81,6 +81,10 @@ export async function startServer(options: ServerOptions = {}): Promise<DebateSe
   writeFileSync(unmatchedPath, "");
   const defaultLayer: Record<string, unknown> = {
     output: { verbose: true, audit_log_path: join(tmpDir, "audit.log") },
+    // Enable the keyed synthesis provider so the unauthenticated-provider
+    // scenario has an enabled-but-keyless provider to exclude (its credential
+    // is stripped by withoutProviderCredentials).
+    providers: { tavily: { enabled: true } },
     kb: {
       storage_path: join(tmpDir, "kb"),
       keys_path: join(tmpDir, "keys"),

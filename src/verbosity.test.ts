@@ -89,9 +89,9 @@ describe("compactEnvelope (REQ-079)", () => {
       status: "ok",
       provider: "duckduckgo",
       results: [],
-      meta: { query_time_ms: 4, language_unsupported: ["mojeek"] },
+      meta: { query_time_ms: 4, language_unsupported: ["wiby"] },
     });
-    expect(out.meta).toEqual({ language_unsupported: ["mojeek"] });
+    expect(out.meta).toEqual({ language_unsupported: ["wiby"] });
   });
 });
 

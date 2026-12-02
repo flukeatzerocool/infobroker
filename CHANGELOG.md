@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — Licence compliance and provider cleanup
+
+### Removed providers
+
+- Removed Marginalia, CORE, Mojeek, Exa, and Yep: compliant access to Mojeek,
+  Exa, and Yep is paid-only, CORE's terms conflict with the tool's use, and
+  Marginalia's value no longer justified its licence ambiguity.
+- General web is now DuckDuckGo (primary) plus Wiby; `small_web` is Wiby then
+  DuckDuckGo; `semantic` is DuckDuckGo with the in-process ranker; `synthesis`
+  is Tavily then DuckDuckGo; `privacy_critical` is SearXNG then DuckDuckGo;
+  `reserve` is SearXNG. No paid provider is required.
+- DuckDuckGo stays as the free general-web primary with its access-policy
+  interpretation risk recorded as accepted in D-150.
+- A user-layer migration prunes the removed slugs from `dispatch.*`,
+  `dispatch_append.*`, and `reserve` and deletes a removed provider's config
+  block, so an older `config.local.json` cannot resolve to a missing module.
+
 ## 2026.11.16 — Routing and reconciliation stated as contracts
 
 ### Dispatch contract repairs

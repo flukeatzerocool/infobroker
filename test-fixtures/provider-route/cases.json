@@ -15,7 +15,7 @@
           ]
         },
         {
-          "name": "mojeek",
+          "name": "duckduckgo",
           "latency_ms": 410,
           "results": [
             { "url": "https://energy.gov/ev-range/", "title": "EV range", "grade": 2, "freshness_hours": 12 },

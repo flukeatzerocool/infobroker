@@ -11,9 +11,8 @@ or out of quota. Requirement citations live in `infobroker.md`.
    provider moves behind every healthy one, and an open (cooling-down)
    provider moves last (REQ-038).
 3. **Reserve tier** — when the primary is not healthy, the `dispatch.reserve`
-   list is appended behind the chain. `yep` joins it behind the auth filter
-   (a keyed provider is included only when its key is present), and `searxng`
-   joins it as a self-hosted backstop (REQ-020a).
+   list is appended behind the chain. `searxng` joins it as a self-hosted
+   backstop (REQ-020a).
 4. **Cross-task escape** — a specialized chain that exhausts retries the
    `general_web` chain before failing (REQ-031a).
 5. **Rescue** — a usable search-capable provider outside the chain is tried,
@@ -36,16 +35,6 @@ or out of quota. Requirement citations live in `infobroker.md`.
 Each bench carries bounded jitter (20% by default) so a fleet does not retry
 in lockstep. A half-open provider is probed once; a success closes the
 circuit.
-
-## Yep
-
-`yep` is a keyed general-search provider in `dispatch.reserve` and
-`dispatch.general_web`, and dispatch skips it when `INFOBROKER_YEP_API_KEY` is
-absent. Its terms place responsibility for storing third-party content on the
-caller (clause 5.4) and grant use for the documented API purpose (clause
-11.4); there is no cache or storage prohibition, unlike some search APIs. The
-server stores only the snippets every other provider stores, under the same
-content-policy gate.
 
 ## SearXNG (self-hosted)
 

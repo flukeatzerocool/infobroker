@@ -10,13 +10,8 @@ import { provider as arxiv } from "./arxiv.js";
 import { provider as semantic_scholar } from "./semantic_scholar.js";
 import { provider as stack_exchange } from "./stack_exchange.js";
 import { provider as github } from "./github.js";
-import { provider as core } from "./core.js";
-import { provider as marginalia } from "./marginalia.js";
-import { provider as mojeek } from "./mojeek.js";
-import { provider as exa } from "./exa.js";
 import { provider as tavily } from "./tavily.js";
 import { provider as searxng } from "./searxng.js";
-import { provider as yep } from "./yep.js";
 import { provider as wiby } from "./wiby.js";
 import { provider as openalex } from "./openalex.js";
 import { provider as europepmc } from "./europe_pmc.js";
@@ -41,13 +36,8 @@ export const PROVIDERS: Record<string, Provider> = {
   semantic_scholar,
   stack_exchange,
   github,
-  core,
-  marginalia,
-  mojeek,
-  exa,
   tavily,
   searxng,
-  yep,
   wiby,
   openalex,
   europe_pmc: europepmc,

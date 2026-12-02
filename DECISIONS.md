@@ -2,6 +2,23 @@
 
 ## Active Decisions
 
+### D-150: Licence Compliance Beats Marginal Coverage (2026.12.02)
+
+The shipped provider set mixed sources whose compliant access is paid-only
+(Mojeek, Exa, Yep), whose terms conflict with the tool's use (CORE), or whose
+value did not justify the licence ambiguity (Marginalia). Decision: remove all
+five rather than keep them opt-in, because a dormant adapter still presents a
+licence surface and the free replacements cover the same task types. No paid
+provider is required. General web stays on DuckDuckGo with Wiby as the only
+free second source; DuckDuckGo's access policy is an accepted interpretation
+risk rather than a settled licence, and the self-hosted SearXNG proxy remains
+a future evaluation. The academic chain prefers free sources whose licences
+permit reuse. Semantic Scholar is retained as a named non-commercial exception
+because its data licence can be CC BY-NC and it powers citation and snowball
+lookups; the register and README mark it non-commercial and commercial users
+can disable it. A removed provider is pruned from a user layer's dispatch and
+reserve lists, and the shipped defaults are the source of truth.
+
 ### D-149: The News Recency Weight Is Measured at +0.125 MRR and Kept (2026.12.02)
 
 The bounded recency multiplier (`0.75 + 0.25 · 0.5 ** (age/halfLife)`, floor
@@ -55,6 +72,9 @@ it only when `INFOBROKER_YEP_API_KEY` is present. A keyless install is
 unchanged; a keyed install has a backstop while the keyless chain is open.
 SearXNG remains the self-hosted alternative, and its URL variable now accepts
 a comma-separated instance list with in-order failover (REQ-020a).
+
+> Superseded by D-150 (2026-12-02): its Yep decisions are withdrawn because
+> Yep is removed for licence compliance. The historical text stays as history.
 
 ### D-126: The Intelligence Process Is the Organizing Model; §D Is the Maintenance Index (2026.11.15)
 
