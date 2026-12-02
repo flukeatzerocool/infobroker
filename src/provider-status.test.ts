@@ -157,6 +157,8 @@ const FROZEN: Record<string, [boolean, boolean, boolean]> = {
   openalex: [true, true, true],
   europe_pmc: [true, true, true],
   crossref: [true, true, true],
+  openaire: [true, true, true],
+  doaj: [true, true, true],
   hacker_news: [true, true, true],
   gdelt: [true, true, true],
   sec_edgar: [true, true, true],

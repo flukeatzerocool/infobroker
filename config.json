@@ -196,6 +196,30 @@
       "priority": 15,
       "timeout": 15000
     },
+    "openaire": {
+      "tier": "free_http",
+      "capabilities": [
+        "academic"
+      ],
+      "rate_limit": {
+        "per_second": 0.5
+      },
+      "enabled": true,
+      "priority": 15,
+      "timeout": 20000
+    },
+    "doaj": {
+      "tier": "free_http",
+      "capabilities": [
+        "academic"
+      ],
+      "rate_limit": {
+        "per_second": 0.5
+      },
+      "enabled": true,
+      "priority": 15,
+      "timeout": 20000
+    },
     "hacker_news": {
       "tier": "free_http",
       "capabilities": [
@@ -318,7 +342,9 @@
       "arxiv",
       "openalex",
       "europe_pmc",
-      "crossref"
+      "crossref",
+      "openaire",
+      "doaj"
     ],
     "code": [
       "stack_exchange",

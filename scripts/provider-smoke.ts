@@ -28,7 +28,7 @@ Exit codes: 0 = at least one provider yielded results; 1 = all yielded zero;
 2 = fatal or usage error.
 `;
 
-const SLUGS = ["duckduckgo", "wiby"] as const;
+const SLUGS = ["duckduckgo", "wiby", "openaire", "doaj"] as const;
 const QUERY = "opencode ai coding agent";
 
 interface Row {

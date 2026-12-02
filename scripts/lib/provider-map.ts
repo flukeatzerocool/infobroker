@@ -49,6 +49,8 @@ export const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   openalex: "OpenAlex",
   europe_pmc: "Europe PMC",
   crossref: "Crossref",
+  openaire: "OpenAIRE",
+  doaj: "DOAJ",
   hacker_news: "Hacker News",
   gdelt: "GDELT",
   sec_edgar: "SEC EDGAR",

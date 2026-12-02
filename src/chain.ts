@@ -20,6 +20,8 @@ export const SUPPORTED_OPTIONS: Record<
   semantic_scholar: { page: true },
   openalex: { page: true, time_range: true },
   crossref: { page: true, time_range: true },
+  openaire: { page: true },
+  doaj: { page: true },
   europe_pmc: { time_range: true },
   github: { time_range: true },
   hacker_news: { time_range: true },

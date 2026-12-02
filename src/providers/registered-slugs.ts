@@ -21,6 +21,8 @@ export const REGISTERED_PROVIDER_SLUGS: readonly string[] = [
   "openalex",
   "europe_pmc",
   "crossref",
+  "openaire",
+  "doaj",
   "hacker_news",
   "gdelt",
   "sec_edgar",

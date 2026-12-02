@@ -11,7 +11,9 @@
     "www.wikidata.org",
     "doi.org",
     "archive.org",
-    "web.archive.org"
+    "web.archive.org",
+    "api.openaire.eu",
+    "doaj.org"
   ],
   "entries": [
     {
@@ -404,6 +406,26 @@
       "headers": {
         "location": "https://web.archive.org/web/20260101000000/https://example.com/archived"
       }
+    },
+    {
+      "host": "api.openaire.eu",
+      "method": "GET",
+      "path_regex": "^/graph/v4/research-products",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"header\":{\"numFound\":1},\"results\":[{\"mainTitle\":\"Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks\",\"publicationDate\":\"2024-01-01\",\"publisher\":\"OpenAIRE Fixture\",\"authors\":[{\"fullName\":\"Ada Lovelace\"}],\"container\":{\"name\":\"Fixture Journal\"},\"instances\":[{\"urls\":[{\"url\":\"https://example.org/rag\"}],\"pids\":[{\"scheme\":\"doi\",\"value\":\"10.1000/openaire\"}]}]}]}"
+    },
+    {
+      "host": "doaj.org",
+      "method": "GET",
+      "path_regex": "^/api/v4/search/articles/",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"total\":1,\"results\":[{\"bibjson\":{\"title\":\"Retrieval Augmented Generation: A Survey\",\"year\":\"2023\",\"author\":[{\"name\":\"Alan Turing\"}],\"journal\":{\"title\":\"Fixture Open Journal\"},\"identifier\":[{\"type\":\"doi\",\"id\":\"10.2000/doaj\"}],\"link\":[{\"url\":\"https://example.org/doaj-rag\"}]}}]}"
     }
   ]
 }

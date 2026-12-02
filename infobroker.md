@@ -106,7 +106,7 @@ route to Infobroker first, falling back to built-ins only on error.
 - **SR-001 Outbound by design.** Infobroker's primary operation is outbound HTTP requests. A local knowledge base may cache and index prior research results for semantic retrieval. The knowledge base is derivative — the server must function correctly when the KB is uninitialized or disabled.
 - **SR-002 Single user.** One connection = one config. No multi-tenancy.
 - **SR-003 API keys never surfaced.** Keys from env vars are injected at startup and never appear in tool output, logs, errors, or `inspect_providers` health responses.
-- **SR-004 Zero-config works.** DuckDuckGo and Wiby (in-process scraping) + Jina Reader, Wikipedia, Wiktionary, Wikidata, OpenStreetMap, Internet Archive, arXiv, Semantic Scholar, Stack Exchange, GitHub, OpenAlex, Europe PMC, Crossref, Hacker News, GDELT, SEC EDGAR, World Bank (free HTTP, no API key required) provide a functional default.
+- **SR-004 Zero-config works.** DuckDuckGo and Wiby (in-process scraping) + Jina Reader, Wikipedia, Wiktionary, Wikidata, OpenStreetMap, Internet Archive, arXiv, Semantic Scholar, Stack Exchange, GitHub, OpenAlex, Europe PMC, Crossref, OpenAIRE, DOAJ, Hacker News, GDELT, SEC EDGAR, World Bank (free HTTP, no API key required) provide a functional default.
 - **SR-005 Providers are standalone modules.** Each search/content backend exports functions matching a common signature convention. Adding, removing, or swapping a provider requires updating the tool dispatch table but does not require modifying the tool surface — tool names, schemas, and response formats remain unchanged.
 - **SR-006 Config hot-reloadable.** The config file is reloaded on `reload_config` invocation (or SIGHUP on the process) without dropping active connections.
 - **SR-007 Quota state persists.** Quota counters survive restarts via a JSON state file.
@@ -787,8 +787,8 @@ Layer 2: Provider Backends     duckduckgo, wiby, searxng,
                                wikipedia, wiktionary, wikidata, openstreetmap,
                                semantic_scholar, arxiv, stack_exchange,
                                github, jina, internet_archive, tavily,
-                               openalex, europe_pmc, crossref, hacker_news,
-                               gdelt, sec_edgar, world_bank
+                               openalex, europe_pmc, crossref, openaire, doaj,
+                               hacker_news, gdelt, sec_edgar, world_bank
 
 Layer 1.5: Knowledge Base      Chunking, embedding generation, vector store,
                                auto-indexing hooks, collection scoping, expiry
@@ -907,6 +907,8 @@ Tool responses are JSON with this envelope:
 | OpenAlex | `https://api.openalex.org/works` | Keyless academic, 250M+ works |
 | Europe PMC | `https://www.ebi.ac.uk/europepmc/webservices/rest/search` | Biomedical literature |
 | Crossref | `https://api.crossref.org/works` | Keyless DOI metadata and reference records |
+| OpenAIRE | `https://api.openaire.eu/graph/v4/research-products` | Keyless research graph, publications and datasets |
+| DOAJ | `https://doaj.org/api/v4/search/articles` | Keyless open-access journal articles |
 | Hacker News | `https://hn.algolia.com/api/v1/` | Story search via Algolia |
 | GDELT | `https://api.gdeltproject.org/api/v2/doc/doc` | Global news, artlist mode |
 | SEC EDGAR | `https://efts.sec.gov/LATEST/search-index` | Full-text filings search |
@@ -962,7 +964,7 @@ Task-type classification MAY consider semantic similarity between the query and 
 | `structured_fact` | wikidata | wikipedia | duckduckgo | — | — |
 | `financial` | sec_edgar | world_bank | duckduckgo | — | — |
 | `location` | openstreetmap | wikipedia | duckduckgo | — | — |
-| `academic` | semantic_scholar | arxiv | openalex | europe_pmc | crossref |
+| `academic` | semantic_scholar | arxiv | openalex | europe_pmc | crossref, openaire, doaj |
 | `code` | stack_exchange | github | duckduckgo | — | — |
 | `news` | duckduckgo | gdelt | hacker_news | — | — |
 | `archive` | internet_archive | duckduckgo | — | — | — |
@@ -1679,6 +1681,10 @@ Keys are optional for these providers.
 **Stack Exchange** — `https://api.stackexchange.com/2.3/search/advanced?q={query}&site=stackoverflow`. 300 req/day baseline, 10,000/day with app key. Covers 170+ Q&A sites.
 
 **GitHub** — `https://api.github.com/search/code?q={query}`. 60 req/hour baseline, 5,000/hr with token. Can search code, repos, issues.
+
+**OpenAIRE** — `https://api.openaire.eu/graph/v4/research-products?search={query}`. Keyless research graph covering publications and datasets; returns a title, DOI, authors, and venue, with the total match count.
+
+**DOAJ** — `https://doaj.org/api/v4/search/articles/{query}`. Keyless open-access journal articles; returns a title, DOI, authors, venue, and year, with the total match count.
 
 ### A.4 Keyed HTTP (Free Tier)
 

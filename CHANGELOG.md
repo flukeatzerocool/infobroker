@@ -2,6 +2,14 @@
 
 ## Unreleased — Licence compliance and provider cleanup
 
+### Added academic sources
+
+- Added OpenAIRE (`api.openaire.eu/graph/v4`) and DOAJ (`doaj.org/api/v4`)
+  to the academic chain after Crossref. Both are free and keyless, map to the
+  common result shape with DOI, authors, and venue, and report the provider's
+  total match count. A DOAJ 400 is recorded as a parse failure so the circuit
+  falls back instead of benching the provider as a timeout.
+
 ### Removed providers
 
 - Removed Marginalia, CORE, Mojeek, Exa, and Yep: compliant access to Mojeek,

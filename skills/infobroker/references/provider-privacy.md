@@ -8,6 +8,7 @@ Posture is derived from each provider's tier, its declared credential, and its r
 |----------|------|------------------|---------------|-------------|---------|-------|
 | arxiv | free_http | origin provider | unknown | none | no |  |
 | crossref | free_http | origin provider | unknown | none | no |  |
+| doaj | free_http | origin provider | unknown | none | no |  |
 | duckduckgo | builtin | origin provider | unknown | none | yes |  |
 | europe_pmc | free_http | origin provider | unknown | none | no |  |
 | gdelt | free_http | origin provider | unknown | none | no |  |
@@ -16,6 +17,7 @@ Posture is derived from each provider's tier, its declared credential, and its r
 | internet_archive | free_http | origin provider | unknown | none | no |  |
 | jina | free_http | origin provider | unknown | none | no |  |
 | native_fetch | builtin | origin provider | unknown | none | no |  |
+| openaire | free_http | origin provider | unknown | none | no |  |
 | openalex | free_http | origin provider | unknown | none | no |  |
 | openstreetmap | free_http | origin provider | unknown | none | no |  |
 | searxng | self_hosted_http | third party | unknown | none | yes | self-hosted instance; upstream engines receive queries unless configured otherwise |
