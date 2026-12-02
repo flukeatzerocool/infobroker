@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "reason": "Version 2 refresh after retopicking the semantic case away from the RAG evaluation query",
+  "reason": "fusion corpus expanded 3 -> 8 cases and the MMR-off control added; consensus alone scores MRR 0.446 against fused 0.425 at lambda 0.7, so the diversity stage still costs rank quality",
   "k": 5,
   "corpus": 38,
   "reconciled": {
@@ -228,18 +228,24 @@
     }
   },
   "fusion": {
-    "corpus": 3,
+    "corpus": 8,
     "fused": {
-      "mean_precision": 0.2,
-      "mean_recall": 0.667,
-      "mrr": 0.4,
-      "ndcg": 0.361
+      "mean_precision": 0.25,
+      "mean_recall": 0.75,
+      "mrr": 0.425,
+      "ndcg": 0.377
     },
     "first_provider": {
-      "mean_precision": 0.133,
-      "mean_recall": 0.5,
-      "mrr": 0.222,
-      "ndcg": 0.304
+      "mean_precision": 0.175,
+      "mean_recall": 0.563,
+      "mrr": 0.344,
+      "ndcg": 0.299
+    },
+    "consensus_only": {
+      "mean_precision": 0.3,
+      "mean_recall": 0.875,
+      "mrr": 0.446,
+      "ndcg": 0.497
     }
   },
   "cases": [

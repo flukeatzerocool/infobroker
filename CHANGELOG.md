@@ -2,6 +2,39 @@
 
 ## 2026.11.16 — Routing and reconciliation stated as contracts
 
+### Dispatch contract repairs
+
+- Circuit bench jitter was configured, shipped and specified but never bound:
+  the cooldown module only ever saw its zero initial value, so REQ-038a's
+  "bounded jitter" had no runtime implementation. The policy now binds on load
+  and reload.
+- Reading provider status deleted expired circuit state, dropping the open
+  count and turning half-open into closed. The escalation ladder therefore
+  never climbed past its first rung, and a half-open provider was announced as
+  "cooling down for 0s". The accessor is now a read.
+- The reserve tier was gated on circuit state read *after* health reordering,
+  so it engaged only when every provider was open. It now reads the configured
+  primary's REQ-034 quota state before reordering, and a full chain has its tail
+  displaced rather than dropping the tier.
+- One attempt produced two call records — `ok` then `empty` — because the
+  success bookkeeping ran before the content-type filter. The outcome is now
+  decided once.
+- `output.circuit`, `quality` and `reserve` are validated on load and reload;
+  an empty ladder, a zero fusion ceiling or an undeclared reserve slug is now
+  rejected rather than silently disabling behaviour.
+- Three deadline races set a timer that was never cleared when the work won.
+  They share one helper that clears its timer.
+- `INFOBROKER_MARGINALIA_API_KEY` is declared, so the generated auth reference
+  lists it. A 429 on the JSON surface now benches the provider instead of
+  re-hitting it over the HTML surface; Wiby suppresses its fallback on 5xx too,
+  while Marginalia keeps it because its two surfaces are different hosts.
+- The fusion diversity step compared reciprocal-rank scores (about 1/60) with
+  similarities in 0..1, so at the shipped 0.7 the diversity term decided the
+  order. Scores are now spread across 0..1 before the blend, and the benchmark
+  measures consensus with the diversity step off. On the expanded eight-case
+  corpus, consensus alone scores MRR 0.446 against fused 0.425 — recorded, with
+  the follow-on scheduled on `ROADMAP.md` rather than tuned away.
+
 - Fact-checking has always accepted a `speed` routing intent, but the
   specification defined only privacy, quality and free-only, so a caller
   choosing speed had no promise behind it. The contract now states the

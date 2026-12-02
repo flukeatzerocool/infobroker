@@ -1156,6 +1156,63 @@
           "snippet": "Logger accuracy and calibration."
         }
       ],
+      "groups": [
+        {
+          "provider": "alpha",
+          "results": [
+            {
+              "title": "Immunisation coverage",
+              "url": "https://health.example.net/coverage",
+              "snippet": "Coverage estimates by district."
+            },
+            {
+              "title": "Cold chain failure rates",
+              "url": "https://health.example.org/cold-chain",
+              "snippet": "Excursion frequency and stock losses."
+            },
+            {
+              "title": "Vial wastage",
+              "url": "https://health.example.net/wastage",
+              "snippet": "Open-vial policy effects."
+            },
+            {
+              "title": "Solar direct-drive fridges",
+              "url": "https://engineering.example.com/sdd",
+              "snippet": "Off-grid refrigeration performance."
+            },
+            {
+              "title": "Training curricula",
+              "url": "https://training.example.org/epi",
+              "snippet": "Field epidemiology modules."
+            }
+          ]
+        },
+        {
+          "provider": "beta",
+          "results": [
+            {
+              "title": "Immunisation coverage",
+              "url": "https://health.example.net/coverage",
+              "snippet": "Coverage estimates by district."
+            },
+            {
+              "title": "Seroprevalence surveys",
+              "url": "https://health.example.org/sero",
+              "snippet": "Antibody prevalence by age band."
+            },
+            {
+              "title": "Procurement lead times",
+              "url": "https://supply.example.net/leadtimes",
+              "snippet": "Tender-to-delivery intervals."
+            },
+            {
+              "title": "Temperature loggers",
+              "url": "https://devices.example.com/loggers",
+              "snippet": "Logger accuracy and calibration."
+            }
+          ]
+        }
+      ],
       "task_type": "academic"
     },
     {
@@ -1212,6 +1269,63 @@
           "title": "Teacher workload",
           "url": "https://education.example.org/workload",
           "snippet": "Survey of hours worked."
+        }
+      ],
+      "groups": [
+        {
+          "provider": "alpha",
+          "results": [
+            {
+              "title": "Absence and attainment",
+              "url": "https://education.example.com/absence",
+              "snippet": "Attendance and exam outcomes."
+            },
+            {
+              "title": "Class size effects",
+              "url": "https://education.example.net/class-size",
+              "snippet": "Evidence on pupil-teacher ratios."
+            },
+            {
+              "title": "CO2 and attention",
+              "url": "https://journal.example.net/co2-attention",
+              "snippet": "Cognitive test scores against indoor CO2."
+            },
+            {
+              "title": "Building regulations",
+              "url": "https://buildings.example.net/regs",
+              "snippet": "Ventilation requirements for new schools."
+            },
+            {
+              "title": "Ventilation retrofits",
+              "url": "https://buildings.example.org/ventilation",
+              "snippet": "Measured ventilation rates after retrofit."
+            }
+          ]
+        },
+        {
+          "provider": "beta",
+          "results": [
+            {
+              "title": "Absence and attainment",
+              "url": "https://education.example.com/absence",
+              "snippet": "Attendance and exam outcomes."
+            },
+            {
+              "title": "Acoustic design",
+              "url": "https://buildings.example.com/acoustics",
+              "snippet": "Reverberation targets in classrooms."
+            },
+            {
+              "title": "Heating costs",
+              "url": "https://energy.example.net/school-heating",
+              "snippet": "Energy spend per pupil."
+            },
+            {
+              "title": "Teacher workload",
+              "url": "https://education.example.org/workload",
+              "snippet": "Survey of hours worked."
+            }
+          ]
         }
       ],
       "task_type": "general_web"
@@ -1687,6 +1801,72 @@
           "snippet": "Why pinned futures are required for self-references.",
           "source_type": "web_search"
         }
+      ],
+      "groups": [
+        {
+          "provider": "alpha",
+          "results": [
+            {
+              "title": "Tokio tutorial: tasks",
+              "url": "https://tokio.example.org/tutorial/tasks",
+              "snippet": "Spawning and joining asynchronous tasks.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Async book: streams",
+              "url": "https://rust-lang.example.org/async/streams",
+              "snippet": "Combinators for asynchronous sequences.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Tower middleware",
+              "url": "https://tower.example.org/layers",
+              "snippet": "Composable request middleware.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Cancellation tokens compared",
+              "url": "https://blog.example.net/cancel",
+              "snippet": "Cooperative cancellation patterns across runtimes.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Tokio timers",
+              "url": "https://tokio.example.org/time",
+              "snippet": "Sleep, interval and timeout primitives.",
+              "source_type": "web_search"
+            }
+          ]
+        },
+        {
+          "provider": "beta",
+          "results": [
+            {
+              "title": "Tokio tutorial: tasks",
+              "url": "https://tokio.example.org/tutorial/tasks",
+              "snippet": "Spawning and joining asynchronous tasks.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "select! macro",
+              "url": "https://tokio.example.org/macros/select",
+              "snippet": "Branches that run concurrently, and which are cancel safe.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Graceful shutdown",
+              "url": "https://tokio.example.org/patterns/shutdown",
+              "snippet": "Draining work on shutdown signals.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Futures and pinning",
+              "url": "https://rust-lang.example.org/async/pin",
+              "snippet": "Why pinned futures are required for self-references.",
+              "source_type": "web_search"
+            }
+          ]
+        }
       ]
     },
     {
@@ -1751,6 +1931,72 @@
           "url": "https://payments.example.com/merchant-costs",
           "snippet": "Interchange and terminal costs for small retailers.",
           "source_type": "web_search"
+        }
+      ],
+      "groups": [
+        {
+          "provider": "alpha",
+          "results": [
+            {
+              "title": "Payments industry outlook",
+              "url": "https://payments.example.com/outlook",
+              "snippet": "Card network volumes and fee trends.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Stablecoin regulation",
+              "url": "https://finance.example.net/stablecoins",
+              "snippet": "Reserve rules for tokenised deposits.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Cross-border settlement",
+              "url": "https://banking.example.org/cross-border",
+              "snippet": "Correspondent banking costs.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Privacy in digital payments",
+              "url": "https://policy.example.org/payments-privacy",
+              "snippet": "Data minimisation for retail payment records.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Retail deposit trends",
+              "url": "https://banking.example.org/deposits",
+              "snippet": "Household deposit behaviour by country.",
+              "source_type": "web_search"
+            }
+          ]
+        },
+        {
+          "provider": "beta",
+          "results": [
+            {
+              "title": "Payments industry outlook",
+              "url": "https://payments.example.com/outlook",
+              "snippet": "Card network volumes and fee trends.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "CBDC pilot enters second phase",
+              "url": "https://news.example.com/cbdc-pilot",
+              "snippet": "The central bank expands its pilot to merchant payments in 2026.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Programmable money debate",
+              "url": "https://opinion.example.com/programmable",
+              "snippet": "Arguments for and against restricted-use balances.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Merchant acceptance costs",
+              "url": "https://payments.example.com/merchant-costs",
+              "snippet": "Interchange and terminal costs for small retailers.",
+              "source_type": "web_search"
+            }
+          ]
         }
       ]
     },
@@ -1873,6 +2119,72 @@
           "url": "https://gov.example.org/furnace-standard",
           "snippet": "Minimum efficiency rules by year.",
           "source_type": "web_search"
+        }
+      ],
+      "groups": [
+        {
+          "provider": "alpha",
+          "results": [
+            {
+              "title": "Heat pump installation costs",
+              "url": "https://energy.example.org/hp-install",
+              "snippet": "Upfront equipment and labour by region.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Gas furnace replacement",
+              "url": "https://hvac.example.com/furnace",
+              "snippet": "Typical replacement cost and service life.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Electricity tariff trends",
+              "url": "https://utility.example.net/tariffs",
+              "snippet": "Residential rates over the last decade.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Natural gas price outlook",
+              "url": "https://energy.example.org/gas-prices",
+              "snippet": "Wholesale and retail price projections.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Home insulation upgrade",
+              "url": "https://gov.example.org/insulation",
+              "snippet": "Reducing demand before replacing a heating system.",
+              "source_type": "web_search"
+            }
+          ]
+        },
+        {
+          "provider": "beta",
+          "results": [
+            {
+              "title": "Heat pump installation costs",
+              "url": "https://energy.example.org/hp-install",
+              "snippet": "Upfront equipment and labour by region.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Lifetime cost comparison",
+              "url": "https://analysis.example.org/heating-lifetime",
+              "snippet": "Total cost of ownership for heat pumps and gas furnaces across climates.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Heat pump maintenance",
+              "url": "https://hvac.example.com/hp-service",
+              "snippet": "Service intervals and expected repair costs.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Furnace efficiency standards",
+              "url": "https://gov.example.org/furnace-standard",
+              "snippet": "Minimum efficiency rules by year.",
+              "source_type": "web_search"
+            }
+          ]
         }
       ]
     },

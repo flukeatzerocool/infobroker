@@ -7,7 +7,7 @@
 // gold set.
 import type { SearchResult } from "./types.js";
 import { reconcileResults } from "./dedup.js";
-import { fuseResults, type FusionGroup } from "./fusion.js";
+import { fuseResults, reciprocalRankFusion, type FusionGroup } from "./fusion.js";
 
 export interface RetrievalJudgment {
   url: string;
@@ -61,6 +61,8 @@ export interface FusionReport {
   fused: RetrievalAggregate;
   /** The first provider's order, i.e. what the chain would return unfused. */
   first_provider: RetrievalAggregate;
+  /** Reciprocal-rank fusion with diversity selection off: consensus alone. */
+  consensus_only?: RetrievalAggregate;
 }
 
 /** A wide case carries 8–10 candidates, so recall can fall below 1. */
@@ -187,12 +189,13 @@ export function runBenchmark(
 export function runFusionBenchmark(
   cases: RetrievalCase[],
   k = 5,
-  options: { lambda?: number; rrfK?: number; consensus?: boolean } = {},
+  options: { lambda?: number; rrfK?: number; consensus?: boolean; mmr?: boolean } = {},
 ): FusionReport | null {
   const eligible = cases.filter((entry) => entry.groups && entry.groups.length > 0);
   if (eligible.length === 0) return null;
   const fused: Array<Omit<RetrievalCaseMetrics, "id">> = [];
   const first: Array<Omit<RetrievalCaseMetrics, "id">> = [];
+  const consensus: Array<Omit<RetrievalCaseMetrics, "id">> = [];
   for (const entry of eligible) {
     const groups = entry.groups!;
     // `consensus: false` is the deliberate mutation: score only the first
@@ -202,6 +205,15 @@ export function runFusionBenchmark(
       : fuseResults(groups, { k: options.rrfK ?? 60, maxResults: k, lambda: options.lambda ?? 0.7 });
     fused.push(scoreCase(ranked.map((result) => result.url), entry.judgments, k));
     first.push(scoreCase(groups[0]!.results.map((result) => result.url), entry.judgments, k));
+    // REQ-130: the MMR-off control isolates reciprocal-rank consensus from the
+    // diversity selection, so a gain can be attributed to the stage that made it.
+    const rankOnly = reciprocalRankFusion(groups, options.rrfK ?? 60).slice(0, k);
+    consensus.push(scoreCase(rankOnly.map((result) => result.url), entry.judgments, k));
   }
-  return { corpus: eligible.length, fused: aggregate(fused), first_provider: aggregate(first) };
+  return {
+    corpus: eligible.length,
+    fused: aggregate(fused),
+    first_provider: aggregate(first),
+    consensus_only: aggregate(consensus),
+  };
 }

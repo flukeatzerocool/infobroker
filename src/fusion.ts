@@ -45,6 +45,28 @@ function similarity(a: SearchResult, b: SearchResult): number {
 }
 
 /**
+ * REQ-139: place a set of fused scores on a common 0..1 scale. Reciprocal-rank
+ * scores cluster within a few percent of each other, so dividing by the maximum
+ * would leave the relevance term almost constant and make `lambda` ineffective.
+ * Min-max spreads the candidate set across the interval; a degenerate set (all
+ * scores equal, or no scores) yields 0 for every candidate, so diversity alone
+ * decides the order.
+ */
+function relevanceWeights(results: ReadonlyArray<FusedResult>): (result: FusedResult) => number {
+  if (results.length === 0) return () => 0;
+  let max = Number.NEGATIVE_INFINITY;
+  let min = Number.POSITIVE_INFINITY;
+  for (const result of results) {
+    const score = Math.max(0, result.fusion_score);
+    if (score > max) max = score;
+    if (score < min) min = score;
+  }
+  const span = max - min;
+  if (!Number.isFinite(span) || span <= 0) return () => 0;
+  return (result: FusedResult): number => Math.min(Math.max(0, (result.fusion_score - min) / span), 1);
+}
+
+/**
  * REQ-139: fuse ranked lists by reciprocal rank. A document found by two
  * providers accumulates both contributions, so consensus rises above a
  * single provider's top hit. Canonical URLs collapse duplicates while keeping
@@ -83,6 +105,7 @@ export function reciprocalRankFusion(groups: FusionGroup[], k = 60): FusedResult
 export function mmrSelect(results: FusedResult[], maxResults: number, lambda = 0.7): FusedResult[] {
   if (results.length <= maxResults) return results;
   const pool = [...results];
+  const relevanceOf = relevanceWeights(pool);
   const picked: FusedResult[] = [];
   while (pool.length > 0 && picked.length < maxResults) {
     let bestIndex = 0;
@@ -90,7 +113,7 @@ export function mmrSelect(results: FusedResult[], maxResults: number, lambda = 0
     for (let i = 0; i < pool.length; i++) {
       const candidate = pool[i]!;
       const maxSimilarity = picked.reduce((max, prior) => Math.max(max, similarity(candidate, prior)), 0);
-      const score = lambda * candidate.fusion_score - (1 - lambda) * maxSimilarity;
+      const score = lambda * relevanceOf(candidate) - (1 - lambda) * maxSimilarity;
       if (score > bestScore) {
         bestScore = score;
         bestIndex = i;

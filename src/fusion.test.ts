@@ -43,6 +43,20 @@ describe("quality fusion (REQ-139)", () => {
     expect(fused.map((entry) => entry.url)).toContain("https://x/other");
   });
 
+  it("keeps a relevant but slightly similar result over an irrelevant one", () => {
+    // REQ-139: at the shipped 0.7 setting, relevance must still dominate. The
+    // three ranks give fused scores 1/61, 1/62 and 1/63, and the relevant result
+    // shares three of four tokens with the top pick.
+    const top = result("https://x/top", "heat pump efficiency");
+    const relevant = result("https://x/relevant", "heat pump efficiency ratings");
+    const irrelevant = result("https://x/irrelevant", "unrelated topic words");
+    const fused = fuseResults([{ provider: "a", results: [top, relevant, irrelevant] }], {
+      maxResults: 2,
+      lambda: 0.7,
+    });
+    expect(fused.map((entry) => entry.url)).toEqual(["https://x/top", "https://x/relevant"]);
+  });
+
   it("does not regress the retrieval fixture relative to the fast list", () => {
     const fixture = JSON.parse(
       readFileSync(join(import.meta.dirname, "..", "test-fixtures", "retrieval", "queries.json"), "utf8"),
