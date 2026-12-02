@@ -1,8 +1,9 @@
-// @implements REQ-020 REQ-020a REQ-128
+// @implements REQ-020 REQ-011 REQ-128
 import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { getSearxngUrls } from "../config.js";
+import { probeInstances } from "../endpoint-instances.js";
 import { infobrokerFetch } from "../http.js";
 import { normalizeLanguageTag } from "../language.js";
 
@@ -18,7 +19,7 @@ function queryUrl(baseUrl: string, query: string, language?: string): string {
 }
 
 /**
- * REQ-020a: try each configured instance in order and serve the first success.
+ * REQ-011: try each configured instance in order and serve the first success.
  * A failing instance is skipped without failing the search; the last failure
  * is reported when every instance is down.
  */
@@ -44,6 +45,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
       }));
       return normalize(raw, "searxng");
     } catch (error) {
+      if ((error as { name?: unknown } | null)?.name === "AbortError") throw error;
       lastError = error;
     }
   }
@@ -51,18 +53,10 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
 }
 
 async function health(): Promise<{ status: string; avgLatencyMs: number }> {
-  const instances = getSearxngUrls();
-  if (instances.length === 0) return { status: "inactive", avgLatencyMs: 0 };
-
-  const start = Date.now();
-  try {
-    const resp = await infobrokerFetch(`${instances[0]}/search?q=test&format=json`, { providerSlug: "searxng" });
-    const elapsed = Date.now() - start;
-    if (resp.ok) return { status: "active", avgLatencyMs: elapsed };
-    return { status: "degraded", avgLatencyMs: elapsed };
-  } catch {
-    return { status: "inactive", avgLatencyMs: Date.now() - start };
-  }
+  return probeInstances(getSearxngUrls(), async (baseUrl) => {
+    const resp = await infobrokerFetch(`${baseUrl}/search?q=test&format=json`, { providerSlug: "searxng" });
+    return resp.ok;
+  });
 }
 
 export const provider: Provider = {

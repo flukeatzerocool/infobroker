@@ -2427,7 +2427,7 @@ if (startupNoticeList.length > 0) {
 }
 const server = new McpServer({
   name: "infobroker",
-  version: "2026.11.16",
+  version: "2026.12.2",
   ...(startupNoticeList.length > 0
     ? { instructions: `Infobroker state needs attention: ${startupNoticeList.map((notice) => notice.message).join(" ")}` }
     : {}),
@@ -2639,16 +2639,16 @@ instrumentTool(
   "infobroker_inspect_providers",
   {
     title: "Inspect Providers",
-    description: "Inspect configured search providers: list their state, run a live health check, report provider-pool circuit/latency/credential state, reset a circuit, or report build and spec identity. Use when searches return empty or slow results and you want provider status, quota, or latency, or when choosing which backend to trust. Do NOT use to search (use infobroker_search_web) or to read a page (use infobroker_fetch_page). Read-only: it never modifies configuration, providers, or stored data. `list` snapshots provider state (including each provider's derived privacy posture) and `status` filters it; `health` runs a live outbound probe against `provider` (required for the `health` action; subject to that provider's rate limits, so it can be slow; for a `generic_http` provider with no `health_endpoint` the probe is a real search query and may consume provider quota or credits); `spec` reports build and spec identity plus local state health (config drift, backend capabilities, update status) and session counters. Returns an [OK] or [ERROR] JSON envelope with status, provider, and results.",
+    description: "Inspect configured search providers: list their state, run a live health check, report provider-pool circuit/latency/credential state, reset a circuit, or report build and spec identity. Use when searches return empty or slow results and you want provider status, quota, or latency, or when choosing which backend to trust. Do NOT use to search (use infobroker_search_web) or to read a page (use infobroker_fetch_page). It never modifies configuration or provider definitions; `reset` clears circuit state and `probe` records a persisted audit entry. `list` snapshots provider state (including each provider's derived privacy posture) and `status` filters it; `health` runs a live outbound probe against `provider` (required for the `health` action, and for `probe`; subject to that provider's rate limits, so it can be slow; for a `generic_http` provider with no `health_endpoint` the probe is a real search query and may consume provider quota or credits); `spec` reports build and spec identity plus local state health (config drift, backend capabilities, update status) and session counters. Returns an [OK] or [ERROR] JSON envelope with status, provider, and results.",
     inputSchema: {
       action: z.enum(["list", "health", "spec", "pool", "probe", "reset"]).describe("Operation to perform: list, health, spec, pool, probe, or reset"),
-      provider: z.string().optional().describe("Provider slug (required for health)"),
+      provider: z.string().optional().describe("Provider slug (required for health and probe)"),
       status: z.enum(["active", "all"]).optional().describe("Filter for list action"),
     },
     annotations: {
-      readOnlyHint: true,
+      readOnlyHint: false,
       destructiveHint: false,
-      idempotentHint: true,
+      idempotentHint: false,
       openWorldHint: true,
     },
     outputSchema: envelopeOutputSchema,

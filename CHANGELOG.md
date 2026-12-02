@@ -1,80 +1,98 @@
 # Changelog
 
-## Unreleased — Licence compliance and provider cleanup
+## 2026.12.2 — Licence compliance, provider cleanup, and resilient dispatch
 
-### Attribution and third-party register
+### Providers and attribution
 
-- Results carry optional `attribution`, `license`, and `license_url` fields,
-  populated by OpenStreetMap, Stack Exchange, Semantic Scholar, GDELT, World
-  Bank, OpenAlex, and Crossref where their terms require a credit or label.
-- The shared `User-Agent` is now
-  `Infobroker (+https://github.com/flukeatzerocool/infobroker)`; the literal
-  defaults in the redirect guard, archive save, and DuckDuckGo suggest paths
-  use the shared constant.
-- Added `docs/third-party-register.md` (provider and runtime-dependency
-  licence rows), `THIRD_PARTY_NOTICES.md` (shipped dependency and provider
-  summaries), and the `check-third-party-register` gate that fails on a
-  missing or stale provider row.
-- The semantic task is covered by a regression test that serves a keyless stub
-  ordered by the in-process ranker; the shipped semantic chain is DuckDuckGo.
+- Results now carry optional attribution, licence, and licence-URL fields, and
+  the shared User-Agent includes a contact URL, so data providers can see who
+  is calling and receive the credit their terms require. (REQ-003, REQ-071)
+- OpenAIRE and DOAJ join the academic chain after Crossref, adding a keyless
+  research graph and open-access journal coverage with DOI, author, and venue
+  metadata. (REQ-027a)
+- Marginalia, CORE, Mojeek, Exa, and Yep are removed: compliant access to
+  Mojeek, Exa, and Yep is paid-only, CORE's terms conflict with the tool's use,
+  and Marginalia's value no longer justified its licence ambiguity. General web
+  is DuckDuckGo then Wiby, semantic is DuckDuckGo with the in-process ranker,
+  synthesis is Tavily then DuckDuckGo, and privacy routing is SearXNG then
+  DuckDuckGo. (REQ-015, REQ-020a, REQ-070)
+- A user-layer migration prunes the removed provider slugs from dispatch
+  chains and reserve lists and deletes their config blocks, so an older
+  `config.local.json` keeps working after the upgrade. (REQ-105)
+- Provider and dependency licences are documented in the repository, with a
+  gate that fails when a provider row is missing or stale. (REQ-129)
 
-### Added academic sources
+### Search behaviour
 
-- Added OpenAIRE (`api.openaire.eu/graph/v4`) and DOAJ (`doaj.org/api/v4`)
-  to the academic chain after Crossref. Both are free and keyless, map to the
-  common result shape with DOI, authors, and venue, and report the provider's
-  total match count. A DOAJ 400 is recorded as a parse failure so the circuit
-  falls back instead of benching the provider as a timeout.
+- Requesting the `quality` priority now fuses the leading providers' rankings,
+  so a page several sources agree on outranks one only a single source
+  returned. (REQ-020c, REQ-139)
+- Query operators are translated into each provider's dialect; unsupported
+  constraints fall back to ordinary text and are reported as ignored, while
+  unknown parameters and server-applied filters appear in the ignored/applied
+  metadata instead of being silently dropped. (REQ-020d, REQ-124, REQ-140)
+- Fusion scores are stretched across the relevance range before the diversity
+  blend, so consensus decides the order instead of a term that never varied;
+  the benchmark records the measured result. (REQ-130, REQ-139)
+- A research result returned inside a batch search keeps its grouped payload in
+  that element's metadata instead of being lost. (REQ-020i)
+- The retrieval benchmark measures news recency, covers every task type, and
+  scores an opt-in fusion path; it stays offline and deterministic. (REQ-130)
 
-### Removed providers
+### Fetch and knowledge base
 
-- Removed Marginalia, CORE, Mojeek, Exa, and Yep: compliant access to Mojeek,
-  Exa, and Yep is paid-only, CORE's terms conflict with the tool's use, and
-  Marginalia's value no longer justified its licence ambiguity.
-- General web is now DuckDuckGo (primary) plus Wiby; `small_web` is Wiby then
-  DuckDuckGo; `semantic` is DuckDuckGo with the in-process ranker; `synthesis`
-  is Tavily then DuckDuckGo; `privacy_critical` is SearXNG then DuckDuckGo;
-  `reserve` is SearXNG. No paid provider is required.
-- DuckDuckGo stays as the free general-web primary with its access-policy
-  interpretation risk recorded as accepted in D-150.
-- A user-layer migration prunes the removed slugs from `dispatch.*`,
-  `dispatch_append.*`, and `reserve` and deletes a removed provider's config
-  block, so an older `config.local.json` cannot resolve to a missing module.
+- Fetched pages can bypass the knowledge-base cache with `fresh`, and upstream
+  error pages are never stored as content. (REQ-021g)
+- Question-mode results expose ranked passages under both the envelope and
+  each result, so clients can read either shape. (REQ-021b)
+- Content detected as non-text is refused at ingest and filtered from search,
+  so PDF bytes and other binaries no longer pollute retrieval. (REQ-060b,
+  REQ-064, REQ-076b)
+
+### Endpoint resilience
+
+- Providers addressed by a configurable endpoint now accept a comma-separated
+  instance list and try each in order, serving the first success for search,
+  page fetch, DOI lookup, health checks, and citation snowballing; a cancelled
+  request is never retried against another instance. (REQ-011)
+- Circuit benchmarks now bind their configured jitter, reading provider status
+  no longer consumes half-open state, and the reserve tier engages from the
+  configured primary's quota state rather than waiting for the whole chain to
+  open. (REQ-020a, REQ-038, REQ-038a)
+- Key pools support round-robin, sticky, and drain selection with escalating
+  benches, and a rejected key no longer pins the session. (REQ-104)
+- Each provider attempt produces one call record, and the session summary
+  reports per-provider calls, errors, latency, cooldown, and circuit state.
+  (REQ-111a, REQ-111b)
+
+### Tool surface
+
+- `inspect_providers` gained pool, probe, and reset actions, and `provider` is
+  required for both health and probe. Its read-only and idempotent annotations
+  now match the facts that reset clears circuit state and probe writes an audit
+  entry. (REQ-024, REQ-089, REQ-106)
+- An offline provider-route replay scores each provider's top results for
+  authoritative sources, duplicates, freshness, and latency, so routing changes
+  are measured rather than assumed. (REQ-111b)
+- Configuration now validates circuit ladders, quality-fusion settings, and
+  reserve slugs on load and reload, and three deadline races no longer leave a
+  timer behind. (REQ-035, REQ-037)
+
+### Specification
+
+- Multi-instance endpoints, quality fusion, query dialects, circuit states with
+  panic dispatch, provider-pool diagnostics, the reserve tier, and probe's
+  provider requirement and audit effect are now stated contracts. (REQ-011,
+  REQ-020c, REQ-024, REQ-038a, REQ-111b, REQ-139, REQ-140)
+- Result attribution, the ranked-passage alias, cache bypass and error-page
+  exclusion, non-text knowledge-base rejection, and batch research metadata
+  are restated alongside their implementations. (REQ-003, REQ-020i, REQ-021b,
+  REQ-021g, REQ-060b, REQ-064, REQ-076b)
+- Reserve selection, cooldown and circuit lifecycle, key-pool strategy,
+  dialect-routed operators, and recency benchmark coverage are restated.
+  (REQ-020a, REQ-020d, REQ-038, REQ-104, REQ-111a, REQ-124, REQ-130)
 
 ## 2026.11.16 — Routing and reconciliation stated as contracts
-
-### Dispatch contract repairs
-
-- Circuit bench jitter was configured, shipped and specified but never bound:
-  the cooldown module only ever saw its zero initial value, so REQ-038a's
-  "bounded jitter" had no runtime implementation. The policy now binds on load
-  and reload.
-- Reading provider status deleted expired circuit state, dropping the open
-  count and turning half-open into closed. The escalation ladder therefore
-  never climbed past its first rung, and a half-open provider was announced as
-  "cooling down for 0s". The accessor is now a read.
-- The reserve tier was gated on circuit state read *after* health reordering,
-  so it engaged only when every provider was open. It now reads the configured
-  primary's REQ-034 quota state before reordering, and a full chain has its tail
-  displaced rather than dropping the tier.
-- One attempt produced two call records — `ok` then `empty` — because the
-  success bookkeeping ran before the content-type filter. The outcome is now
-  decided once.
-- `output.circuit`, `quality` and `reserve` are validated on load and reload;
-  an empty ladder, a zero fusion ceiling or an undeclared reserve slug is now
-  rejected rather than silently disabling behaviour.
-- Three deadline races set a timer that was never cleared when the work won.
-  They share one helper that clears its timer.
-- `INFOBROKER_MARGINALIA_API_KEY` is declared, so the generated auth reference
-  lists it. A 429 on the JSON surface now benches the provider instead of
-  re-hitting it over the HTML surface; Wiby suppresses its fallback on 5xx too,
-  while Marginalia keeps it because its two surfaces are different hosts.
-- The fusion diversity step compared reciprocal-rank scores (about 1/60) with
-  similarities in 0..1, so at the shipped 0.7 the diversity term decided the
-  order. Scores are now spread across 0..1 before the blend, and the benchmark
-  measures consensus with the diversity step off. On the expanded eight-case
-  corpus, consensus alone scores MRR 0.446 against fused 0.425 — recorded, with
-  the follow-on scheduled on `ROADMAP.md` rather than tuned away.
 
 - Fact-checking has always accepted a `speed` routing intent, but the
   specification defined only privacy, quality and free-only, so a caller

@@ -247,6 +247,7 @@ const DISCLOSURES: Record<string, Partial<Record<DisclosureClass, string>>> = {
     auth: "configured keys change renderer coverage",
   },
   infobroker_inspect_providers: {
+    stored: "probe records a persisted audit entry",
     external: "health action probes a provider",
     ratelimit: "health is subject to provider limits",
   },
@@ -279,7 +280,6 @@ const NOT_APPLICABLE: Record<string, Partial<Record<DisclosureClass, string>>> =
   infobroker_search_web: { destructive: "no irreversible action" },
   infobroker_fetch_page: { destructive: "no irreversible action" },
   infobroker_inspect_providers: {
-    stored: "read-only, no persisted write of its own",
     auth: "takes no credential; reports provider credential state",
     destructive: "no irreversible action",
   },

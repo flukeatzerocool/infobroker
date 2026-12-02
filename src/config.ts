@@ -1308,9 +1308,11 @@ export function getConfig(): Config {
 }
 
 /**
- * REQ-020a: a self-hosted SearXNG deployment may publish several instances.
+ * REQ-011: a self-hosted SearXNG deployment may publish several instances.
  * The URL variable accepts a comma-separated list; the provider fails over in
- * order. A single URL keeps the previous behavior.
+ * order. A single URL keeps the previous behavior. Unlike endpointInstances,
+ * there is no shipped origin: an unset variable means "not configured", so
+ * an empty list is returned.
  */
 export function getSearxngUrls(): string[] {
   const raw = getEnvVar("searxng", "_URL");

@@ -65,6 +65,26 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 | `call_log_path` / `call_log_max_bytes` | `~/.local/share/infobroker/call-log.jsonl` / 2000000 | File sink target and rotation bound. |
 | `provider.rate_limit.jitter_ms` | 0 (DDG: 800) | Added to the minimum interval so a burst is not fixed-cadence. |
 
+## Quality fusion and reserve (`quality`, `reserve`)
+
+| Key | Default | Effect |
+|-----|---------|--------|
+| `quality.enabled` | true | Fuse the leading providers when `priority: quality` is requested. Disable to keep single-chain ordering. |
+| `quality.fuse_providers` | 3 | Providers fanned out for fusion. Each one costs an HTTP call. |
+| `quality.rrf_k` | 60 | Rank-constant smoothing; higher flattens the consensus bonus. |
+| `quality.max_latency_ms` | 4000 | Fusion ceiling; results already collected are returned when it is reached. |
+| `reserve` | `["searxng"]` | Providers appended behind a chain whose primary is at its quota warning threshold. |
+
+## Circuit benches (`output.circuit`)
+
+| Key | Default | Effect |
+|-----|---------|--------|
+| `jitter_ratio` | 0.2 | Random spread on each bench so open providers do not retry in lockstep. |
+| `rate_limit_bench_ms` | 60s / 5m / 15m | Escalating bench after a 429. |
+| `auth_bench_ms` | 1h / 6h / 24h | Escalating bench after an auth failure or CAPTCHA. |
+| `server_after_failures` / `server_bench_ms` | 3 / 30s | Bench after consecutive timeouts or 5xx. |
+| `parse_bench_ms` | 6h | Bench after a parse failure. |
+
 ## Source quality (`source_quality`)
 
 | Key | Default | Effect |
@@ -92,7 +112,7 @@ wholesale; `dispatch_append` adds slugs to the end of one.
 
 | Chain | Shipped order | Why |
 |-------|---------------|-----|
-| `academic` | semantic_scholar, arxiv, openalex, europe_pmc, crossref | Semantic Scholar carries cross-publisher coverage and a citation graph; arXiv serves preprints; OpenAlex, Europe PMC, and Crossref are keyless metadata indexes ordered from broadest to most specialised (open metadata, biomedical, DOI registrations). |
+| `academic` | semantic_scholar, arxiv, openalex, europe_pmc, crossref, openaire, doaj | Semantic Scholar carries cross-publisher coverage and a citation graph; arXiv serves preprints; OpenAlex, Europe PMC, and Crossref are keyless metadata indexes ordered from broadest to most specialised (open metadata, biomedical, DOI registrations); OpenAIRE adds a research graph of publications and datasets, and DOAJ open-access journal articles. |
 | `news` | duckduckgo, gdelt, hacker_news | DuckDuckGo has the freshest index with snippets and time filters; GDELT adds global event coverage on a lag and headline-only records; Hacker News is tech-scoped discussion. |
 | `privacy_critical` | searxng, duckduckgo | A self-hosted SearXNG receives each query first and forwards it to its configured upstream engines, so it keeps the search path on infrastructure you operate but does not keep queries local unless those engines are disabled; DuckDuckGo resells and forwards upstream. SearXNG is disabled by default and dropped from the chain until `INFOBROKER_SEARXNG_URL` is set, so an unconfigured install starts at DuckDuckGo. |
 

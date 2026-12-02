@@ -1,16 +1,14 @@
-// @implements REQ-020a
-// Snowballing (REQ-020a academic coverage): for a DOI, arXiv ID or Semantic
-// Scholar paper ID, expand the seed with its citations and references. Bounded
-// to five each and reported as `meta.snowballed`.
+// @implements REQ-011
+// Snowballing: for a DOI, arXiv ID or Semantic Scholar paper ID, expand the
+// seed with its citations and references through the configured Semantic
+// Scholar endpoint instances (REQ-011). Bounded to five each and reported as
+// `meta.snowballed`.
 import type { SearchResult } from "./types.js";
 import { normalize } from "./normalizer.js";
 import { RetryableError } from "./retry.js";
 import { infobrokerFetch } from "./http.js";
-import { semanticScholarBaseUrl } from "./providers/semantic_scholar.js";
-
-function s2PaperApi(): string {
-  return `${semanticScholarBaseUrl()}/paper`;
-}
+import { withEndpointInstances } from "./endpoint-instances.js";
+import { SS_DEFAULT_BASE } from "./providers/semantic_scholar.js";
 const SNOWBALL_LIMIT = 5;
 const FIELDS = "title,url,year,externalIds,abstract,authors,venue,citationCount";
 
@@ -48,8 +46,13 @@ interface S2ListResponse {
   data?: Array<{ citingPaper?: S2Paper; citedPaper?: S2Paper }>;
 }
 
-async function fetchList(paperId: string, relation: "citations" | "references", signal?: AbortSignal): Promise<SearchResult[]> {
-  const url = `${s2PaperApi()}/${encodeURIComponent(paperId)}/${relation}?fields=${FIELDS}&limit=${SNOWBALL_LIMIT}`;
+async function fetchListAt(
+  base: string,
+  paperId: string,
+  relation: "citations" | "references",
+  signal?: AbortSignal
+): Promise<SearchResult[]> {
+  const url = `${base}/paper/${encodeURIComponent(paperId)}/${relation}?fields=${FIELDS}&limit=${SNOWBALL_LIMIT}`;
   const resp = await infobrokerFetch(url, { providerSlug: "semantic_scholar", signal });
   if (!resp.ok) throw new RetryableError(`Semantic Scholar returned HTTP ${resp.status}`, resp.status);
   const data = (await resp.json()) as S2ListResponse;
@@ -69,6 +72,16 @@ async function fetchList(paperId: string, relation: "citations" | "references", 
     ...(typeof item.citationCount === "number" ? { citation_count: item.citationCount } : {}),
   }));
   return normalize(raw, "semantic_scholar");
+}
+
+async function fetchList(
+  paperId: string,
+  relation: "citations" | "references",
+  signal?: AbortSignal
+): Promise<SearchResult[]> {
+  return withEndpointInstances("semantic_scholar", SS_DEFAULT_BASE, (base) =>
+    fetchListAt(base, paperId, relation, signal)
+  );
 }
 
 export interface SnowballResult {

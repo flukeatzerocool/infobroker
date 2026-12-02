@@ -3,24 +3,20 @@ import type { SearchResult, Provider, SearchOptions, DoiRecord } from "../types.
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
-import { getEnvVar } from "../config.js";
+import { endpointInstances, probeEndpointInstances, withEndpointInstances } from "../endpoint-instances.js";
 import { applyConstraintParams } from "../query-dialects.js";
 
 const OPENALEX_DEFAULT_BASE = "https://api.openalex.org";
 
 /**
  * REQ-011: the OpenAlex endpoint is a deployment concern. The override moves
- * the whole API base (search, DOI lookup and health) with one value; an unset,
- * empty or whitespace value keeps the shipped origin.
+ * the whole API base (DOI lookup and health); search tries a comma-separated
+ * instance list in order. An unset, empty or whitespace value keeps the shipped
+ * origin.
+ * Returns the primary (first) configured instance.
  */
 export function openAlexBaseUrl(): string {
-  const override = getEnvVar("openalex", "_URL")?.trim();
-  if (!override) return OPENALEX_DEFAULT_BASE;
-  return override.replace(/\/+$/, "");
-}
-
-function openAlexWorksUrl(): string {
-  return `${openAlexBaseUrl()}/works`;
+  return endpointInstances("openalex", OPENALEX_DEFAULT_BASE)[0]!;
 }
 
 // OpenAlex stores abstracts as an inverted index (word -> positions). Rebuild
@@ -39,7 +35,7 @@ function reconstructAbstract(index: Record<string, number[]> | undefined | null)
   return words.map(([, word]) => word).join(" ");
 }
 
-async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+async function searchAt(base: string, query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const perPage = Math.min(Math.max(options?.max_results ?? 10, 1), 50);
   const params = new URLSearchParams({
     search: query,
@@ -48,7 +44,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   });
   applyConstraintParams(params, options?.constraints);
 
-  const resp = await infobrokerFetch(`${openAlexWorksUrl()}?${params.toString()}`, {
+  const resp = await infobrokerFetch(`${base}/works?${params.toString()}`, {
     providerSlug: "openalex",
   signal: options?.signal,
   });
@@ -110,11 +106,12 @@ interface OpenAlexWork {
 // REQ-021h: resolve a DOI to its bibliographic record and open-access copy.
 // The open-access URL is what lets a paywalled publisher page fall through to
 // a repository copy instead of an error.
-async function lookupDoi(doi: string): Promise<DoiRecord | null> {
-  const resp = await infobrokerFetch(`${openAlexWorksUrl()}/https://doi.org/${doi}`, {
+async function lookupAt(base: string, doi: string): Promise<DoiRecord | null> {
+  const resp = await infobrokerFetch(`${base}/works/https://doi.org/${doi}`, {
     providerSlug: "openalex",
   });
-  if (!resp.ok) return null;
+  if (resp.status === 404) return null;
+  if (!resp.ok) throw new RetryableError(`OpenAlex returned HTTP ${resp.status}`, resp.status);
   const item = (await resp.json()) as OpenAlexWork;
   if (!item || (!item.display_name && !item.id)) return null;
   const abstract = reconstructAbstract(item.abstract_inverted_index)?.slice(0, 2000);
@@ -139,16 +136,26 @@ async function lookupDoi(doi: string): Promise<DoiRecord | null> {
   };
 }
 
-async function health(): Promise<{ status: string; avgLatencyMs: number }> {
-  const start = Date.now();
+async function lookupDoi(doi: string): Promise<DoiRecord | null> {
   try {
-    const resp = await infobrokerFetch(`${openAlexWorksUrl()}?search=test&per-page=1`, { providerSlug: "openalex" });
-    const elapsed = Date.now() - start;
-    if (resp.ok) return { status: "active", avgLatencyMs: elapsed };
-    return { status: "degraded", avgLatencyMs: elapsed };
-  } catch {
-    return { status: "inactive", avgLatencyMs: Date.now() - start };
+    return await withEndpointInstances("openalex", OPENALEX_DEFAULT_BASE, (base) => lookupAt(base, doi));
+  } catch (error) {
+    // A status failure on every instance leaves the DOI unresolved; a
+    // cancellation, parse failure, or programming error still surfaces.
+    if (error instanceof RetryableError) return null;
+    throw error;
   }
+}
+
+async function health(): Promise<{ status: string; avgLatencyMs: number }> {
+  return probeEndpointInstances("openalex", OPENALEX_DEFAULT_BASE, async (base) => {
+    const resp = await infobrokerFetch(`${base}/works?search=test&per-page=1`, { providerSlug: "openalex" });
+    return resp.ok;
+  });
+}
+
+async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+  return withEndpointInstances("openalex", OPENALEX_DEFAULT_BASE, (base) => searchAt(base, query, options));
 }
 
 export const provider: Provider = {

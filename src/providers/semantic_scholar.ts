@@ -3,25 +3,23 @@ import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { getEnvVar } from "../config.js";
+import { endpointInstances, probeEndpointInstances, withEndpointInstances } from "../endpoint-instances.js";
 import { infobrokerFetch } from "../http.js";
 
-const SS_DEFAULT_BASE = "https://api.semanticscholar.org/graph/v1";
+export const SS_DEFAULT_BASE = "https://api.semanticscholar.org/graph/v1";
 
 /**
  * REQ-011: the endpoint of a URL-based provider is a deployment concern.
- * `INFOBROKER_SEMANTIC_SCHOLAR_URL` moves the whole API base (search, health
- * and the snowball expansion), so a self-hosted or loopback mirror is reached
- * by the same value. An unset, empty or whitespace value keeps the shipped
- * origin; trailing slashes are trimmed so the paths compose cleanly.
+ * `INFOBROKER_SEMANTIC_SCHOLAR_URL` moves the whole API base (health, and the
+ * snowball expansion, which uses the first instance); search tries a
+ * comma-separated instance list in order,
+ * so a self-hosted or loopback mirror is reached by the same value. An unset,
+ * empty or whitespace value keeps the shipped origin; trailing slashes are
+ * trimmed so the paths compose cleanly.
+ * Returns the primary (first) configured instance.
  */
 export function semanticScholarBaseUrl(): string {
-  const override = getEnvVar("semantic_scholar", "_URL")?.trim();
-  if (!override) return SS_DEFAULT_BASE;
-  return override.replace(/\/+$/, "");
-}
-
-function ssSearchUrl(): string {
-  return `${semanticScholarBaseUrl()}/paper/search`;
+  return endpointInstances("semantic_scholar", SS_DEFAULT_BASE)[0]!;
 }
 
 let _ssApiKey: string | undefined;
@@ -30,7 +28,7 @@ function ssApiKey(): string | undefined {
   return _ssApiKey;
 }
 
-async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+async function searchAt(base: string, query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const limit = options?.max_results ?? 10;
   const page = options?.page ?? 1;
   const params = new URLSearchParams({
@@ -44,7 +42,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   const key = ssApiKey();
   if (key) headers["x-api-key"] = key;
 
-  const resp = await infobrokerFetch(`${ssSearchUrl()}?${params.toString()}`, {
+  const resp = await infobrokerFetch(`${base}/paper/search?${params.toString()}`, {
     providerSlug: "semantic_scholar",
     signal: options?.signal,
     headers,
@@ -86,15 +84,14 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
 }
 
 async function health(): Promise<{ status: string; avgLatencyMs: number }> {
-  const start = Date.now();
-  try {
-    const resp = await infobrokerFetch(`${ssSearchUrl()}?query=test&limit=1`, { providerSlug: "semantic_scholar" });
-    const elapsed = Date.now() - start;
-    if (resp.ok) return { status: "active", avgLatencyMs: elapsed };
-    return { status: "degraded", avgLatencyMs: elapsed };
-  } catch {
-    return { status: "inactive", avgLatencyMs: Date.now() - start };
-  }
+  return probeEndpointInstances("semantic_scholar", SS_DEFAULT_BASE, async (base) => {
+    const resp = await infobrokerFetch(`${base}/paper/search?query=test&limit=1`, { providerSlug: "semantic_scholar" });
+    return resp.ok;
+  });
+}
+
+async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+  return withEndpointInstances("semantic_scholar", SS_DEFAULT_BASE, (base) => searchAt(base, query, options));
 }
 
 export const provider: Provider = {

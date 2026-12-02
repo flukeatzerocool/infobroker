@@ -229,7 +229,9 @@ gate column matches its requirements' declared gates.
 
 `search_web` sends one query to every provider that can answer it. Search
 across DuckDuckGo, Wikipedia, academic databases, news, code repositories —
-or describe your task and the server picks the best source. Common operators
+or describe your task and the server picks the best source. Ask for
+`priority: quality` and the leading providers' rankings are fused, so a page
+several sources agree on ranks first. Common operators
 (`site:`, `filetype:`, quoted phrases) reach the engines whose dialect supports
 them, date, domain and file-type constraints are translated into a provider's
 native parameters where one exists, a preferred language is honored where a
@@ -416,7 +418,10 @@ thresholds without dropping connections, or pass a `patch` to merge a
 change into your user layer with a backup. `search_web` doubles as
 DuckDuckGo query autocomplete. `inspect_providers` reports the server's build
 health, request stats, and local state health — configuration drift,
-pending migrations, backend capabilities, and update status. When something
+pending migrations, backend capabilities, and update status. Its `pool` action
+reports each provider's circuit state, cooldown remaining, recent success rate,
+p95 latency, and masked key rows; `probe` runs a live, quota-consuming check;
+and `reset` clears a circuit. When something
 needs your attention — configuration drift, a pending migration, or a
 provider cooling down — successful tool responses carry a bounded `notices`
 array with the condition and, where one exists, the fix, so a stale user
@@ -513,6 +518,12 @@ server you run yourself:
 ```bash
 export INFOBROKER_SEARXNG_URL="http://localhost:8080"
 ```
+
+URL-based providers accept a comma-separated instance list in
+`INFOBROKER_<NAME>_URL`. Search, page fetch, DOI lookup, health checks, and
+citation snowballing try each instance in order and serve the first success; a
+cancelled request is never retried against another instance. One mirror or
+container can back up another without a configuration change elsewhere.
 
 Keyed providers also accept an ordered credential pool via
 `INFOBROKER_<NAME>_API_KEYS` (comma-separated). Infobroker rotates to the
@@ -851,7 +862,7 @@ contradiction, and gaps. The bundled skills close the loop from raw
 research to finished writing. One server. Every source. Research that
 delivers.
 
-Last updated: 2026-11-16.
+Last updated: 2026-12-02.
 
 ## Contribute
 
@@ -886,7 +897,7 @@ is a named non-commercial exception that commercial users can disable, and
 ## Spec
 
 The server is built from a single source specification, `infobroker.md`
-(v2026.11.16), which defines every requirement and the gates that verify it.
+(v2026.12.2), which defines every requirement and the gates that verify it.
 Each requirement traces to an implementation file, and `npm run check`
 reconciles the code, the spec, and this README so what is documented is what
 the server actually delivers. The routing gate resolves every cited tool and

@@ -10,9 +10,9 @@ or out of quota. Requirement citations live in `infobroker.md`.
 2. **Health ordering** — a healthy provider keeps its position, a half-open
    provider moves behind every healthy one, and an open (cooling-down)
    provider moves last (REQ-038).
-3. **Reserve tier** — when the primary is not healthy, the `dispatch.reserve`
-   list is appended behind the chain. `searxng` joins it as a self-hosted
-   backstop (REQ-020a).
+3. **Reserve tier** — when the primary is at its quota warning threshold, the
+   top-level `reserve` list is appended behind the chain. `searxng` joins it as
+   a self-hosted backstop (REQ-020a).
 4. **Cross-task escape** — a specialized chain that exhausts retries the
    `general_web` chain before failing (REQ-031a).
 5. **Rescue** — a usable search-capable provider outside the chain is tried,
@@ -39,7 +39,7 @@ circuit.
 ## SearXNG (self-hosted)
 
 Set one or more instances, comma-separated; the provider tries them in order
-and serves the first success (REQ-020a):
+and serves the first success (REQ-011):
 
 ```sh
 INFOBROKER_SEARXNG_URL="http://searx-1:8080,http://searx-2:8080"

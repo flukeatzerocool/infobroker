@@ -3,19 +3,18 @@ import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError, ParseError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
-import { getEnvVar } from "../config.js";
+import { endpointInstances, probeEndpointInstances, withEndpointInstances } from "../endpoint-instances.js";
 
 const DOAJ_DEFAULT_BASE = "https://doaj.org/api/v4";
 
 /**
  * REQ-011: the DOAJ endpoint is a deployment concern. The override moves the
- * whole API base (search and health) with one value; an unset, empty or
- * whitespace value keeps the shipped origin.
+ * whole API base (health); search tries a comma-separated instance list in
+ * order. An unset, empty or whitespace value keeps the shipped origin.
+ * Returns the primary (first) configured instance.
  */
 export function doajBaseUrl(): string {
-  const override = getEnvVar("doaj", "_URL")?.trim();
-  if (!override) return DOAJ_DEFAULT_BASE;
-  return override.replace(/\/+$/, "");
+  return endpointInstances("doaj", DOAJ_DEFAULT_BASE)[0]!;
 }
 
 // Elasticsearch query-string reserved characters. Escape them on the raw query
@@ -34,7 +33,7 @@ interface DoajBibjson {
   link?: Array<{ url?: string }>;
 }
 
-async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+async function searchAt(base: string, query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const perPage = Math.min(Math.max(options?.max_results ?? 10, 1), 50);
   const escaped = escapeDoajQuery(query);
   const params = new URLSearchParams({
@@ -42,7 +41,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
     pageSize: String(perPage),
   });
 
-  const url = `${doajBaseUrl()}/search/articles/${encodeURIComponent(escaped)}?${params.toString()}`;
+  const url = `${base}/search/articles/${encodeURIComponent(escaped)}?${params.toString()}`;
   const resp = await infobrokerFetch(url, {
     providerSlug: "doaj",
     signal: options?.signal,
@@ -99,17 +98,14 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
 }
 
 async function health(): Promise<{ status: string; avgLatencyMs: number }> {
-  const start = Date.now();
-  try {
-    const resp = await infobrokerFetch(`${doajBaseUrl()}/search/articles/test?pageSize=1`, {
-      providerSlug: "doaj",
-    });
-    const elapsed = Date.now() - start;
-    if (resp.ok) return { status: "active", avgLatencyMs: elapsed };
-    return { status: "degraded", avgLatencyMs: elapsed };
-  } catch {
-    return { status: "inactive", avgLatencyMs: Date.now() - start };
-  }
+  return probeEndpointInstances("doaj", DOAJ_DEFAULT_BASE, async (base) => {
+    const resp = await infobrokerFetch(`${base}/search/articles/test?pageSize=1`, { providerSlug: "doaj" });
+    return resp.ok;
+  });
+}
+
+async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+  return withEndpointInstances("doaj", DOAJ_DEFAULT_BASE, (base) => searchAt(base, query, options));
 }
 
 export const provider: Provider = {

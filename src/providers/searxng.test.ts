@@ -1,4 +1,4 @@
-// @implements REQ-020a searxng-failover
+// @implements REQ-011 searxng-failover
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const h = vi.hoisted(() => ({ fetch: vi.fn() }));
@@ -25,7 +25,7 @@ afterEach(() => {
   else process.env["INFOBROKER_SEARXNG_URL"] = saved;
 });
 
-describe("multi-instance SearXNG (REQ-020a)", () => {
+describe("multi-instance SearXNG (REQ-011)", () => {
   it("second instance serves when the first fails", async () => {
     h.fetch.mockImplementation(async (url: string) =>
       url.startsWith("http://searx-a.example")
@@ -44,5 +44,22 @@ describe("multi-instance SearXNG (REQ-020a)", () => {
   it("reports the last failure when every instance is down", async () => {
     h.fetch.mockImplementation(async () => reply(503));
     await expect(provider.search!("down", {})).rejects.toThrow("HTTP 503");
+  });
+
+  it("does not fail over after a cancellation", async () => {
+    const abort = new Error("aborted");
+    abort.name = "AbortError";
+    h.fetch.mockRejectedValue(abort);
+    await expect(provider.search!("stop", {})).rejects.toThrow("aborted");
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("health probes the next instance when the first fails", async () => {
+    h.fetch.mockImplementation(async (url: string) =>
+      url.startsWith("http://searx-a.example") ? reply(503) : reply(200, { results: [] })
+    );
+    const report = await provider.health!();
+    expect(report.status).toBe("active");
+    expect(String(h.fetch.mock.calls.at(-1)![0])).toContain("http://searx-b.example");
   });
 });

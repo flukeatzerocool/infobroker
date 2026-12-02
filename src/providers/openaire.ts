@@ -3,19 +3,18 @@ import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
-import { getEnvVar } from "../config.js";
+import { endpointInstances, probeEndpointInstances, withEndpointInstances } from "../endpoint-instances.js";
 
 const OPENAIRE_DEFAULT_BASE = "https://api.openaire.eu/graph/v4";
 
 /**
  * REQ-011: the OpenAIRE endpoint is a deployment concern. The override moves
- * the whole API base (search and health) with one value; an unset, empty or
- * whitespace value keeps the shipped origin.
+ * the whole API base (health); search tries a comma-separated instance list in
+ * order. An unset, empty or whitespace value keeps the shipped origin.
+ * Returns the primary (first) configured instance.
  */
 export function openaireBaseUrl(): string {
-  const override = getEnvVar("openaire", "_URL")?.trim();
-  if (!override) return OPENAIRE_DEFAULT_BASE;
-  return override.replace(/\/+$/, "");
+  return endpointInstances("openaire", OPENAIRE_DEFAULT_BASE)[0]!;
 }
 
 interface OpenaireInstance {
@@ -53,7 +52,7 @@ function doiOf(instances: OpenaireInstance[] | undefined): string | undefined {
   return undefined;
 }
 
-async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+async function searchAt(base: string, query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const perPage = Math.min(Math.max(options?.max_results ?? 10, 1), 50);
   const params = new URLSearchParams({
     search: query,
@@ -61,7 +60,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
     pageSize: String(perPage),
   });
 
-  const resp = await infobrokerFetch(`${openaireBaseUrl()}/research-products?${params.toString()}`, {
+  const resp = await infobrokerFetch(`${base}/research-products?${params.toString()}`, {
     providerSlug: "openaire",
     signal: options?.signal,
   });
@@ -108,17 +107,14 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
 }
 
 async function health(): Promise<{ status: string; avgLatencyMs: number }> {
-  const start = Date.now();
-  try {
-    const resp = await infobrokerFetch(`${openaireBaseUrl()}/research-products?search=test&pageSize=1`, {
-      providerSlug: "openaire",
-    });
-    const elapsed = Date.now() - start;
-    if (resp.ok) return { status: "active", avgLatencyMs: elapsed };
-    return { status: "degraded", avgLatencyMs: elapsed };
-  } catch {
-    return { status: "inactive", avgLatencyMs: Date.now() - start };
-  }
+  return probeEndpointInstances("openaire", OPENAIRE_DEFAULT_BASE, async (base) => {
+    const resp = await infobrokerFetch(`${base}/research-products?search=test&pageSize=1`, { providerSlug: "openaire" });
+    return resp.ok;
+  });
+}
+
+async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+  return withEndpointInstances("openaire", OPENAIRE_DEFAULT_BASE, (base) => searchAt(base, query, options));
 }
 
 export const provider: Provider = {
