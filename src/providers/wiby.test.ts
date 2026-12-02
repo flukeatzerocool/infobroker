@@ -12,6 +12,8 @@ vi.mock("../http.js", () => ({
 }));
 
 import { provider as wiby } from "./wiby.js";
+import { RetryableError } from "../retry.js";
+import { shouldCooldown } from "../cooldown.js";
 
 const PAGE = `<html><body>
   <form><input name="q" value="linux"></form>
@@ -76,5 +78,25 @@ describe("wiby provider", () => {
   it("returns an empty list for a page with no result blocks", async () => {
     mockFetch.mockImplementation(async () => new Response("<html><body>no results</body></html>", { status: 200 }));
     await expect(wiby.search("zzzz")).resolves.toEqual([]);
+  });
+});
+
+// @implements REQ-038 rate-limited-surface
+describe("wiby rate-limit surface", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+  });
+
+  it("a 429 benches the provider instead of re-hitting the HTML surface", async () => {
+    mockFetch.mockResolvedValue(new Response("", { status: 429 }));
+    let caught: unknown;
+    try {
+      await wiby.search("linux");
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(RetryableError);
+    expect(shouldCooldown(caught as Error)).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });

@@ -6,18 +6,27 @@ import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError, BotChallengeError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
+import { getEnvVar } from "../config.js";
 
 const MARGINALIA_URL = "https://marginalia-search.com/search";
 const MARGINALIA_API = "https://api2.marginalia-search.com/search";
 
 async function searchJson(query: string, options?: SearchOptions): Promise<SearchResult[] | null> {
   const params = new URLSearchParams({ query, count: String(options?.max_results ?? 10) });
-  const key = process.env.INFOBROKER_MARGINALIA_API_KEY || "public";
+  const key = getEnvVar("marginalia", "_API_KEY") || "public";
   const resp = await infobrokerFetch(`${MARGINALIA_API}?${params.toString()}`, {
     providerSlug: "marginalia",
     signal: options?.signal,
     headers: { "API-Key": key },
   });
+  // REQ-038: a rate limit is a provider failure. Falling back to the HTML
+  // surface would re-hit the same provider and leave it unbenched, so the error
+  // goes to the attempt path that opens the circuit.
+  if (resp.status === 429) {
+    throw new RetryableError(`Marginalia returned HTTP ${resp.status}`, resp.status);
+  }
+  // A 5xx on the API host does not imply the separate site host is down, so the
+  // HTML surface remains a fallback for it. Only the rate limit is decisive.
   if (!resp.ok) return null;
   let data: { results?: Array<{ url?: string; title?: string; description?: string }> };
   try {
@@ -73,8 +82,11 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   try {
     const json = await searchJson(query, options);
     if (json !== null) return json;
-  } catch {
-    // The API surface is best-effort; the HTML parser remains the fallback.
+  } catch (error) {
+    // A benching failure must reach the caller; only an unusable JSON surface
+    // falls through to the HTML parser.
+    if (error instanceof RetryableError) throw error;
+    // Any other failure is best-effort: the HTML parser remains the fallback.
   }
   return searchHtml(query, options);
 }

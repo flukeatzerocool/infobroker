@@ -13,6 +13,8 @@ vi.mock("../http.js", () => ({
 }));
 
 import { provider as marginalia } from "./marginalia.js";
+import { RetryableError } from "../retry.js";
+import { shouldCooldown } from "../cooldown.js";
 import { BotChallengeError } from "../retry.js";
 
 const PAGE = `<html><body>
@@ -106,5 +108,25 @@ describe("marginalia provider", () => {
       Please wait for 1 seconds before proceeding.</p></body></html>`;
     mockFetch.mockImplementation(async () => new Response(challenge, { status: 200 }));
     await expect(marginalia.search("linux")).rejects.toBeInstanceOf(BotChallengeError);
+  });
+});
+
+// @implements REQ-038 rate-limited-surface
+describe("marginalia rate-limit surface", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+  });
+
+  it("a 429 benches the provider instead of re-hitting the HTML surface", async () => {
+    mockFetch.mockResolvedValue(new Response("", { status: 429 }));
+    let caught: unknown;
+    try {
+      await marginalia.search("linux");
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(RetryableError);
+    expect(shouldCooldown(caught as Error)).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });

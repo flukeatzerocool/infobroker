@@ -40,7 +40,7 @@ dispatch chain, falling back in order.
 | Stack Exchange | — | — | Yes | — | — | — | — | No* |
 | GitHub | — | — | Yes | — | — | — | — | No* |
 | CORE | — | Yes | — | — | — | — | — | No* |
-| Marginalia | Yes | — | — | — | — | — | — | No |
+| Marginalia | Yes | — | — | — | — | — | — | No* |
 | Mojeek | Yes | — | — | — | — | — | — | No |
 | Wiby | Yes | — | — | — | — | — | — | No |
 | OpenAlex | — | Yes | — | — | — | — | — | No |

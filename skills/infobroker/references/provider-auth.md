@@ -5,7 +5,7 @@ Generated from `config.json`. Do not edit manually.
 | Provider | Tier | Auth | Env Variable |
 |----------|------|------|-------------|
 | duckduckgo | builtin | None | — |
-| marginalia | builtin | None | — |
+| marginalia | builtin | Optional API key | `INFOBROKER_MARGINALIA_API_KEY` |
 | mojeek | builtin | None | — |
 | wiby | builtin | None | — |
 | native_fetch | builtin | None | — |

@@ -167,6 +167,8 @@
       "rate_limit": {
         "per_second": 0.2
       },
+      "auth_env": "INFOBROKER_MARGINALIA_API_KEY",
+      "auth_optional": true,
       "enabled": true,
       "priority": 5,
       "timeout": 30000,

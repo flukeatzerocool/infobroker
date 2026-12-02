@@ -157,7 +157,9 @@ const FROZEN: Record<string, [boolean, boolean, boolean]> = {
   stack_exchange: [true, true, false],
   github: [true, true, false],
   core: [false, true, false],
-  marginalia: [true, true, true],
+  // Optional-key providers: usable keyless and with a key, unusable once the
+  // key is rejected. Marginalia joined this row when its key became declared.
+  marginalia: [true, true, false],
   mojeek: [true, true, true],
   wiby: [true, true, true],
   openalex: [true, true, true],

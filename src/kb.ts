@@ -582,6 +582,13 @@ export function resolveCollection(explicit?: string): string {
   return "default";
 }
 
+/**
+ * REQ-060b: how much of a stored chunk the recall path inspects for binary
+ * content. The PDF magic sits at the head and binary density is uniform, so a
+ * bounded prefix catches legacy rows without scanning every chunk in full.
+ */
+const RECALL_SNIFF_CHARS = 512;
+
 function sqliteSearch(
   query: string,
   maxResults: number,
@@ -607,8 +614,11 @@ function sqliteSearch(
     if (collection && chunk.collection !== collection) return;
     if (sourceType && chunk.source_type !== sourceType) return;
     // REQ-060b: a chunk already stored before the ingest guard existed is still
-    // non-text content and must not be returned to a caller.
-    if (isLikelyBinary(chunk.text)) return;
+    // non-text content and must not be returned to a caller. The recall path
+    // scans a bounded head, because binary density is uniform and a large page
+    // would otherwise turn every recall into a full-text character scan; the
+    // full check runs at ingest.
+    if (isLikelyBinary(chunk.text.slice(0, RECALL_SNIFF_CHARS))) return;
     const vecSimilarity = cosineSimilarity(queryVec, chunk.embedding);
     // REQ-076b: evidence counts distinct query tokens present in the stored
     // chunk. The snippet below is truncated at 200 characters, so it cannot

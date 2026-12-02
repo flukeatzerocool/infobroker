@@ -23,6 +23,12 @@ async function searchJson(query: string, signal?: AbortSignal): Promise<SearchRe
     signal,
     headers: { Accept: "application/json" },
   });
+  if (resp.status === 429 || resp.status >= 500) {
+    // REQ-038: Wiby serves both surfaces from one host, so a rate limit or a
+    // server error here would be repeated by the HTML fallback. Surface it and
+    // let the attempt path bench or retry the provider.
+    throw new RetryableError(`Wiby JSON returned HTTP ${resp.status}`, resp.status);
+  }
   if (!resp.ok) return null;
   let rows: WibyJsonRow[];
   try {
@@ -71,8 +77,11 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   try {
     const json = await searchJson(query, options?.signal);
     if (json !== null) return json;
-  } catch {
-    // The JSON surface is best-effort; the HTML parser remains the fallback.
+  } catch (error) {
+    // A benching failure must reach the caller; only an unusable JSON surface
+    // falls through to the HTML parser.
+    if (error instanceof RetryableError) throw error;
+    // Any other failure is best-effort: the HTML parser remains the fallback.
   }
   return searchHtml(query, options?.signal);
 }
