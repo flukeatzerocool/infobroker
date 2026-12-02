@@ -1,4 +1,4 @@
-// @implements REQ-020 REQ-095 REQ-128
+// @implements REQ-020 REQ-095 REQ-128 REQ-003
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { RetryableError } from "../retry.js";
 import { provider as openalex } from "./openalex.js";
@@ -30,6 +30,8 @@ describe("zero-config financial/academic/news providers", () => {
     expect(results).toHaveLength(1);
     expect(results[0].url).toBe("https://openalex.org/W1");
     expect(results[0].source_type).toBe("academic");
+    expect(results[0].license).toBe("CC0-1.0");
+    expect(results[0].license_url).toBe("https://docs.openalex.org/how-to-use-the-api/api-overview");
   });
 
   it("europe_pmc parses results into academic results", async () => {
@@ -59,6 +61,8 @@ describe("zero-config financial/academic/news providers", () => {
     const results = await gdelt.search("q");
     expect(results).toHaveLength(1);
     expect(results[0].source_type).toBe("news");
+    expect(results[0].attribution).toBe("GDELT Project");
+    expect(results[0].license_url).toBe("https://www.gdeltproject.org/");
   });
 
   it("gdelt forwards a requested source language (REQ-128)", async () => {
@@ -84,6 +88,9 @@ describe("zero-config financial/academic/news providers", () => {
     const results = await world_bank.search("q");
     expect(results).toHaveLength(1);
     expect(results[0].url).toBe("https://wb.example/");
+    expect(results[0].attribution).toBe("World Bank");
+    expect(results[0].license).toBe("CC-BY-4.0");
+    expect(results[0].license_url).toBe("https://datacatalog.worldbank.org/public-licenses");
   });
 
   describe("world_bank indicator path (REQ-095)", () => {
@@ -292,6 +299,9 @@ describe("zero-config financial/academic/news providers", () => {
     expect(results[0].venue).toBe("Venue");
     expect(results[0].doi).toBe("10.1234/ss");
     expect(results[0].citation_count).toBe(9);
+    expect(results[0].attribution).toBe("Semantic Scholar");
+    expect(results[0].license).toBe("S2 Data License (CC BY-NC / ODC-BY)");
+    expect(results[0].license_url).toBe("https://www.semanticscholar.org/product/api/license");
     const url = String(mockFetch.mock.calls[0][0]);
     expect(url).toContain("fields=");
     expect(url).toContain("limit=6");
@@ -312,6 +322,7 @@ describe("zero-config financial/academic/news providers", () => {
                 abstract: "<jats:p>An abstract &amp; more.</jats:p>",
                 "is-referenced-by-count": 5,
                 URL: "https://doi.org/10.1234/cr",
+                license: [{ URL: "https://creativecommons.org/licenses/by/4.0/" }],
               },
             ],
           },
@@ -328,6 +339,8 @@ describe("zero-config financial/academic/news providers", () => {
     expect(results[0].doi).toBe("10.1234/cr");
     expect(results[0].abstract).toBe("An abstract & more.");
     expect(results[0].citation_count).toBe(5);
+    expect(results[0].license).toBe("Crossref metadata (see record)");
+    expect(results[0].license_url).toBe("https://creativecommons.org/licenses/by/4.0/");
     const url = String(mockFetch.mock.calls[0][0]);
     expect(url).toContain("rows=2");
     expect(url).toContain("select=");

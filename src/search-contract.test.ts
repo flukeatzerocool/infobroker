@@ -212,3 +212,39 @@ describe("quality mode filter stages (REQ-020g, REQ-020h, REQ-097)", () => {
     });
   });
 });
+
+// REQ-020a: the semantic task is served by the in-process ranker, not a paid
+// semantic provider. The shipped chain is DuckDuckGo alone; a keyless stub on
+// the same path is ordered by relevance.
+describe("semantic task uses the in-process ranker (REQ-020a)", () => {
+  test("task_type semantic serves a keyless stub ordered by relevance", async () => {
+    const a = await stub({
+      mode: "ok",
+      urls: ["https://example.com/sourdough", "https://example.com/quantum"],
+      contents: [
+        "sourdough baking with a starter and a long ferment",
+        "quantum error correction with surface codes and logical qubits",
+      ],
+    });
+    const cfg = configWith([provider("stub_a", a.url)], {
+      chains: { semantic: ["stub_a"] },
+      output: { hedge_enabled: false },
+    });
+    await withServer({ env: cfg.env }, async (call) => {
+      const payload = await search(call, {
+        query: "quantum error correction surface codes",
+        task_type: "semantic",
+        max_results: 5,
+      });
+      expect(payload.status).toBe("ok");
+      expect(payload.provider).toBe("stub_a");
+      const urls = payload.results.map((row) => String(row.url));
+      expect(urls[0]).toContain("/quantum");
+    });
+
+    const shipped = JSON.parse(readFileSync(join(process.cwd(), "config.json"), "utf-8")) as {
+      dispatch: Record<string, string[]>;
+    };
+    expect(shipped.dispatch.semantic).toEqual(["duckduckgo"]);
+  });
+});

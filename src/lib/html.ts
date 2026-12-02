@@ -1,7 +1,7 @@
 // @implements REQ-071
 import * as cheerio from "cheerio";
 
-export const USER_AGENT = "Infobroker/1.0";
+export const USER_AGENT = "Infobroker (+https://github.com/flukeatzerocool/infobroker)";
 
 // Convert an HTML document or fragment to readable text. Drops script/style/
 // template content (which a tag-only regex leaves behind as CSS/JS noise),

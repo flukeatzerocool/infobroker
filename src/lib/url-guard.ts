@@ -2,6 +2,7 @@
 import { isIP } from "node:net";
 import { lookup } from "node:dns/promises";
 import { readTextCapped, responseByteCap } from "./body.js";
+import { USER_AGENT } from "./html.js";
 
 // Deny-list of IPv4 ranges that must never be fetched as a public target.
 // Beyond RFC1918/loopback/link-local this covers the unspecified address
@@ -203,7 +204,7 @@ export async function fetchFollowRedirects(
   allowPrivate: boolean,
   fetchImpl: FetchLike,
   maxHops = 5,
-  userAgent = "Infobroker/1.0",
+  userAgent = USER_AGENT,
   resolver: Resolver = defaultResolver,
 ): Promise<string> {
   await assertPublicUrlResolved(url, allowPrivate, resolver);

@@ -10,6 +10,7 @@ import { pairwiseSimilarity } from "./embed.js";
 import { assignSourceFamilies, familyCount } from "./source-family.js";
 import { applyAuthorityWeight, capConfidence, type CalibrationOptions } from "./calibration.js";
 import { sha256Text, snapshotSource } from "./preservation.js";
+import { USER_AGENT } from "./lib/html.js";
 import { checkContent, disposition } from "./content-policy.js";
 import { locateSupport } from "./span.js";
 import { readModality } from "./modality.js";
@@ -1076,7 +1077,7 @@ async function archiveOne(url: string, waveSignal: AbortSignal): Promise<string 
       method: "GET",
       redirect: "manual",
       signal,
-      headers: { "User-Agent": "Infobroker/1.0" },
+      headers: { "User-Agent": USER_AGENT },
     });
     const loc = resp.headers.get("location");
     if (!loc) return undefined;

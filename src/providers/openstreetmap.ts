@@ -29,6 +29,9 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
     url: `https://www.openstreetmap.org/?mlat=${item.lat}&mlon=${item.lon}`,
     snippet: `${item.type} at ${item.lat}, ${item.lon}`,
     source_type: "location",
+    attribution: "© OpenStreetMap contributors",
+    license: "ODbL-1.0",
+    license_url: "https://www.openstreetmap.org/copyright",
   }));
 
   return normalize(raw, "openstreetmap");

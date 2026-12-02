@@ -28,7 +28,8 @@
     "bin",
     "config.json",
     "skills",
-    "instructions"
+    "instructions",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -55,6 +56,7 @@
     "check-loop-artifacts": "npx tsx scripts/check-loop-artifacts.ts",
     "session:close": "npx tsx scripts/session-close.ts",
     "check-shipped-kb-empty": "npx tsx scripts/check-shipped-kb-empty.ts",
+    "check-third-party-register": "npx tsx scripts/check-third-party-register.ts",
     "validate-report": "npx tsx scripts/validate-report.ts",
     "check-report-fixtures": "npx tsx scripts/check-report-fixtures.ts",
     "check-script-discipline": "npx tsx scripts/check-script-discipline.ts",

@@ -877,8 +877,11 @@ Canonical origin: [git.gay/flukeatzerocool/Infobroker](https://git.gay/flukeatze
 MIT. Free to use, modify, and redistribute. The bundled client skills and
 instruction files ship under the same license, so the full research pipeline
 — server, skills, and documentation — is freely reusable in commercial and
-open-source work alike. Third-party providers remain subject to their own
-terms and API keys.
+open-source work alike. Provider data remains subject to the provider's own
+terms: DuckDuckGo is the free general-web primary and its automated-access
+terms are an accepted interpretation risk recorded in D-150, Semantic Scholar
+is a named non-commercial exception that commercial users can disable, and
+`THIRD_PARTY_NOTICES.md` carries the dependency and provider summaries.
 
 ## Spec
 

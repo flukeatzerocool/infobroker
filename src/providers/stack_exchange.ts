@@ -31,16 +31,28 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   if (!resp.ok) throw new RetryableError(`Stack Exchange returned HTTP ${resp.status}`, resp.status);
 
   const data = (await resp.json()) as {
-    items?: Array<{ title: string; link: string; body?: string; creation_date: number }>;
+    items?: Array<{
+      title: string;
+      link: string;
+      body?: string;
+      creation_date: number;
+      owner?: { display_name?: string; link?: string };
+    }>;
   };
 
-  const raw = (data.items || []).map((item) => ({
-    title: stripHtml(item.title),
-    url: item.link,
-    snippet: stripHtml(item.body || "").slice(0, 500),
-    published_date: item.creation_date ? new Date(item.creation_date * 1000).toISOString() : undefined,
-    source_type: "code",
-  }));
+  const raw = (data.items || []).map((item) => {
+    const attribution = [item.owner?.display_name, item.owner?.link].filter(Boolean).join(" · ");
+    return {
+      title: stripHtml(item.title),
+      url: item.link,
+      snippet: stripHtml(item.body || "").slice(0, 500),
+      published_date: item.creation_date ? new Date(item.creation_date * 1000).toISOString() : undefined,
+      source_type: "code",
+      ...(attribution ? { attribution } : {}),
+      license: "CC-BY-SA-4.0",
+      license_url: "https://stackoverflow.com/help/licensing",
+    };
+  });
 
   return normalize(raw, "stack_exchange");
 }

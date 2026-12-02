@@ -39,6 +39,8 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
     snippet: item.seendate ? `seen ${item.seendate}` : "",
     published_date: item.seendate ? item.seendate.slice(0, 8) : undefined,
     source_type: "news",
+    attribution: "GDELT Project",
+    license_url: "https://www.gdeltproject.org/",
   }));
 
   return normalize(raw, "gdelt");

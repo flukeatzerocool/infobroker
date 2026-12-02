@@ -301,6 +301,7 @@ the table.
 | `npm run test-debate-club` | debate-club Arena: deterministic, offline tool-contract suite (typecheck + fixture replay) |
 | `npm run audit` | Dependency vulnerability gate — fails on high/critical `npm audit` findings (REQ-101); requires registry access |
 | `npm run check-shipped-kb-empty` | Repo ships an empty KB — storage_path outside the tree, no KB artifacts |
+| `npm run check-third-party-register` | Third-party register covers every configured provider and has no stale provider row |
 | `npm run check-gate-table` | The AGENTS.md gates table matches this manifest |
 | `npm run check-loop-artifacts` | Increment artifacts under `.opencode/plans/` carry plan, tasks, and a terminal LOOP token |
 | `npm run typecheck:scripts` | TypeScript type checking for `scripts/` (`tsc -p tsconfig.scripts.json`) |

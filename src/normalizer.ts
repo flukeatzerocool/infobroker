@@ -75,6 +75,11 @@ function normalizeOne(
     typeof raw.citation_count === "number" && Number.isFinite(raw.citation_count)
       ? raw.citation_count
       : undefined;
+  // REQ-003: attribution and licence metadata are additive; copy them only when
+  // the provider supplied them so other results keep their existing shape.
+  const attribution = pickString(raw, "attribution");
+  const license = pickString(raw, "license", "licence");
+  const licenseUrl = pickString(raw, "license_url", "licence_url");
 
   const url = rawUrl ? normalizeUrl(rawUrl) : null;
   if (!url) return null;
@@ -93,6 +98,9 @@ function normalizeOne(
   if (venue) result.venue = venue;
   if (abstract) result.abstract = abstract;
   if (citationCount !== undefined) result.citation_count = citationCount;
+  if (attribution) result.attribution = attribution;
+  if (license) result.license = license;
+  if (licenseUrl) result.license_url = licenseUrl;
 
   // REQ-021i: pass a provider-attached structured fact through unchanged. The
   // fact is additive and never replaces the snippet.

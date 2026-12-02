@@ -132,6 +132,9 @@ async function searchIndicator(query: string, alias: IndicatorAlias, options?: S
       url: `${DATA_PAGE}/${alias.id}?locations=${iso3}`,
       snippet: `${VALUE_FORMAT.format(observation.value as number)} · ${date} · World Bank indicator`,
       source_type: "structured_fact",
+      attribution: "World Bank",
+      license: "CC-BY-4.0",
+      license_url: "https://datacatalog.worldbank.org/public-licenses",
     };
   });
 
@@ -160,6 +163,9 @@ async function searchDocuments(query: string, options?: SearchOptions): Promise<
     snippet: item.docdt ? `published ${item.docdt.slice(0, 10)}` : "",
     published_date: item.docdt ? item.docdt.slice(0, 10) : undefined,
     source_type: "structured_fact",
+    attribution: "World Bank",
+    license: "CC-BY-4.0",
+    license_url: "https://datacatalog.worldbank.org/public-licenses",
   }));
 
   return normalize(raw, "world_bank");

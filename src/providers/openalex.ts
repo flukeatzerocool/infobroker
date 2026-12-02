@@ -86,6 +86,8 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
       ...(item.doi ? { doi: item.doi } : {}),
       ...(abstract ? { abstract } : {}),
       ...(typeof item.cited_by_count === "number" ? { citation_count: item.cited_by_count } : {}),
+      license: "CC0-1.0",
+      license_url: "https://docs.openalex.org/how-to-use-the-api/api-overview",
     };
   });
 

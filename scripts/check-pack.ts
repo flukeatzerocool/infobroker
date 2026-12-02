@@ -37,6 +37,7 @@ const REQUIRED = [
   "config.json",
   "skills/infobroker/SKILL.md",
   "instructions/search-preferences.md",
+  "THIRD_PARTY_NOTICES.md",
 ];
 
 const EXPECTED_TOOLS = [

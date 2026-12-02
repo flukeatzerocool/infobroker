@@ -138,6 +138,11 @@ export const GATES: readonly Gate[] = [
     fast: true,
   },
   {
+    name: "check-third-party-register",
+    description: "Third-party register covers every configured provider and has no stale provider row",
+    fast: true,
+  },
+  {
     name: "check-gate-table",
     description: "The AGENTS.md gates table matches this manifest",
     fast: true,

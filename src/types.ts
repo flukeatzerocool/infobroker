@@ -61,6 +61,12 @@ export interface SearchResult {
   citation_count?: number;
   /** REQ-020: provider-reported total matches for the query, when it supplies one. */
   total_results?: number;
+  /** REQ-003: provider-supplied credit line, when the source requires one. */
+  attribution?: string;
+  /** REQ-003: licence or terms label for the result's data. */
+  license?: string;
+  /** REQ-003: URL of the licence or terms. */
+  license_url?: string;
 }
 
 export interface ProviderConfig {

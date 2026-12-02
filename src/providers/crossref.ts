@@ -17,6 +17,7 @@ const SELECT_FIELDS = [
   "abstract",
   "is-referenced-by-count",
   "URL",
+  "license",
 ].join(",");
 
 interface CrossrefItem {
@@ -28,6 +29,7 @@ interface CrossrefItem {
   abstract?: string;
   "is-referenced-by-count"?: number;
   URL?: string;
+  license?: Array<{ URL?: string }>;
 }
 
 // Crossref abstracts (and some titles) are JATS XML fragments with entities.
@@ -113,6 +115,8 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
         doi: record.doi,
         ...(record.abstract ? { abstract: record.abstract } : {}),
         ...(record.citation_count !== undefined ? { citation_count: record.citation_count } : {}),
+        license: "Crossref metadata (see record)",
+        ...(item.license?.[0]?.URL ? { license_url: item.license[0].URL } : {}),
       },
     ];
   });

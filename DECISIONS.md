@@ -2,6 +2,23 @@
 
 ## Active Decisions
 
+### D-151: Attribution Is a Field, Not a Footer (2026.12.02)
+
+Results gain optional `attribution`, `license`, and `license_url` fields so a
+consumer sees the credit and terms on the result it reuses instead of hunting a
+README footer. The normalizer copies them only when a provider supplies them,
+so a source without terms keeps its existing shape. Providers whose terms
+require a credit or label (OpenStreetMap, Stack Exchange, Semantic Scholar,
+GDELT, World Bank, OpenAlex, Crossref) populate them. The shared User-Agent
+becomes a contact-bearing identifier
+(`Infobroker (+https://github.com/flukeatzerocool/infobroker)`) with no
+hardcoded version, so outboard requests stay identifiable without drifting
+from `package.json`. A repository-only register and a two-way gate keep the
+provider and runtime-dependency licence rows aligned with the configuration:
+a missing row or a stale row fails `npm run check-third-party-register`, and
+`THIRD_PARTY_NOTICES.md` ships the dependency summary. The register is the
+review surface; the gate is the enforcement.
+
 ### D-150: Licence Compliance Beats Marginal Coverage (2026.12.02)
 
 The shipped provider set mixed sources whose compliant access is paid-only

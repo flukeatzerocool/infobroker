@@ -22,6 +22,26 @@
 
 **Trigger:** starts when Increment 1 of the approved plan begins; closes when all eight commits land, `npm run check` is green, the live KB has zero `%PDF-` chunks, and the deployed build reports the final version.
 
+## SearXNG evaluation
+
+- Evaluate a self-hosted SearXNG as the primary general-web provider and DuckDuckGo fallback.
+- Cover deployment shape, upstream engine terms, and autocomplete support.
+
+**Trigger:** starts when the user asks to revisit general-web redundancy; closes when a decision is recorded.
+
+## Licence-compliant academic and vertical pilots
+
+- Pilot OpenCitations (citation enrichment), Open Library (books), OpenFDA (health), ClinicalTrials.gov (medical), and Wikiquote/Wikisource (reference).
+- Add one adapter per pilot, each with a licence row in the third-party register; DataCite and Unpaywall only after their terms are verified.
+
+**Trigger:** starts after the licence-compliance increments land; closes when each pilot is adopted or rejected in the register.
+
+## Abstract policy
+
+- Decide whether to stop returning abstracts by default for arXiv, Crossref, Semantic Scholar, and OpenAIRE, and whether to add a config opt-in.
+
+**Trigger:** starts when the register review marks abstract reproduction as a live risk; closes with a decision in `DECISIONS.md`.
+
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`

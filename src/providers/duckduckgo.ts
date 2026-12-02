@@ -4,6 +4,7 @@ import type { SearchResult, SearchOptions, Provider } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError, BotChallengeError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
+import { USER_AGENT } from "../lib/html.js";
 
 const DDG_URL = "https://html.duckduckgo.com/html/";
 const SUGGEST_URL = "https://duckduckgo.com/ac/";
@@ -80,7 +81,7 @@ async function suggest(query: string): Promise<string[]> {
   // and bounded by the provider timeout.
   const resp = await infobrokerFetch(`${SUGGEST_URL}?q=${encodeURIComponent(query)}&type=list`, {
     providerSlug: "duckduckgo",
-    headers: { "User-Agent": "Infobroker/1.0" },
+    headers: { "User-Agent": USER_AGENT },
   });
 
   if (!resp.ok) return [];

@@ -2,6 +2,22 @@
 
 ## Unreleased — Licence compliance and provider cleanup
 
+### Attribution and third-party register
+
+- Results carry optional `attribution`, `license`, and `license_url` fields,
+  populated by OpenStreetMap, Stack Exchange, Semantic Scholar, GDELT, World
+  Bank, OpenAlex, and Crossref where their terms require a credit or label.
+- The shared `User-Agent` is now
+  `Infobroker (+https://github.com/flukeatzerocool/infobroker)`; the literal
+  defaults in the redirect guard, archive save, and DuckDuckGo suggest paths
+  use the shared constant.
+- Added `docs/third-party-register.md` (provider and runtime-dependency
+  licence rows), `THIRD_PARTY_NOTICES.md` (shipped dependency and provider
+  summaries), and the `check-third-party-register` gate that fails on a
+  missing or stale provider row.
+- The semantic task is covered by a regression test that serves a keyless stub
+  ordered by the in-process ranker; the shipped semantic chain is DuckDuckGo.
+
 ### Added academic sources
 
 - Added OpenAIRE (`api.openaire.eu/graph/v4`) and DOAJ (`doaj.org/api/v4`)

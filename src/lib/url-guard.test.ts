@@ -1,5 +1,6 @@
-// @implements REQ-021a resolved-address REQ-021a loopback REQ-021a private REQ-021a link-local REQ-021a metadata-address REQ-021a configuration-opt-out REQ-021a per-redirect-reguard
+// @implements REQ-021a REQ-071 resolved-address REQ-021a loopback REQ-021a private REQ-021a link-local REQ-021a metadata-address REQ-021a configuration-opt-out REQ-021a per-redirect-reguard
 import { describe, it, expect } from "vitest";
+import { USER_AGENT } from "./html.js";
 import { assertPublicUrl, assertPublicUrlResolved, assertHttpUrlProtocol, isPrivateHostname, fetchFollowRedirects, SsrRefusalError, UnresolvableHostError, UnsupportedProtocolError } from "./url-guard.js";
 
 const stubResolver = async (host: string) => {
@@ -125,7 +126,7 @@ describe("fetchFollowRedirects", () => {
   }
 
   const guard = (fetchImpl: never, url = "https://example.com/a") =>
-    fetchFollowRedirects(url, false, fetchImpl, 5, "Infobroker/1.0", stubResolver);
+    fetchFollowRedirects(url, false, fetchImpl, 5, USER_AGENT, stubResolver);
 
   it("returns body for a direct 200 response", async () => {
     const fetchImpl = async () => resp(200);
@@ -165,13 +166,13 @@ describe("fetchFollowRedirects", () => {
       if (url === "https://example.com/start") return resp(302, "http://localhost:8080/x");
       return resp(200, undefined, "private-body");
     };
-    await expect(fetchFollowRedirects("https://example.com/start", true, fetchImpl as never, 5, "Infobroker/1.0", stubResolver))
+    await expect(fetchFollowRedirects("https://example.com/start", true, fetchImpl as never, 5, USER_AGENT, stubResolver))
       .resolves.toBe("private-body");
   });
 
   it("throws when a redirect hop exceeds the maximum", async () => {
     const fetchImpl = async () => resp(302, "/loop");
-    await expect(fetchFollowRedirects("https://example.com/loop", false, fetchImpl as never, 3, "Infobroker/1.0", stubResolver))
+    await expect(fetchFollowRedirects("https://example.com/loop", false, fetchImpl as never, 3, USER_AGENT, stubResolver))
       .rejects.toThrow(/Too many redirects/);
   });
 
@@ -187,7 +188,7 @@ describe("fetchFollowRedirects", () => {
       return resp(200);
     };
     await expect(
-      fetchFollowRedirects("http://0.0.0.0:8080/", false, fetchImpl as never, 5, "Infobroker/1.0", stubResolver)
+      fetchFollowRedirects("http://0.0.0.0:8080/", false, fetchImpl as never, 5, USER_AGENT, stubResolver)
     ).rejects.toThrow(/private\/internal/);
     expect(called).toBe(false);
   });
@@ -199,7 +200,7 @@ describe("fetchFollowRedirects", () => {
       return resp(200);
     };
     await expect(
-      fetchFollowRedirects("http://[::ffff:127.0.0.1]:8080/", false, fetchImpl as never, 5, "Infobroker/1.0", stubResolver)
+      fetchFollowRedirects("http://[::ffff:127.0.0.1]:8080/", false, fetchImpl as never, 5, USER_AGENT, stubResolver)
     ).rejects.toThrow(/private\/internal/);
     expect(called).toBe(false);
   });

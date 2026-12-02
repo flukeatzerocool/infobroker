@@ -219,7 +219,7 @@ Every tool response SHALL carry a JSON envelope with at minimum: `status` (`"ok"
 Errors SHALL include: `code` (machine-readable slug: `provider_unavailable`, `rate_limited`, `invalid_input`, `config_error`, `parse_error`, `all_providers_exhausted`, `access_blocked`, `network_error`, `corroboration_error`), `message` (human-readable), `provider` (which provider errored), `remediation` (what to try: "retry with fallback", "check API key", "wait 60s"). A failure attributable to rate limiting — including a provider skipped for cooling down — SHALL be reported as `rate_limited` in preference to a generic provider-unavailable error. A fetch blocked by a paywall, access restriction, or anti-bot gate SHALL be reported as `access_blocked` with a cause, and a connectivity failure SHALL be reported as `network_error`. Errors with no defined code SHALL use `internal_error`. _Check:_ G0.
 
 **REQ-003 — Result Format Normalization**
-All providers SHALL return results in a common shape that includes a title, URL, and snippet, with optional fields for publication date, `source_type`, and the original source when the serving provider or its configuration declares the result is aggregated or resold. Provider-specific response formats SHALL be mapped to the common shape. Scholarly results SHALL additionally carry the DOI, author list, venue, abstract, and citation count when the provider supplies them. _Check:_ G1.
+All providers SHALL return results in a common shape that includes a title, URL, and snippet, with optional fields for publication date, `source_type`, and the original source when the serving provider or its configuration declares the result is aggregated or resold. Provider-specific response formats SHALL be mapped to the common shape. Scholarly results SHALL additionally carry the DOI, author list, venue, abstract, and citation count when the provider supplies them. Results SHALL additionally carry optional `attribution`, `license`, and `license_url` fields when the provider supplies them or its terms require a credit. _Check:_ G1.
 
 **REQ-004 — Truncation**
 Tool outputs longer than the configured max length SHALL be truncated and written to the filesystem at the truncation location defined in §10.1. The tool response SHALL include a `truncated: true` flag and `output_path` pointing to the full file. The truncated text SHALL include an in-band note identifying that truncation occurred and where the full content was written. _Check:_ G1.
@@ -511,7 +511,8 @@ registered but skipped during dispatch. _Check:_ G1.
 Every outbound HTTP request from a provider backend SHALL include an
 identifier that distinguishes the request as originating from this server.
 The identifier SHALL be consistent across all providers regardless of
-provider tier or transport. _Check:_ G1.
+provider tier or transport. The identifier SHALL carry a contact URL so a
+provider operator can reach the maintainer. _Check:_ G1.
 
 **REQ-137 — Outbound Response Bounds**
 Every provider and renderer response body SHALL be read under a configurable byte cap. A text body that exceeds the cap SHALL be truncated at the cap and reported as truncated, and the truncation SHALL NOT crash the caller. A structured body that exceeds the cap SHALL be treated as a provider failure rather than parsed partially. The cap SHALL count decompressed bytes, and a response that declares no length or a false length SHALL still be bounded. _Check:_ G1.

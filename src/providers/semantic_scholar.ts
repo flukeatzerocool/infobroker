@@ -77,6 +77,9 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
     ...(item.externalIds?.DOI ? { doi: item.externalIds.DOI } : {}),
     ...(item.abstract ? { abstract: item.abstract.slice(0, 500) } : {}),
     ...(typeof item.citationCount === "number" ? { citation_count: item.citationCount } : {}),
+    attribution: "Semantic Scholar",
+    license: "S2 Data License (CC BY-NC / ODC-BY)",
+    license_url: "https://www.semanticscholar.org/product/api/license",
   }));
 
   return normalize(raw, "semantic_scholar");
