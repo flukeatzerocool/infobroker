@@ -20,6 +20,10 @@ describe("gate manifest", () => {
     expect(missing).toEqual([]);
   });
 
+  it("keeps the live retrieval lane out of the gate", () => {
+    expect(GATES.map((gate) => gate.name)).not.toContain("benchmark-retrieval-live");
+  });
+
   it("has unique gate names", () => {
     const names = GATES.map((gate) => gate.name);
     expect(new Set(names).size).toBe(names.length);
