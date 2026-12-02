@@ -668,5 +668,8 @@
     "rrf_k": 60,
     "mmr_lambda": 0.7,
     "max_latency_ms": 4000
+  },
+  "ranking": {
+    "news_recency_half_life_hours": 72
   }
 }

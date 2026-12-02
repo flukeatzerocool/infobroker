@@ -335,6 +335,8 @@ export interface HermeticConfigOptions {
   preservation?: Record<string, unknown>;
   /** Overrides merged into the shipped `source_quality` block (e.g. a blocklist). */
   source_quality?: Record<string, unknown>;
+  /** Overrides merged into the shipped `quality` block (e.g. the latency ceiling). */
+  quality?: Record<string, unknown>;
   /**
    * Shipped providers to re-enable after the isolation loop disables every
    * provider but `searxng`/`native_fetch` (e.g. a content renderer under test).
@@ -356,6 +358,7 @@ const HERMETIC_OPTION_KEYS: ReadonlySet<string> = new Set([
   "kb",
   "preservation",
   "source_quality",
+  "quality",
   "enable",
   "fileLogs",
   "rateLimits",
@@ -401,6 +404,7 @@ export function writeHermeticConfig(
 
   const config = JSON.parse(readFileSync(join(REPO_ROOT, "config.json"), "utf-8")) as {
     kb?: Record<string, unknown>;
+    quality?: Record<string, unknown>;
     output?: Record<string, unknown>;
     fetch?: Record<string, unknown>;
     preservation?: Record<string, unknown>;
@@ -454,6 +458,9 @@ export function writeHermeticConfig(
   }
   if (options.source_quality) {
     config.source_quality = { ...(config.source_quality ?? {}), ...options.source_quality };
+  }
+  if (options.quality) {
+    config.quality = { ...(config.quality ?? {}), ...options.quality };
   }
   for (const [slug, limit] of Object.entries(options.rateLimits ?? {})) {
     const entry = config.providers[slug];

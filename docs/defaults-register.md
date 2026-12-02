@@ -108,7 +108,8 @@ Audience key: **Reader** (uses the server through a client), **Researcher**
 | `quality.fuse_providers` | `3` | Operator | Number of independent providers fanned out for fusion; lower to bound spend. |
 | `quality.rrf_k` | `60` | Operator | Advanced tuning for reciprocal-rank fusion; leave at the shipped value. |
 | `quality.mmr_lambda` | `0.7` | Operator | Raise for relevance, lower for more diversity in fused results. |
-| `quality.max_latency_ms` | `4000` | Operator | Latency ceiling reported for a fused response; lower on a slow link. |
+| `quality.max_latency_ms` | `4000` | Operator | Latency ceiling enforced for a fused response: the remaining fan-out is cancelled and a partial answer is returned; lower on a slow link. |
+| `ranking.news_recency_half_life_hours` | `72` | Operator | How fast the news recency weight halves with age; the multiplier floors at 0.75, so it reorders but never removes a result. |
 
 ## Source quality
 

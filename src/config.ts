@@ -951,6 +951,17 @@ export function validateConfig(config: Config): void {
     }
   }
 
+  if (config.ranking !== undefined) {
+    if (typeof config.ranking !== "object" || config.ranking === null || Array.isArray(config.ranking)) {
+      errors.push("ranking must be an object");
+    } else {
+      const halfLife = config.ranking.news_recency_half_life_hours;
+      if (halfLife !== undefined && (!isFiniteNumber(halfLife) || halfLife <= 0)) {
+        errors.push("ranking.news_recency_half_life_hours must be a positive number");
+      }
+    }
+  }
+
   if (config.content_policy) {
     const cp = config.content_policy;
     if (!["off", "flag", "block"].includes(cp.mode)) {

@@ -45,6 +45,7 @@ import { orderByRelevance, reconcileResults } from "./dedup.js";
 import { rankDocs } from "./embed.js";
 import { resolveTaskType, classifyTaskCandidates, MIN_SIGNAL_SCORE, SEARCHABLE_TASK_TYPES } from "./task-type.js";
 import { createLatencyTracker } from "./latency.js";
+import { newsRecencyMultipliers, DEFAULT_NEWS_HALF_LIFE_HOURS } from "./recency.js";
 import { compactMode, compactResults, CITATION_REQUIRED_META_KEYS, pickRequiredMeta } from "./verbosity.js";
 import { requestLimit } from "./normalizer.js";
 import { deriveResearchVariants, compileResearchGroups } from "./research.js";
@@ -417,6 +418,16 @@ async function doWebSearch(
       const ordered = orderByRelevance(blended.results, query, {
         qualityWeight: sourceQuality?.enabled === false ? 0 : (sourceQuality?.weight ?? 0.15),
         qualityScore: (result) => qualityScore(result.url, sourceQuality),
+        // REQ-130: news ordering carries a bounded recency weight, computed
+        // over the exact array being ordered so a collapse cannot misalign it.
+        ...(taskType === "news"
+          ? {
+              recencyMultipliers: newsRecencyMultipliers(
+                blended.results,
+                config.ranking?.news_recency_half_life_hours ?? DEFAULT_NEWS_HALF_LIFE_HOURS,
+              ),
+            }
+          : {}),
       });
       filtered = ordered.slice(0, maxResults);
       const kbInFinal = filtered.filter((result) => result.provider === "knowledge_base").length;
@@ -952,13 +963,40 @@ async function doWebSearch(
   // their lists by reciprocal rank, and reports consensus via `found_by`.
   if (priority === "quality" && !preferredProvider && config.quality?.enabled !== false) {
     const started = Date.now();
+    const maxLatency = config.quality?.max_latency_ms ?? 4000;
     const fanout = chain.slice(0, config.quality?.fuse_providers ?? 3);
-    const settled = await Promise.all(fanout.map((slug) => attempt(slug)));
-    const groups = settled
-      .filter((entry): entry is { slug: string; filtered: SearchResult[]; elapsed: number } => entry !== null)
-      .map((entry) => ({ provider: entry.slug, results: entry.filtered }));
+    // REQ-139: the ceiling is enforced, not just reported. A deadline race
+    // releases the response even when a provider ignores the abort signal, and
+    // groups are collected as they settle so a partial fused answer is usable.
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, maxLatency);
+    const collected: Array<{ slug: string; filtered: SearchResult[]; elapsed: number }> = [];
+    await Promise.race([
+      Promise.all(
+        fanout.map(async (slug) => {
+          const entry = await attempt(slug, controller.signal);
+          if (entry) collected.push(entry);
+        }),
+      ),
+      new Promise<void>((resolve) => setTimeout(resolve, maxLatency)),
+    ]);
+    clearTimeout(timer);
+    controller.abort();
+    const aborted = timedOut;
+    const groups = collected.map((entry) => ({ provider: entry.slug, results: entry.filtered }));
+    if (groups.length === 0 && aborted) {
+      return `[ERROR] ${json(err(
+        "fusion",
+        "quality_latency_exceeded",
+        `Quality fusion reached its ${maxLatency}ms ceiling before any provider answered`,
+        `Retry without the quality intent, or raise quality.max_latency_ms`,
+      ))}`;
+    }
     if (groups.length > 0) {
-      const maxLatency = config.quality?.max_latency_ms ?? 4000;
       const fused = fuseResults(groups, {
         k: config.quality?.rrf_k ?? 60,
         maxResults,
@@ -985,7 +1023,10 @@ async function doWebSearch(
             mode: "quality",
             providers: groups.map((group) => group.provider),
             max_latency_ms: maxLatency,
-            within_latency: elapsed <= maxLatency,
+            aborted,
+            // REQ-139: an aborted fan-out hit the ceiling by definition, so it
+            // never reports a met ceiling.
+            within_latency: aborted ? false : elapsed <= maxLatency,
           },
         },
       });

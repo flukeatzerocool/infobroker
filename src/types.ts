@@ -212,6 +212,11 @@ export interface Config {
     /** Latency ceiling for a fused response. */
     max_latency_ms?: number;
   };
+  /** REQ-130: ranking controls (news recency weighting). */
+  ranking?: {
+    /** Half-life in hours for the bounded news recency multiplier. */
+    news_recency_half_life_hours?: number;
+  };
   /** REQ-020h: source-quality ordering and domain blocklist. */
   source_quality?: {
     enabled?: boolean;

@@ -48,6 +48,12 @@ export interface ReconcileOptions {
   qualityWeight?: number;
   /** REQ-020h: source-quality score for one result (typically -1..1). */
   qualityScore?: (result: SearchResult) => number;
+  /**
+   * REQ-130: one multiplier per result applied to the summed ordering weight.
+   * Consumed by `orderByRelevance` only; `reconcileResults` ignores it because
+   * its collapse step runs before the blend the caller is ordering.
+   */
+  recencyMultipliers?: number[];
 }
 
 // REQ-020g: the non-semantic ranking used when no embedding capability is
@@ -74,6 +80,7 @@ function orderedIndexes(
   query: string,
   qualityOf: (result: SearchResult) => number,
   qualityWeight: number,
+  recencyMultipliers?: number[],
 ): number[] {
   const texts = results.map(resultText);
   let scores: number[];
@@ -86,7 +93,10 @@ function orderedIndexes(
     scores = texts.map((text) => lexicalRelevance(query, text));
   }
   return results
-    .map((result, index) => ({ index, score: scores[index] + qualityWeight * qualityOf(result) }))
+    .map((result, index) => ({
+      index,
+      score: (scores[index] + qualityWeight * qualityOf(result)) * (recencyMultipliers?.[index] ?? 1),
+    }))
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map((entry) => entry.index);
 }
@@ -101,7 +111,7 @@ export function orderByRelevance(
   const qualityScore = options.qualityScore;
   const qualityWeight = qualityScore ? (options.qualityWeight ?? 0) : 0;
   const qualityOf = (result: SearchResult): number => (qualityScore ? qualityScore(result) : 0);
-  const order = orderedIndexes(results, query, qualityOf, qualityWeight);
+  const order = orderedIndexes(results, query, qualityOf, qualityWeight, options.recencyMultipliers);
   return order.map((index) => results[index]);
 }
 
