@@ -2,6 +2,24 @@
 
 ## Active Decisions
 
+### D-149: The News Recency Weight Is Measured at +0.125 MRR and Kept (2026.12.02)
+
+The bounded recency multiplier (`0.75 + 0.25 · 0.5 ** (age/halfLife)`, floor
+0.75, half-life `ranking.news_recency_half_life_hours` = 72) shipped on unit
+tests only: the retrieval corpus carried no published dates, so the weight was
+never compared with the same ordering without it. Decision: the benchmark now
+scores the dated news subset twice with the same function on the same
+reconciled array — control without multipliers, treatment with them — and
+commits the numbers to `baseline.json` (version 3). Corpus: four dated news
+cases. Control MRR 0.875, nDCG 0.891; with recency MRR 1.000, nDCG 0.983 —
+a delta of +0.125 MRR and +0.092 nDCG. `news-freshness-overtakes` carries the
+only non-zero delta by design: an older overview outranks a newer relevant
+report on relevance by less than the 1/0.75 multiplier ratio, and the weight
+flips the pair. The three existing news cases carry one shared date each, so
+their order cannot move and the aggregate change is attributable to the new
+case. A negative measurement would have retired the weight and the setting;
+the measured non-negative delta keeps both.
+
 ### D-148: Fusion Suppresses Near-Duplicates Instead of Penalizing Similarity (2026.12.02)
 
 Maximal marginal relevance shipped as fusion's diversity stage with a 0.7

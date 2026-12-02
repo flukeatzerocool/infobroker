@@ -72,7 +72,22 @@ try {
   process.exit(1);
 }
 
-const report = runBenchmark(fixture.queries, fixture.k);
+const report = runBenchmark(fixture.queries, fixture.k, undefined, {
+  recencyHalfLifeHours: shippedHalfLife(),
+});
+
+function shippedHalfLife(): number | undefined {
+  try {
+    const config = JSON.parse(readFileSync(join(ROOT, "config.json"), "utf-8")) as {
+      ranking?: { news_recency_half_life_hours?: number };
+    };
+    return config.ranking?.news_recency_half_life_hours;
+  } catch {
+    // A missing or unreadable config leaves the benchmark on the shipped
+    // default; the point of reading it is to follow an override, not to fail.
+    return undefined;
+  }
+}
 
 if (json) {
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
@@ -86,6 +101,9 @@ if (json) {
   if (report.fusion) {
     console.log(`fusion:     fused P ${report.fusion.fused.mean_precision} | MRR ${report.fusion.fused.mrr}  (first provider MRR ${report.fusion.first_provider.mrr})`);
   }
+  if (report.recency) {
+    console.log(`recency:    ${report.recency.corpus} dated news cases | baseline MRR ${report.recency.baseline.mrr} | with recency MRR ${report.recency.with_recency.mrr} (delta ${(report.recency.with_recency.mrr - report.recency.baseline.mrr).toFixed(3)})`);
+  }
   console.log("");
   for (const c of report.cases) {
     console.log(`${c.id.padEnd(20)} P@k ${c.precision_at_k.toFixed(3)}  R@k ${c.recall_at_k.toFixed(3)}  MRR ${c.mrr.toFixed(3)}  nDCG ${c.ndcg_at_k.toFixed(3)}`);
@@ -94,7 +112,7 @@ if (json) {
 
 if (updateBaseline && !dryRun) {
   const baseline = {
-    version: 2,
+    version: 3,
     reason,
     k: report.k,
     corpus: report.corpus,
@@ -102,6 +120,7 @@ if (updateBaseline && !dryRun) {
     raw: report.raw,
     by_task_type: report.by_task_type,
     fusion: report.fusion,
+    recency: report.recency,
     cases: report.cases,
   };
   writeFileSync(BASELINE, JSON.stringify(baseline, null, 2) + "\n");

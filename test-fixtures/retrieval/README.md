@@ -24,7 +24,18 @@ chain fails the gate until a case measures it.
 Some cases also carry `groups`, per-provider raw lists for the fusion control.
 The suite scores the fused order against the same judgments and requires it to
 beat the first provider's order; a mutation that drops reciprocal-rank consensus
-must lower the score.
+must lower the score. Fusion suppresses near-duplicates (0.8 title-plus-snippet
+Jaccard, 8-word floor) ahead of bounding, so a duplicate cannot take a slot from
+a relevant document.
+
+News cases carry `published_date` values. The report also scores the news subset
+twice with the same ordering function: once as the reconciled order, and once
+with the bounded recency multiplier from `ranking.news_recency_half_life_hours`
+applied. The difference is the measured recency delta; the control and the
+treatment share the array and the ranking function, so only the multiplier
+differs. Dates are editorial inputs with a stated reason, not observed history.
+`news-freshness-overtakes` is the case with a non-zero delta: an older overview
+outranks the relevant report on relevance, and the weight lifts the report.
 
 This is distinct from `test-fixtures/calibration/gold.json` (REQ-123), which
 measures confidence calibration, not retrieval quality.

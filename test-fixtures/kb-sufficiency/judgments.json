@@ -687,6 +687,21 @@
         "https://district.example.org/heat-subsidy",
         "https://misc.example.com/thermostats"
       ]
+    },
+    "news-freshness-overtakes": {
+      "query": "offshore wind auction results",
+      "relevant": [
+        {
+          "url": "https://news.example.net/wind-auction",
+          "grade": 2
+        }
+      ],
+      "unjudged": [
+        "https://energy.example.org/wind-pipeline",
+        "https://grid.example.com/queues",
+        "https://materials.example.org/blade-recycling",
+        "https://marine.example.com/vessels"
+      ]
     }
   }
 }

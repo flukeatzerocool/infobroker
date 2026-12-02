@@ -4,7 +4,7 @@
 // `kbSearch`, and applies the real admission predicate — so the report scores
 // the server's own path, not a copy of it.
 //
-// The corpus is the committed retrieval fixture (39 cases, 119 results). One
+// The corpus is the committed retrieval fixture (40 cases, 212 results). One
 // store holds every case's documents, so a query can retrieve another topic's
 // chunk — which is the failure this measurement exists to observe. Labels come
 // from `test-fixtures/kb-sufficiency/judgments.json`; a result the fixture does

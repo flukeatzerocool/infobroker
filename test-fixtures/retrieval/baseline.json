@@ -1,19 +1,19 @@
 {
-  "version": 2,
-  "reason": "fusion suppresses near-duplicates instead of penalizing similarity; one duplicate-displacement case added",
+  "version": 3,
+  "reason": "news recency measured on dated news cases against the same ordering without the weight; news-freshness-overtakes added",
   "k": 5,
-  "corpus": 39,
+  "corpus": 40,
   "reconciled": {
-    "mean_precision": 0.457,
-    "mean_recall": 0.962,
-    "mrr": 0.936,
-    "ndcg": 0.905
+    "mean_precision": 0.451,
+    "mean_recall": 0.963,
+    "mrr": 0.925,
+    "ndcg": 0.898
   },
   "raw": {
-    "mean_precision": 0.376,
-    "mean_recall": 0.769,
-    "mrr": 0.553,
-    "ndcg": 0.534
+    "mean_precision": 0.372,
+    "mean_recall": 0.775,
+    "mrr": 0.548,
+    "ndcg": 0.533
   },
   "by_task_type": {
     "academic": {
@@ -137,18 +137,18 @@
       }
     },
     "news": {
-      "corpus": 3,
+      "corpus": 4,
       "reconciled": {
-        "mean_precision": 0.578,
+        "mean_precision": 0.483,
         "mean_recall": 1,
-        "mrr": 1,
-        "ndcg": 0.978
+        "mrr": 0.875,
+        "ndcg": 0.891
       },
       "raw": {
-        "mean_precision": 0.444,
-        "mean_recall": 0.667,
-        "mrr": 0.5,
-        "ndcg": 0.529
+        "mean_precision": 0.383,
+        "mean_recall": 0.75,
+        "mrr": 0.458,
+        "ndcg": 0.522
       }
     },
     "privacy_critical": {
@@ -246,6 +246,21 @@
       "mean_recall": 0.889,
       "mrr": 0.433,
       "ndcg": 0.497
+    }
+  },
+  "recency": {
+    "corpus": 4,
+    "baseline": {
+      "mean_precision": 0.483,
+      "mean_recall": 1,
+      "mrr": 0.875,
+      "ndcg": 0.891
+    },
+    "with_recency": {
+      "mean_precision": 0.483,
+      "mean_recall": 1,
+      "mrr": 1,
+      "ndcg": 0.983
     }
   },
   "cases": [
@@ -636,6 +651,16 @@
       "mrr": 1,
       "ndcg_at_k": 1,
       "returned": 3,
+      "relevant": 1
+    },
+    {
+      "id": "news-freshness-overtakes",
+      "task_type": "news",
+      "precision_at_k": 0.2,
+      "recall_at_k": 1,
+      "mrr": 0.5,
+      "ndcg_at_k": 0.6309297535714574,
+      "returned": 5,
       "relevant": 1
     }
   ]

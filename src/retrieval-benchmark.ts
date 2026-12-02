@@ -6,8 +6,9 @@
 // broken reconciliation path. Distinct from the REQ-123 confidence-calibration
 // gold set.
 import type { SearchResult } from "./types.js";
-import { reconcileResults } from "./dedup.js";
+import { orderByRelevance, reconcileResults } from "./dedup.js";
 import { fuseResults, reciprocalRankFusion, type FusionGroup } from "./fusion.js";
+import { DEFAULT_NEWS_HALF_LIFE_HOURS, newsRecencyMultipliers } from "./recency.js";
 
 export interface RetrievalJudgment {
   url: string;
@@ -53,7 +54,18 @@ export interface BenchmarkReport {
   by_task_type: Record<string, { corpus: number; reconciled: RetrievalAggregate; raw: RetrievalAggregate }>;
   /** Fused quality over the cases carrying per-provider groups. */
   fusion: FusionReport | null;
+  /** News recency weight measured against the same ordering without it. */
+  recency: RecencyReport | null;
   cases: RetrievalCaseMetrics[];
+}
+
+export interface RecencyReport {
+  /** Cases carrying a published date on at least one result. */
+  corpus: number;
+  /** The reconciled order scored as-is: the control. */
+  baseline: RetrievalAggregate;
+  /** The same order with the bounded news recency multiplier applied. */
+  with_recency: RetrievalAggregate;
 }
 
 export interface FusionReport {
@@ -148,13 +160,15 @@ export function runBenchmark(
   cases: RetrievalCase[],
   k = 5,
   reconciler: Reconciler = reconcileResults,
+  options: { recencyHalfLifeHours?: number } = {},
 ): BenchmarkReport {
   const reconciled: Array<Omit<RetrievalCaseMetrics, "id">> = [];
   const raw: Array<Omit<RetrievalCaseMetrics, "id">> = [];
   const perCase: RetrievalCaseMetrics[] = [];
   const byTask = new Map<string, { reconciled: Array<Omit<RetrievalCaseMetrics, "id">>; raw: Array<Omit<RetrievalCaseMetrics, "id">> }>();
   for (const entry of cases) {
-    const recon = scoreCase(rankedUrls(entry.results, entry.query, true, reconciler), entry.judgments, k);
+    const reconciledOrder = reconciler(entry.results, entry.query);
+    const recon = scoreCase(reconciledOrder.map((result) => result.url), entry.judgments, k);
     const base = scoreCase(rankedUrls(entry.results, entry.query, false, reconciler), entry.judgments, k);
     reconciled.push(recon);
     raw.push(base);
@@ -177,8 +191,39 @@ export function runBenchmark(
     raw: aggregate(raw),
     by_task_type,
     fusion: runFusionBenchmark(cases, k),
+    recency: runRecencyBenchmark(cases, k, options, reconciler),
     cases: perCase,
   };
+}
+
+/**
+ * REQ-130: the bounded news recency weight, measured against the same ordering
+ * with the weight switched off. Both sides call `orderByRelevance` on the same
+ * reconciled array with no quality score, so the only difference is the
+ * multiplier and a gain is attributable to recency rather than to a re-rank.
+ */
+export function runRecencyBenchmark(
+  cases: RetrievalCase[],
+  k = 5,
+  options: { recencyHalfLifeHours?: number } = {},
+  reconciler: Reconciler = reconcileResults,
+): RecencyReport | null {
+  const halfLife = options.recencyHalfLifeHours ?? DEFAULT_NEWS_HALF_LIFE_HOURS;
+  const control: Array<Omit<RetrievalCaseMetrics, "id">> = [];
+  const treated: Array<Omit<RetrievalCaseMetrics, "id">> = [];
+  for (const entry of cases) {
+    if (entry.task_type !== "news") continue;
+    const reconciled = reconciler(entry.results, entry.query);
+    if (!reconciled.some((result) => result.published_date)) continue;
+    const baseline = orderByRelevance(reconciled, entry.query);
+    const withRecency = orderByRelevance(reconciled, entry.query, {
+      recencyMultipliers: newsRecencyMultipliers(reconciled, halfLife),
+    });
+    control.push(scoreCase(baseline.map((result) => result.url), entry.judgments, k));
+    treated.push(scoreCase(withRecency.map((result) => result.url), entry.judgments, k));
+  }
+  if (control.length === 0) return null;
+  return { corpus: control.length, baseline: aggregate(control), with_recency: aggregate(treated) };
 }
 
 /**

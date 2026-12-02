@@ -177,17 +177,20 @@
         {
           "title": "\u0420\u0435\u0433\u0443\u043b\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u0438\u0441\u043a\u0443\u0441\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0433\u043e \u0438\u043d\u0442\u0435\u043b\u043b\u0435\u043a\u0442\u0430",
           "url": "https://ru.example.org/ai-law",
-          "snippet": "\u041d\u043e\u0432\u044b\u0435 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u0440\u0435\u0433\u0443\u043b\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f \u0438\u0441\u043a\u0443\u0441\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0433\u043e \u0438\u043d\u0442\u0435\u043b\u043b\u0435\u043a\u0442\u0430 \u043e\u0431\u0441\u0443\u0436\u0434\u0430\u044e\u0442 \u0440\u0438\u0441\u043a\u0438 \u0438 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u044c."
+          "snippet": "\u041d\u043e\u0432\u044b\u0435 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u0440\u0435\u0433\u0443\u043b\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f \u0438\u0441\u043a\u0443\u0441\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0433\u043e \u0438\u043d\u0442\u0435\u043b\u043b\u0435\u043a\u0442\u0430 \u043e\u0431\u0441\u0443\u0436\u0434\u0430\u044e\u0442 \u0440\u0438\u0441\u043a\u0438 \u0438 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u044c.",
+          "published_date": "2026-09-15T00:00:00Z"
         },
         {
           "title": "\u041f\u043e\u043b\u0438\u0442\u0438\u043a\u0430 \u0432 \u043e\u0431\u043b\u0430\u0441\u0442\u0438 \u0418\u0418",
           "url": "https://ru.example.net/ai-policy",
-          "snippet": "\u0413\u043e\u0441\u0443\u0434\u0430\u0440\u0441\u0442\u0432\u0435\u043d\u043d\u0430\u044f \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0430 \u0440\u0430\u0437\u0432\u0438\u0442\u0438\u044f \u0438\u0441\u043a\u0443\u0441\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0433\u043e \u0438\u043d\u0442\u0435\u043b\u043b\u0435\u043a\u0442\u0430 \u0438 \u043d\u0430\u0434\u0437\u043e\u0440\u0430."
+          "snippet": "\u0413\u043e\u0441\u0443\u0434\u0430\u0440\u0441\u0442\u0432\u0435\u043d\u043d\u0430\u044f \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0430 \u0440\u0430\u0437\u0432\u0438\u0442\u0438\u044f \u0438\u0441\u043a\u0443\u0441\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0433\u043e \u0438\u043d\u0442\u0435\u043b\u043b\u0435\u043a\u0442\u0430 \u0438 \u043d\u0430\u0434\u0437\u043e\u0440\u0430.",
+          "published_date": "2026-09-15T00:00:00Z"
         },
         {
           "title": "\u041f\u0440\u043e\u0433\u043d\u043e\u0437 \u043f\u043e\u0433\u043e\u0434\u044b",
           "url": "https://ru.example.net/weather",
-          "snippet": "\u041e\u0436\u0438\u0434\u0430\u0435\u0442\u0441\u044f \u0441\u043e\u043b\u043d\u0435\u0447\u043d\u0430\u044f \u043f\u043e\u0433\u043e\u0434\u0430."
+          "snippet": "\u041e\u0436\u0438\u0434\u0430\u0435\u0442\u0441\u044f \u0441\u043e\u043b\u043d\u0435\u0447\u043d\u0430\u044f \u043f\u043e\u0433\u043e\u0434\u0430.",
+          "published_date": "2026-09-15T00:00:00Z"
         }
       ],
       "task_type": "news"
@@ -553,17 +556,20 @@
         {
           "title": "Retail promotion data",
           "url": "https://retail.example.com/promo",
-          "snippet": "Promotion frequency by category."
+          "snippet": "Promotion frequency by category.",
+          "published_date": "2026-09-15T00:00:00Z"
         },
         {
           "title": "Label RCT",
           "url": "https://journal.example.net/label-rct",
-          "snippet": "A randomised trial of front-of-pack labels."
+          "snippet": "A randomised trial of front-of-pack labels.",
+          "published_date": "2026-09-15T00:00:00Z"
         },
         {
           "title": "Front-of-pack labels",
           "url": "https://health.example.org/labels",
-          "snippet": "Evidence review of labelling schemes and reformulation."
+          "snippet": "Evidence review of labelling schemes and reformulation.",
+          "published_date": "2026-09-15T00:00:00Z"
         }
       ],
       "task_type": "news"
@@ -1888,49 +1894,57 @@
           "title": "Payments industry outlook",
           "url": "https://payments.example.com/outlook",
           "snippet": "Card network volumes and fee trends.",
-          "source_type": "web_search"
+          "source_type": "web_search",
+          "published_date": "2026-09-15T00:00:00Z"
         },
         {
           "title": "Stablecoin regulation",
           "url": "https://finance.example.net/stablecoins",
           "snippet": "Reserve rules for tokenised deposits.",
-          "source_type": "web_search"
+          "source_type": "web_search",
+          "published_date": "2026-09-15T00:00:00Z"
         },
         {
           "title": "Cross-border settlement",
           "url": "https://banking.example.org/cross-border",
           "snippet": "Correspondent banking costs.",
-          "source_type": "web_search"
+          "source_type": "web_search",
+          "published_date": "2026-09-15T00:00:00Z"
         },
         {
           "title": "Privacy in digital payments",
           "url": "https://policy.example.org/payments-privacy",
           "snippet": "Data minimisation for retail payment records.",
-          "source_type": "web_search"
+          "source_type": "web_search",
+          "published_date": "2026-09-15T00:00:00Z"
         },
         {
           "title": "Retail deposit trends",
           "url": "https://banking.example.org/deposits",
           "snippet": "Household deposit behaviour by country.",
-          "source_type": "web_search"
+          "source_type": "web_search",
+          "published_date": "2026-09-15T00:00:00Z"
         },
         {
           "title": "CBDC pilot enters second phase",
           "url": "https://news.example.com/cbdc-pilot",
           "snippet": "The central bank expands its pilot to merchant payments in 2026.",
-          "source_type": "web_search"
+          "source_type": "web_search",
+          "published_date": "2026-09-15T00:00:00Z"
         },
         {
           "title": "Programmable money debate",
           "url": "https://opinion.example.com/programmable",
           "snippet": "Arguments for and against restricted-use balances.",
-          "source_type": "web_search"
+          "source_type": "web_search",
+          "published_date": "2026-09-15T00:00:00Z"
         },
         {
           "title": "Merchant acceptance costs",
           "url": "https://payments.example.com/merchant-costs",
           "snippet": "Interchange and terminal costs for small retailers.",
-          "source_type": "web_search"
+          "source_type": "web_search",
+          "published_date": "2026-09-15T00:00:00Z"
         }
       ],
       "groups": [
@@ -2403,6 +2417,55 @@
               "source_type": "web_search"
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "news-freshness-overtakes",
+      "query": "offshore wind auction results",
+      "language": "en",
+      "task_type": "news",
+      "judgments": [
+        {
+          "url": "https://news.example.net/wind-auction",
+          "grade": 2
+        }
+      ],
+      "results": [
+        {
+          "title": "Offshore wind auction results overview",
+          "url": "https://energy.example.org/wind-pipeline",
+          "snippet": "A survey of offshore wind auction results and leasing rounds, comparing prices and delivery schedules across northern European markets",
+          "published_date": "2026-06-01T00:00:00Z",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Grid connection queues lengthen",
+          "url": "https://grid.example.com/queues",
+          "snippet": "Transmission operators report longer queues for new generation, with average connection dates slipping by several years in some regions",
+          "published_date": "2026-11-01T00:00:00Z",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Offshore wind auction results: three projects clear",
+          "url": "https://news.example.net/wind-auction",
+          "snippet": "Developers secured contracts at record low prices in the offshore wind auction, with three projects clearing and two held over after the results were announced.",
+          "published_date": "2026-11-20T00:00:00Z",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Turbine blade recycling trial",
+          "url": "https://materials.example.org/blade-recycling",
+          "snippet": "A pilot plant is recovering glass fibre from decommissioned blades, aiming to cut landfill volumes from repowering projects",
+          "published_date": "2026-10-10T00:00:00Z",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Installation vessel shortage",
+          "url": "https://marine.example.com/vessels",
+          "snippet": "Shipbrokers expect tight supply of specialist installation vessels to persist through the decade as fixed-bottom and floating projects compete",
+          "published_date": "2026-09-01T00:00:00Z",
+          "source_type": "web_search"
         }
       ]
     }

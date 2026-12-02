@@ -72,7 +72,7 @@ describe("retrieval benchmark floor (REQ-130)", () => {
 describe("retrieval baseline binding (F-R5-F-2)", () => {  const report = runBenchmark(fixture.queries, fixture.k);
 
   it("binds the recorded baseline to the corpus, k, and case set it measured", () => {
-    expect(baseline.version).toBe(2);
+    expect(baseline.version).toBe(3);
     expect(baseline.reason).toBeTruthy();
     expect(baseline.k).toBe(fixture.k);
     expect(baseline.corpus).toBe(fixture.queries.length);
@@ -87,6 +87,7 @@ describe("retrieval baseline binding (F-R5-F-2)", () => {  const report = runBen
   it("records the per-task aggregates and the fusion control it measured", () => {
     expect(baseline.by_task_type).toEqual(report.by_task_type);
     expect(baseline.fusion).toEqual(report.fusion);
+    expect(baseline.recency).toEqual(report.recency);
   });
 
   // REQ-130 falsifiability: recall@k can fall, and reconciliation is what lifts
@@ -114,6 +115,27 @@ describe("retrieval corpus covers every search task type (REQ-130)", () => {
   it("reports an aggregate for every task type in the corpus", () => {
     const report = runBenchmark(fixture.queries, fixture.k);
     expect(Object.keys(report.by_task_type).sort()).toEqual([...taskTypes].sort());
+  });
+});
+
+// @implements REQ-130 recency-measurement
+describe("news recency measurement (REQ-130)", () => {
+  const report = runBenchmark(fixture.queries, fixture.k);
+
+  it("reports the dated news subset and a non-negative delta", () => {
+    expect(report.recency).not.toBeNull();
+    expect(report.recency!.corpus).toBeGreaterThan(0);
+    const dated = fixture.queries.filter(
+      (entry) => entry.task_type === "news" && entry.results.some((result) => result.published_date),
+    );
+    expect(report.recency!.corpus).toBe(dated.length);
+    expect(report.recency!.with_recency.mrr).toBeGreaterThanOrEqual(report.recency!.baseline.mrr);
+    expect(report.recency!.with_recency.ndcg).toBeGreaterThanOrEqual(report.recency!.baseline.ndcg - 0.001);
+  });
+
+  it("removes the effect when the half-life is degenerate", () => {
+    const flat = runBenchmark(fixture.queries, fixture.k, undefined, { recencyHalfLifeHours: 876_000 });
+    expect(flat.recency!.with_recency.mrr).toBe(flat.recency!.baseline.mrr);
   });
 });
 

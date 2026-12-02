@@ -22,25 +22,6 @@
 
 **Trigger:** starts when Increment 1 of the approved plan begins; closes when all eight commits land, `npm run check` is green, the live KB has zero `%PDF-` chunks, and the deployed build reports the final version.
 
-## Fusion diversity without rank loss
-
-- Replace the linear diversity penalty with a near-duplicate suppression step
-  ahead of ordering, so a rank-2 duplicate cannot displace a relevant result.
-- Re-measure on the fusion corpus: at `mmr_lambda` 0.7 the fused MRR is 0.425
-  against 0.446 for consensus alone, and 0.85 reaches 0.473 but stops
-  suppressing rank-2 duplicates — so the fix is a rule, not a knob.
-
-**Trigger:** starts when the fusion corpus is next revised; closes when the
-fused MRR is at least the consensus-only MRR while a test still shows duplicate
-suppression.
-
-## News recency measurement
-
-- Add dated results to the news corpus cases and record a measured delta for `ranking.news_recency_half_life_hours`, so the weight is benchmarked rather than only unit-tested.
-- Keep the live lane advisory; the gate stays deterministic.
-
-**Trigger:** starts when the news cases carry published dates; closes when the recency weight has a recorded non-negative delta or is retired.
-
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`
