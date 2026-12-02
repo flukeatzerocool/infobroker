@@ -22,23 +22,14 @@
 
 **Trigger:** starts when Increment 1 of the approved plan begins; closes when all eight commits land, `npm run check` is green, the live KB has zero `%PDF-` chunks, and the deployed build reports the final version.
 
-## Academic fan-out handler coverage
+## News recency measurement
 
-- Add a hermetic test seam so a registered scholarly slug can point at a loopback provider, then assert the spawned server's academic fan-out merge, order and provider provenance.
-- Cover `meta.snowballed` and the fan-out latency bound through that seam.
+- Add dated results to the news corpus cases and record a measured delta for `ranking.news_recency_half_life_hours`, so the weight is benchmarked rather than only unit-tested.
+- Keep the live lane advisory; the gate stays deterministic.
 
-**Trigger:** starts when the test seam is available; closes when the handler-level fan-out test passes in `npm run check`.
-
-## Search measurement and ranking polish
-
-- Grow the replay corpus to at least one wide case (8–10 candidates) per task type and add an advisory live lane outside `npm run check`.
-- Re-try embedding-based MMR with a positive baseline delta; the first attempt regressed precision (0.456 vs 0.462) and was not shipped.
-- Add a rescaled recency decay for news and enforce the quality latency ceiling with an abort.
-
-**Trigger:** starts when a wide per-task corpus exists; closes when a ranking change carries a non-negative recorded delta and the quality abort has a deterministic test.
+**Trigger:** starts when the news cases carry published dates; closes when the recency weight has a recorded non-negative delta or is retired.
 
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`
 under `## Scope Non-goals`.
-
