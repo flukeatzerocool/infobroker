@@ -46,7 +46,7 @@
       ]
     },
     "klimawandel-de": {
-      "query": "Klimawandel Folgen f\u00fcr Deutschland",
+      "query": "Klimawandel Folgen für Deutschland",
       "relevant": [
         {
           "url": "https://umwelt.example.de/klimafolgen",
@@ -62,7 +62,7 @@
       ]
     },
     "cjk-semiconductor": {
-      "query": "\u534a\u5c0e\u4f53 \u4f9b\u7d66\u4e0d\u8db3",
+      "query": "半導体 供給不足",
       "relevant": [
         {
           "url": "https://jp.example.org/semiconductor-supply",
@@ -78,7 +78,7 @@
       ]
     },
     "ru-ai-regulation": {
-      "query": "\u0438\u0441\u043a\u0443\u0441\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u043b\u043b\u0435\u043a\u0442 \u0440\u0435\u0433\u0443\u043b\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435",
+      "query": "искусственный интеллект регулирование",
       "relevant": [
         {
           "url": "https://ru.example.org/ai-law",
@@ -673,6 +673,19 @@
         "https://papers.example.org/dataset-distill",
         "https://papers.example.org/contrastive",
         "https://papers.example.org/compressed-eval"
+      ]
+    },
+    "fusion-duplicate-displacement": {
+      "query": "heat pump grant eligibility against income and insulation standards",
+      "relevant": [
+        {
+          "url": "https://energy.example.org/subsidy-eligibility",
+          "grade": 2
+        }
+      ],
+      "unjudged": [
+        "https://district.example.org/heat-subsidy",
+        "https://misc.example.com/thermostats"
       ]
     }
   }

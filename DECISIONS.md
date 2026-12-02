@@ -2,6 +2,27 @@
 
 ## Active Decisions
 
+### D-148: Fusion Suppresses Near-Duplicates Instead of Penalizing Similarity (2026.12.02)
+
+Maximal marginal relevance shipped as fusion's diversity stage with a 0.7
+weight on relevance. Its penalty term applies to any result that shares
+vocabulary with a picked one, so a relevant page was demoted for being
+*topically* similar to a page above it while unrelated pages kept their slots.
+On the 8 fusion cases the fused MRR was 0.425 against 0.446 for consensus
+alone; `code-rust-select-cancellation` and `news-cbdc-pilot` both fell from
+0.333 to 0.250 because their grade-2 document moved from rank 3 to rank 4 for
+a dissimilar, irrelevant result. A weight cannot fix this: any lambda strong
+enough to suppress a duplicate also demotes a relevant neighbour. Decision:
+fusion suppresses near-duplicates ahead of bounding — the same title-plus-
+snippet Jaccard at 0.8 that the reconciler uses for content identity, with a
+floor of 8 distinct words on each side — keeps the consensus order for
+survivors, and merges a suppressed result's providers onto the survivor in
+first-seen order. `quality.mmr_lambda` is removed, not left inert. On the
+corpus (now 9 fusion cases, 39 total) fused MRR is 0.452 against 0.433 for
+consensus alone and 0.361 for the first provider; the only corpus pair at or
+above 0.8 is `ev-battery-range`, where the graded document ranks first and the
+ungraded mirror fourth, so suppression removes only the copy.
+
 ### D-147: Yep Joins the Reserve Tier Behind the Auth Filter (2026.12.01)
 
 The general-web chain had no keyed backstop: every provider was keyless, so

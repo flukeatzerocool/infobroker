@@ -1,5 +1,6 @@
 // @implements REQ-139 rrf-consensus
 // @implements REQ-139 canonical-dedupe
+// @implements REQ-139 near-duplicate-suppression
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -33,28 +34,47 @@ describe("quality fusion (REQ-139)", () => {
     expect(fused[0]?.found_by).toEqual(["a", "b"]);
   });
 
-  it("MMR keeps a diverse second result over a near duplicate", () => {
-    const near = { ...result("https://x/dup"), title: "same words here", snippet: "same words here" };
-    const diverse = { ...result("https://x/other"), title: "different topic entirely", snippet: "different topic entirely" };
-    const fused = fuseResults(
-      [{ provider: "a", results: [result("https://x/top", "same words here"), near, diverse] }],
-      { maxResults: 2, lambda: 0.5 },
-    );
-    expect(fused.map((entry) => entry.url)).toContain("https://x/other");
+  it("suppresses a near-duplicate ahead of a relevant result", () => {
+    const body =
+      "The expanded heat pump subsidy programme covers air source and ground source installations with grants rising to seven thousand pounds from April";
+    const top = { ...result("https://x/top"), title: "Heat pump subsidy programme expanded", snippet: body };
+    const duplicate = { ...result("https://x/copy"), title: "Heat pump subsidy programme widens", snippet: body };
+    const relevant = {
+      ...result("https://x/relevant"),
+      title: "Subsidy eligibility rules",
+      snippet: "Households must meet income and insulation standards to claim the grant this winter",
+    };
+    const fused = fuseResults([{ provider: "a", results: [top, duplicate, relevant] }], { maxResults: 2 });
+    expect(fused.map((entry) => entry.url)).toEqual(["https://x/top", "https://x/relevant"]);
+  });
+
+  it("merges provenance from a suppressed duplicate", () => {
+    const body =
+      "The expanded heat pump subsidy programme covers air source and ground source installations with grants rising to seven thousand pounds from April";
+    const fused = fuseResults([
+      { provider: "a", results: [{ ...result("https://x/alpha"), title: "Heat pump subsidy programme expanded", snippet: body }] },
+      { provider: "b", results: [{ ...result("https://x/zcopy"), title: "Heat pump subsidy programme widens", snippet: body }] },
+    ]);
+    expect(fused).toHaveLength(1);
+    expect(fused[0]?.found_by).toEqual(["a", "b"]);
   });
 
   it("keeps a relevant but slightly similar result over an irrelevant one", () => {
-    // REQ-139: at the shipped 0.7 setting, relevance must still dominate. The
-    // three ranks give fused scores 1/61, 1/62 and 1/63, and the relevant result
-    // shares three of four tokens with the top pick.
+    // REQ-139: similarity alone never demotes. The three ranks give fused
+    // scores 1/61, 1/62 and 1/63; the relevant result shares three of four
+    // tokens with the top pick but sits below the 0.8 duplicate rule.
     const top = result("https://x/top", "heat pump efficiency");
     const relevant = result("https://x/relevant", "heat pump efficiency ratings");
     const irrelevant = result("https://x/irrelevant", "unrelated topic words");
-    const fused = fuseResults([{ provider: "a", results: [top, relevant, irrelevant] }], {
-      maxResults: 2,
-      lambda: 0.7,
-    });
+    const fused = fuseResults([{ provider: "a", results: [top, relevant, irrelevant] }], { maxResults: 2 });
     expect(fused.map((entry) => entry.url)).toEqual(["https://x/top", "https://x/relevant"]);
+  });
+
+  it("does not suppress below the substance floor", () => {
+    const short = result("https://x/one", "short words here");
+    const twin = result("https://x/two", "short words here");
+    const fused = fuseResults([{ provider: "a", results: [short, twin] }], { maxResults: 2 });
+    expect(fused.map((entry) => entry.url)).toEqual(["https://x/one", "https://x/two"]);
   });
 
   it("does not regress the retrieval fixture relative to the fast list", () => {

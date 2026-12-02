@@ -1446,12 +1446,6 @@ describe("circuit, quality and reserve validation (REQ-037, REQ-040)", () => {
     expect(errorsOf(cfg)).toContain("max_latency_ms");
   });
 
-  it("rejects a fusion lambda outside zero to one", () => {
-    const cfg = structuredClone(BASE);
-    cfg.quality = { mmr_lambda: 1.5 };
-    expect(errorsOf(cfg)).toContain("mmr_lambda");
-  });
-
   it("rejects a reserve naming an undeclared provider", () => {
     const cfg = structuredClone(BASE);
     cfg.reserve = ["nope"];

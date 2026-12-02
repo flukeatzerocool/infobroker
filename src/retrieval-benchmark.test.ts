@@ -125,6 +125,7 @@ describe("fusion benchmark (REQ-130)", () => {
     expect(report.fusion).not.toBeNull();
     expect(report.fusion!.corpus).toBeGreaterThan(0);
     expect(report.fusion!.fused.mrr).toBeGreaterThan(report.fusion!.first_provider.mrr);
+    expect(report.fusion!.fused.mrr).toBeGreaterThanOrEqual(report.fusion!.consensus_only!.mrr);
   });
 
   it("lowers the score when reciprocal-rank consensus is dropped", () => {

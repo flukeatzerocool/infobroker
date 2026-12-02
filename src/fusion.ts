@@ -1,7 +1,8 @@
 // @implements REQ-139
 // Opt-in quality fusion (REQ-139): reciprocal-rank fusion over several
-// independent provider result lists, canonical-URL dedupe, MMR diversity, and
-// consensus provenance. Deterministic and offline; no network here.
+// independent provider result lists, canonical-URL dedupe, near-duplicate
+// suppression, and consensus provenance. Deterministic and offline; no network
+// here.
 import type { SearchResult } from "./types.js";
 import { canonicalUrl } from "./source-family.js";
 
@@ -22,9 +23,16 @@ export interface FusionOptions {
   k?: number;
   /** Maximum results to return. */
   maxResults?: number;
-  /** MMR trade-off: 1 is pure relevance, 0 is pure diversity. */
-  lambda?: number;
 }
+
+/** REQ-139: at or above this Jaccard similarity a later result is a duplicate. */
+export const NEAR_DUPLICATE_THRESHOLD = 0.8;
+/**
+ * REQ-139: a result needs at least this many distinct words (longer than two
+ * characters) on both sides before it can be treated as a duplicate. Shared
+ * boilerplate in two short entries is not evidence of the same document.
+ */
+export const MIN_DUPLICATE_TOKENS = 8;
 
 function tokens(text: string | undefined): Set<string> {
   return new Set(
@@ -42,28 +50,6 @@ function similarity(a: SearchResult, b: SearchResult): number {
   let shared = 0;
   for (const token of left) if (right.has(token)) shared++;
   return shared / (left.size + right.size - shared);
-}
-
-/**
- * REQ-139: place a set of fused scores on a common 0..1 scale. Reciprocal-rank
- * scores cluster within a few percent of each other, so dividing by the maximum
- * would leave the relevance term almost constant and make `lambda` ineffective.
- * Min-max spreads the candidate set across the interval; a degenerate set (all
- * scores equal, or no scores) yields 0 for every candidate, so diversity alone
- * decides the order.
- */
-function relevanceWeights(results: ReadonlyArray<FusedResult>): (result: FusedResult) => number {
-  if (results.length === 0) return () => 0;
-  let max = Number.NEGATIVE_INFINITY;
-  let min = Number.POSITIVE_INFINITY;
-  for (const result of results) {
-    const score = Math.max(0, result.fusion_score);
-    if (score > max) max = score;
-    if (score < min) min = score;
-  }
-  const span = max - min;
-  if (!Number.isFinite(span) || span <= 0) return () => 0;
-  return (result: FusedResult): number => Math.min(Math.max(0, (result.fusion_score - min) / span), 1);
 }
 
 /**
@@ -98,34 +84,35 @@ export function reciprocalRankFusion(groups: FusionGroup[], k = 60): FusedResult
 }
 
 /**
- * REQ-139: maximal marginal relevance selection. Each pick maximizes
- * `lambda * relevance - (1 - lambda) * max similarity to an already picked
- * result`, so near-duplicate near-neighbours do not fill the response.
+ * REQ-139: suppress near-duplicates ahead of bounding. The consensus order is
+ * preserved for every surviving result; a later result that restates an
+ * earlier one (same body under a different URL) is dropped and its providers
+ * move onto the survivor. Removing duplicates rather than penalizing every
+ * similar result keeps a relevant document from being displaced by an ordinary
+ * vocabulary neighbour.
  */
-export function mmrSelect(results: FusedResult[], maxResults: number, lambda = 0.7): FusedResult[] {
-  if (results.length <= maxResults) return results;
-  const pool = [...results];
-  const relevanceOf = relevanceWeights(pool);
-  const picked: FusedResult[] = [];
-  while (pool.length > 0 && picked.length < maxResults) {
-    let bestIndex = 0;
-    let bestScore = Number.NEGATIVE_INFINITY;
-    for (let i = 0; i < pool.length; i++) {
-      const candidate = pool[i]!;
-      const maxSimilarity = picked.reduce((max, prior) => Math.max(max, similarity(candidate, prior)), 0);
-      const score = lambda * relevanceOf(candidate) - (1 - lambda) * maxSimilarity;
-      if (score > bestScore) {
-        bestScore = score;
-        bestIndex = i;
+export function suppressNearDuplicates(results: FusedResult[]): FusedResult[] {
+  const kept: FusedResult[] = [];
+  for (const candidate of results) {
+    const candidateTokens = tokens(`${candidate.title} ${candidate.snippet}`);
+    const duplicate = kept.find((prior) => {
+      if (candidateTokens.size < MIN_DUPLICATE_TOKENS) return false;
+      if (tokens(`${prior.title} ${prior.snippet}`).size < MIN_DUPLICATE_TOKENS) return false;
+      return similarity(candidate, prior) >= NEAR_DUPLICATE_THRESHOLD;
+    });
+    if (duplicate) {
+      for (const provider of candidate.found_by) {
+        if (!duplicate.found_by.includes(provider)) duplicate.found_by.push(provider);
       }
+      continue;
     }
-    picked.push(pool.splice(bestIndex, 1)[0]!);
+    kept.push({ ...candidate, found_by: [...candidate.found_by] });
   }
-  return picked;
+  return kept;
 }
 
-/** REQ-139: fuse groups, then bound with MMR diversity. */
+/** REQ-139: fuse groups, suppress near-duplicates, then bound the response. */
 export function fuseResults(groups: FusionGroup[], options: FusionOptions = {}): FusedResult[] {
   const fused = reciprocalRankFusion(groups, options.k ?? 60);
-  return mmrSelect(fused, options.maxResults ?? fused.length, options.lambda ?? 0.7);
+  return suppressNearDuplicates(fused).slice(0, options.maxResults ?? fused.length);
 }

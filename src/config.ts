@@ -1010,9 +1010,6 @@ export function validateConfig(config: Config): void {
       if (quality.rrf_k !== undefined && (!isFiniteNumber(quality.rrf_k) || quality.rrf_k < 0)) {
         errors.push("quality.rrf_k must be a non-negative number");
       }
-      if (quality.mmr_lambda !== undefined && (!isFiniteNumber(quality.mmr_lambda) || quality.mmr_lambda < 0 || quality.mmr_lambda > 1)) {
-        errors.push("quality.mmr_lambda must be a number between 0 and 1");
-      }
       if (quality.max_latency_ms !== undefined && (!isFiniteNumber(quality.max_latency_ms) || quality.max_latency_ms <= 0)) {
         errors.push("quality.max_latency_ms must be a positive number");
       }

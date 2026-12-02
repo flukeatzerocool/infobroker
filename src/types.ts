@@ -208,7 +208,6 @@ export interface Config {
     /** Independent providers fanned out for fusion (2–3). */
     fuse_providers?: number;
     rrf_k?: number;
-    mmr_lambda?: number;
     /** Latency ceiling for a fused response. */
     max_latency_ms?: number;
   };

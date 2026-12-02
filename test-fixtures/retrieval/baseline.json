@@ -1,19 +1,19 @@
 {
   "version": 2,
-  "reason": "fusion corpus expanded 3 -> 8 cases and the MMR-off control added; consensus alone scores MRR 0.446 against fused 0.425 at lambda 0.7, so the diversity stage still costs rank quality",
+  "reason": "fusion suppresses near-duplicates instead of penalizing similarity; one duplicate-displacement case added",
   "k": 5,
-  "corpus": 38,
+  "corpus": 39,
   "reconciled": {
-    "mean_precision": 0.461,
-    "mean_recall": 0.961,
-    "mrr": 0.934,
-    "ndcg": 0.902
+    "mean_precision": 0.457,
+    "mean_recall": 0.962,
+    "mrr": 0.936,
+    "ndcg": 0.905
   },
   "raw": {
-    "mean_precision": 0.378,
-    "mean_recall": 0.763,
-    "mrr": 0.554,
-    "ndcg": 0.532
+    "mean_precision": 0.376,
+    "mean_recall": 0.769,
+    "mrr": 0.553,
+    "ndcg": 0.534
   },
   "by_task_type": {
     "academic": {
@@ -228,23 +228,23 @@
     }
   },
   "fusion": {
-    "corpus": 8,
+    "corpus": 9,
     "fused": {
-      "mean_precision": 0.25,
-      "mean_recall": 0.75,
-      "mrr": 0.425,
-      "ndcg": 0.377
+      "mean_precision": 0.289,
+      "mean_recall": 0.889,
+      "mrr": 0.452,
+      "ndcg": 0.512
     },
     "first_provider": {
-      "mean_precision": 0.175,
-      "mean_recall": 0.563,
-      "mrr": 0.344,
-      "ndcg": 0.299
+      "mean_precision": 0.193,
+      "mean_recall": 0.611,
+      "mrr": 0.361,
+      "ndcg": 0.336
     },
     "consensus_only": {
-      "mean_precision": 0.3,
-      "mean_recall": 0.875,
-      "mrr": 0.446,
+      "mean_precision": 0.289,
+      "mean_recall": 0.889,
+      "mrr": 0.433,
       "ndcg": 0.497
     }
   },
@@ -628,6 +628,15 @@
       "ndcg_at_k": 0.8262346571285599,
       "returned": 8,
       "relevant": 2
+    },
+    {
+      "id": "fusion-duplicate-displacement",
+      "precision_at_k": 0.3333333333333333,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1,
+      "returned": 3,
+      "relevant": 1
     }
   ]
 }

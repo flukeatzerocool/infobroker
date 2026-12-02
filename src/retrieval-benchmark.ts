@@ -189,7 +189,7 @@ export function runBenchmark(
 export function runFusionBenchmark(
   cases: RetrievalCase[],
   k = 5,
-  options: { lambda?: number; rrfK?: number; consensus?: boolean; mmr?: boolean } = {},
+  options: { rrfK?: number; consensus?: boolean } = {},
 ): FusionReport | null {
   const eligible = cases.filter((entry) => entry.groups && entry.groups.length > 0);
   if (eligible.length === 0) return null;
@@ -202,7 +202,7 @@ export function runFusionBenchmark(
     // provider, i.e. drop reciprocal-rank agreement.
     const ranked = options.consensus === false
       ? groups[0]!.results
-      : fuseResults(groups, { k: options.rrfK ?? 60, maxResults: k, lambda: options.lambda ?? 0.7 });
+      : fuseResults(groups, { k: options.rrfK ?? 60, maxResults: k });
     fused.push(scoreCase(ranked.map((result) => result.url), entry.judgments, k));
     first.push(scoreCase(groups[0]!.results.map((result) => result.url), entry.judgments, k));
     // REQ-130: the MMR-off control isolates reciprocal-rank consensus from the

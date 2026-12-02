@@ -2317,6 +2317,94 @@
           "source_type": "web_search"
         }
       ]
+    },
+    {
+      "id": "fusion-duplicate-displacement",
+      "query": "heat pump grant eligibility against income and insulation standards",
+      "language": "en",
+      "judgments": [
+        {
+          "url": "https://energy.example.org/subsidy-eligibility",
+          "grade": 2
+        }
+      ],
+      "results": [
+        {
+          "title": "Heat pump subsidy programme expanded",
+          "url": "https://district.example.org/heat-subsidy",
+          "snippet": "The expanded heat pump subsidy programme covers air source and ground source installations, with grants rising to seven thousand pounds from April under the new household upgrade scheme",
+          "provider": "alpha",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Subsidy eligibility rules",
+          "url": "https://energy.example.org/subsidy-eligibility",
+          "snippet": "Households must meet income and insulation standards, and the property must reach an energy performance certificate rating of C or better, to claim the grant this winter",
+          "provider": "alpha",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Smart thermostat reviews",
+          "url": "https://misc.example.com/thermostats",
+          "snippet": "Independent tests of connected thermostats, comparing scheduling accuracy and energy savings across sixteen popular models",
+          "provider": "alpha",
+          "source_type": "web_search"
+        }
+      ],
+      "groups": [
+        {
+          "provider": "alpha",
+          "results": [
+            {
+              "title": "Heat pump subsidy programme expanded",
+              "url": "https://district.example.org/heat-subsidy",
+              "snippet": "The expanded heat pump subsidy programme covers air source and ground source installations, with grants rising to seven thousand pounds from April under the new household upgrade scheme",
+              "provider": "alpha",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Subsidy eligibility rules",
+              "url": "https://energy.example.org/subsidy-eligibility",
+              "snippet": "Households must meet income and insulation standards, and the property must reach an energy performance certificate rating of C or better, to claim the grant this winter",
+              "provider": "alpha",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Smart thermostat reviews",
+              "url": "https://misc.example.com/thermostats",
+              "snippet": "Independent tests of connected thermostats, comparing scheduling accuracy and energy savings across sixteen popular models",
+              "provider": "alpha",
+              "source_type": "web_search"
+            }
+          ]
+        },
+        {
+          "provider": "beta",
+          "results": [
+            {
+              "title": "Heat pump subsidy programme widens",
+              "url": "https://syndication.example.net/heat-subsidy-copy",
+              "snippet": "The expanded heat pump subsidy programme covers air source and ground source installations, with grants rising to seven thousand pounds from April under the new household upgrade scheme",
+              "provider": "beta",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Kitchen appliance trends",
+              "url": "https://news.example.net/appliances",
+              "snippet": "Retail data on oven, hob and fridge sales across four markets, with commentary on replacement cycles and energy labels",
+              "provider": "beta",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Home insulation grants",
+              "url": "https://misc.example.org/insulation",
+              "snippet": "Grant rates for cavity wall and loft insulation under the same household upgrade scheme, administered by local authorities",
+              "provider": "beta",
+              "source_type": "web_search"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

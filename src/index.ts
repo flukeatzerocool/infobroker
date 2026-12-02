@@ -1009,7 +1009,6 @@ async function doWebSearch(
       const fused = fuseResults(groups, {
         k: config.quality?.rrf_k ?? 60,
         maxResults,
-        lambda: config.quality?.mmr_lambda ?? 0.7,
       });
       const elapsed = Date.now() - started;
       for (const result of fused) result.provider = result.provider ?? "fusion";
