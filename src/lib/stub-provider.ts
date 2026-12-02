@@ -14,8 +14,21 @@ const REPO_ROOT = join(import.meta.dirname, "..", "..");
 
 export type StubMode = "ok" | "missing" | "echo401" | "empty" | "rate_limited" | "error";
 
+/** A scholarly built-in's response shape, served by the loopback stub. */
+export type ScholarlyStubKind = "semantic_scholar" | "openalex" | "arxiv";
+
+/** One completed request, for asserting concurrent dispatch structurally. */
+export interface StubRequestWindow {
+  /** The raw request URL, query string included. */
+  url: string;
+  start: number;
+  end: number;
+}
+
 export interface StubProviderOptions {
   mode?: StubMode;
+  /** Answer as a scholarly built-in instead of a generic web provider. */
+  scholarly?: ScholarlyStubKind;
   /** Delay the response so a hedge race can be observed. */
   delayMs?: number;
   /** Number of results the `ok` mode returns (default 1). */
@@ -37,7 +50,130 @@ export interface StubProvider {
   requests: number;
   /** Requests whose client went away before the response was flushed. */
   aborts: number;
+  /** One entry per completed request, with its raw URL and start/finish times. */
+  windows: StubRequestWindow[];
   close(): Promise<void>;
+}
+
+/**
+ * One distinct work per provider. Their titles, URLs and abstracts are
+ * deliberately dissimilar: the shared reconciler collapses near-identical
+ * snippets, and a fixture whose "unique" works read alike would silently
+ * measure that collapse instead of the merge.
+ */
+const UNIQUE_WORKS: Record<ScholarlyStubKind, { title: string; abstract: string }> = {
+  semantic_scholar: {
+    title: "Citation-graph sampling for preprint recommendation",
+    abstract: "Semantic Scholar contributes a specialist preprint on sampling citation graphs without full-text access.",
+  },
+  openalex: {
+    title: "Open-access licence adoption across national repositories",
+    abstract: "OpenAlex contributes a bibliographic study of licence metadata held in national repository registries.",
+  },
+  arxiv: {
+    title: "Checkpoint cadence in distributed training pipelines",
+    abstract: "arXiv contributes a preprint measuring checkpoint cadence and recovery cost in distributed training clusters.",
+  },
+};
+
+/** The DOI every scholarly stub returns, so the merger has one shared work. */
+export const SCHOLARLY_COMMON_DOI = "10.5555/fanout.common.1";
+
+const COMMON_TITLE = "A shared fan-out probe across scholarly indexes";
+const COMMON_ABSTRACT =
+  "The same work is indexed by every scholarly provider in this fixture, so the handler must merge it once and keep every contributor.";
+
+interface ScholarlyWork {
+  title: string;
+  doi: string;
+  url: string;
+  year: number;
+  venue: string;
+  abstract: string;
+}
+
+function scholarlyWorks(kind: ScholarlyStubKind): ScholarlyWork[] {
+  return [
+    {
+      title: COMMON_TITLE,
+      doi: SCHOLARLY_COMMON_DOI,
+      url: "https://doi.org/10.5555/fanout.common.1",
+      year: 2024,
+      venue: "Journal of Shared Indexes",
+      abstract: COMMON_ABSTRACT,
+    },
+    {
+      title: UNIQUE_WORKS[kind].title,
+      doi: `10.5555/fanout.${kind.replace(/_/g, "")}.2`,
+      url: `https://${kind.replace(/_/g, "-")}.example/fanout-only`,
+      year: 2023,
+      venue: `${kind} venue`,
+      abstract: UNIQUE_WORKS[kind].abstract,
+    },
+  ];
+}
+
+function s2Paper(work: ScholarlyWork): Record<string, unknown> {
+  return {
+    title: work.title,
+    paperId: work.doi.split("/").pop(),
+    url: `https://www.semanticscholar.org/paper/${work.doi.split("/").pop()}`,
+    year: work.year,
+    venue: work.venue,
+    abstract: work.abstract,
+    citationCount: 7,
+    authors: [{ name: "Ada Lovelace" }],
+    externalIds: { DOI: work.doi },
+  };
+}
+
+function openAlexWork(work: ScholarlyWork): Record<string, unknown> {
+  return {
+    display_name: work.title,
+    id: `https://openalex.org/W${Math.abs(work.doi.length * 7919)}`,
+    doi: work.doi,
+    publication_year: work.year,
+    cited_by_count: 9,
+    authorships: [{ author: { display_name: "Grace Hopper" } }],
+    primary_location: { source: { display_name: work.venue } },
+    abstract_inverted_index: { indexed: [0], abstract: [1] },
+  };
+}
+
+function arxivEntry(work: ScholarlyWork): string {
+  return `<entry><id>https://arxiv.org/abs/2401.${String(Math.abs(work.doi.length * 13)).padStart(5, "0")}</id><title>${work.title}</title><summary>${work.abstract}</summary><published>${work.year}-01-01T00:00:00Z</published><author><name>Alan Turing</name></author><arxiv:doi>${work.doi}</arxiv:doi></entry>`;
+}
+
+function serveScholarly(kind: ScholarlyStubKind, rawUrl: string, res: import("node:http").ServerResponse): void {
+  const works = scholarlyWorks(kind);
+  if (kind === "semantic_scholar") {
+    if (rawUrl.includes("/citations")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: works.map((work) => ({ citingPaper: s2Paper(work) })) }));
+      return;
+    }
+    if (rawUrl.includes("/references")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: [{ citedPaper: s2Paper(works[1]!) }] }));
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ data: works.map(s2Paper) }));
+    return;
+  }
+  if (kind === "openalex") {
+    if (rawUrl.includes("/https://doi.org/")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(openAlexWork(works[0]!)));
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ results: works.map(openAlexWork) }));
+    return;
+  }
+  const entries = rawUrl.includes("id_list=") ? [works[0]!] : works;
+  res.writeHead(200, { "content-type": "application/atom+xml; charset=utf-8" });
+  res.end(`<?xml version="1.0" encoding="UTF-8"?><feed>${entries.map(arxivEntry).join("")}</feed>`);
 }
 
 /**
@@ -54,14 +190,18 @@ export async function startStubProvider(
   const delayMs = options.delayMs ?? 0;
   const resultCount = options.results ?? 1;
   const state = { requests: 0, aborts: 0 };
+  const windows: StubRequestWindow[] = [];
   let selfUrl = "";
   const server = createHttpServer(async (req, res) => {
     state.requests++;
+    const rawUrl = req.url ?? "";
+    const startedAt = Date.now();
     // A cancelled client closes the connection before the response is flushed;
     // that is the observable proof that a losing provider was aborted.
     let flushed = false;
     res.on("finish", () => {
       flushed = true;
+      windows.push({ url: rawUrl, start: startedAt, end: Date.now() });
     });
     res.on("close", () => {
       if (!flushed) state.aborts++;
@@ -69,12 +209,16 @@ export async function startStubProvider(
     if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
     // A result URL served by this stub returns a small HTML page, so a deep
     // read can fetch it without leaving the loopback interface.
-    if ((req.url ?? "").startsWith("/page/")) {
+    if (rawUrl.startsWith("/page/")) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...(options.pageHeaders ?? {}) });
       res.end(
         options.pageBody ??
           `<html><head><title>Stub page</title></head><body><p>Stub page content for deep reading with ranked passages and queries.</p></body></html>`
       );
+      return;
+    }
+    if (mode === "ok" && options.scholarly) {
+      serveScholarly(options.scholarly, rawUrl, res);
       return;
     }
     if (mode === "ok") {
@@ -127,6 +271,9 @@ export async function startStubProvider(
     },
     get aborts() {
       return state.aborts;
+    },
+    get windows() {
+      return windows;
     },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
@@ -196,6 +343,8 @@ export interface HermeticConfigOptions {
   enable?: string[];
   /** Write the call log and audit log into the temp root. */
   fileLogs?: boolean;
+  /** Per-shipped-provider rate-limit overrides, merged into the isolated config. */
+  rateLimits?: Record<string, { per_second?: number; per_day?: number; per_month?: number; jitter_ms?: number }>;
 }
 
 /** Every option `writeHermeticConfig` understands; a stray key is rejected, not dropped. */
@@ -209,6 +358,7 @@ const HERMETIC_OPTION_KEYS: ReadonlySet<string> = new Set([
   "source_quality",
   "enable",
   "fileLogs",
+  "rateLimits",
 ]);
 
 function assertKnownOptions(options: HermeticConfigOptions): void {
@@ -227,7 +377,7 @@ function assertKnownOptions(options: HermeticConfigOptions): void {
 function scrubCredentials(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base };
   for (const key of Object.keys(env)) {
-    if (/^INFOBROKER_[A-Z0-9_]+_API_KEYS?$/.test(key)) delete env[key];
+    if (/^INFOBROKER_[A-Z0-9_]+(?:_API_KEYS?|_URL)$/.test(key)) delete env[key];
   }
   delete env["VITEST"];
   delete env[RUN_ROOT_ENV];
@@ -304,6 +454,11 @@ export function writeHermeticConfig(
   }
   if (options.source_quality) {
     config.source_quality = { ...(config.source_quality ?? {}), ...options.source_quality };
+  }
+  for (const [slug, limit] of Object.entries(options.rateLimits ?? {})) {
+    const entry = config.providers[slug];
+    if (!entry) throw new Error(`writeHermeticConfig: unknown provider "${slug}"`);
+    entry.rate_limit = { ...((entry.rate_limit as Record<string, unknown> | undefined) ?? {}), ...limit };
   }
 
   let callLogPath: string | undefined;

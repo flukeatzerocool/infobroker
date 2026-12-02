@@ -6,8 +6,11 @@ import type { SearchResult } from "./types.js";
 import { normalize } from "./normalizer.js";
 import { RetryableError } from "./retry.js";
 import { infobrokerFetch } from "./http.js";
+import { semanticScholarBaseUrl } from "./providers/semantic_scholar.js";
 
-const S2_PAPER_API = "https://api.semanticscholar.org/graph/v1/paper";
+function s2PaperApi(): string {
+  return `${semanticScholarBaseUrl()}/paper`;
+}
 const SNOWBALL_LIMIT = 5;
 const FIELDS = "title,url,year,externalIds,abstract,authors,venue,citationCount";
 
@@ -46,7 +49,7 @@ interface S2ListResponse {
 }
 
 async function fetchList(paperId: string, relation: "citations" | "references", signal?: AbortSignal): Promise<SearchResult[]> {
-  const url = `${S2_PAPER_API}/${encodeURIComponent(paperId)}/${relation}?fields=${FIELDS}&limit=${SNOWBALL_LIMIT}`;
+  const url = `${s2PaperApi()}/${encodeURIComponent(paperId)}/${relation}?fields=${FIELDS}&limit=${SNOWBALL_LIMIT}`;
   const resp = await infobrokerFetch(url, { providerSlug: "semantic_scholar", signal });
   if (!resp.ok) throw new RetryableError(`Semantic Scholar returned HTTP ${resp.status}`, resp.status);
   const data = (await resp.json()) as S2ListResponse;

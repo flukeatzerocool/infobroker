@@ -3,9 +3,25 @@ import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
+import { getEnvVar } from "../config.js";
 import { applyConstraintParams } from "../query-dialects.js";
 
-const ARXIV_API = "https://export.arxiv.org/api/query";
+const ARXIV_DEFAULT_BASE = "https://export.arxiv.org";
+
+/**
+ * REQ-011: the arXiv endpoint is a deployment concern. The override moves the
+ * whole API base (search, page fetch and health) with one value; an unset,
+ * empty or whitespace value keeps the shipped origin.
+ */
+export function arxivBaseUrl(): string {
+  const override = getEnvVar("arxiv", "_URL")?.trim();
+  if (!override) return ARXIV_DEFAULT_BASE;
+  return override.replace(/\/+$/, "");
+}
+
+function arxivQueryUrl(): string {
+  return `${arxivBaseUrl()}/api/query`;
+}
 
 async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const page = options?.page ?? 1;
@@ -17,7 +33,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   });
   applyConstraintParams(params, options?.constraints);
 
-  const resp = await infobrokerFetch(`${ARXIV_API}?${params.toString()}`, { providerSlug: "arxiv", signal: options?.signal });
+  const resp = await infobrokerFetch(`${arxivQueryUrl()}?${params.toString()}`, { providerSlug: "arxiv", signal: options?.signal });
 
   if (!resp.ok) throw new RetryableError(`arXiv returned HTTP ${resp.status}`, resp.status);
 
@@ -57,7 +73,7 @@ async function fetchPage(url: string, signal?: AbortSignal): Promise<string> {
   if (!id) throw new Error("Could not extract arXiv ID from URL");
 
   const params = new URLSearchParams({ id_list: id });
-  const resp = await infobrokerFetch(`${ARXIV_API}?${params.toString()}`, { providerSlug: "arxiv", signal });
+  const resp = await infobrokerFetch(`${arxivQueryUrl()}?${params.toString()}`, { providerSlug: "arxiv", signal });
 
   if (!resp.ok) throw new RetryableError(`arXiv returned HTTP ${resp.status}`, resp.status);
 
@@ -70,7 +86,7 @@ async function fetchPage(url: string, signal?: AbortSignal): Promise<string> {
 async function health(): Promise<{ status: string; avgLatencyMs: number }> {
   const start = Date.now();
   try {
-    const resp = await infobrokerFetch(`${ARXIV_API}?search_query=test&max_results=1`, { providerSlug: "arxiv" });
+    const resp = await infobrokerFetch(`${arxivQueryUrl()}?search_query=test&max_results=1`, { providerSlug: "arxiv" });
     const elapsed = Date.now() - start;
     if (resp.ok) return { status: "active", avgLatencyMs: elapsed };
     return { status: "degraded", avgLatencyMs: elapsed };
