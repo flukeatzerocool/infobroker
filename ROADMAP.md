@@ -22,6 +22,14 @@
 
 **Trigger:** starts when Increment 1 of the approved plan begins; closes when all eight commits land, `npm run check` is green, the live KB has zero `%PDF-` chunks, and the deployed build reports the final version.
 
+## Corroboration, KB integrity, and report-contract remediation
+
+- Fix claim attribution and verdicts: a minimum overlap and evidence length, `contested` reserved for genuine conflict, and a `verdict_reason` on every finding (R1–R4).
+- Restore knowledge-base integrity: a caller-scoped search admission floor measured before it is set, a recall-source cap, URL-derived dedup identity, and a stale-write conflict check (R5, R6, R8, R11).
+- Fix the report and status contracts: the `findings-uncited` false positive, receipt `state_reason`, cooling-provider status, the `reports/` policy, the appendix selection rule, and the two search-misroute fixtures (R7, R9, R10, R12, R13, R16).
+
+**Trigger:** starts when the nine-increment plan is approved; closes when all nine increments land, `npm run check` is green, and the increment record's AAR returns `LOOP PAUSED`.
+
 ## SearXNG evaluation
 
 - Evaluate a self-hosted SearXNG as the primary general-web provider and DuckDuckGo fallback.

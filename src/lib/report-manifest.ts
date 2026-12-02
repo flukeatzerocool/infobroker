@@ -740,13 +740,20 @@ export function validateReport(text: string, options: ValidateOptions = {}): Rep
     }
   }
 
-  const keyFindings = sections.find((section) => normalizeHeading(section) === normalizeHeading("Key Findings"));
-  if (manifest?.claims?.length && keyFindings && !/\[S\d+\]/.test(keyFindings)) {
-    findings.push({
-      level: "warning",
-      code: "findings-uncited",
-      message: "Key Findings carries no [S#] citation resolving to a manifest claim",
-    });
+  // `sections` holds heading names, not section bodies. Read the body so the
+  // check tests the citations the report actually carries; a claim with no
+  // declared sources contributes nothing to compare against.
+  const keyFindings = sectionText(text, "Key Findings");
+  const manifestSources = new Set((manifest?.claims ?? []).flatMap((claim) => claim.sources ?? []));
+  if (keyFindings !== null && manifestSources.size > 0) {
+    const cited = new Set([...keyFindings.matchAll(/\[S(\d+)\]/g)].map((match) => `S${match[1]}`));
+    if (![...cited].some((id) => manifestSources.has(id))) {
+      findings.push({
+        level: "warning",
+        code: "findings-uncited",
+        message: "Key Findings carries no [S#] citation resolving to a manifest claim",
+      });
+    }
   }
 
   if (manifest?.claims) {

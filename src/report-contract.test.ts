@@ -32,6 +32,18 @@ describe("report contract (REQ-116)", () => {
     expect(result.findings.some((finding) => finding.code === "finding-uncited")).toBe(true);
   });
 
+  it("does not warn that Key Findings is uncited when a finding cites a manifest claim source", () => {
+    const result = validateReport(fixture("good-report.md"));
+    expect(result.findings.some((finding) => finding.code === "findings-uncited")).toBe(false);
+  });
+
+  it("warns when Key Findings cites no source that a manifest claim names", () => {
+    const result = validateReport(fixture("missing-citation.md"));
+    expect(
+      result.findings.some((finding) => finding.code === "findings-uncited" && finding.level === "warning"),
+    ).toBe(true);
+  });
+
   it("rejects a citation that does not resolve to the Source Register", () => {
     const result = validateReport(fixture("unresolved-source.md"));
     expect(result.ok).toBe(false);
