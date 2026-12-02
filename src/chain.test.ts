@@ -7,7 +7,7 @@ vi.mock("./config.js", () => ({
 }));
 
 import { getConfig, getDispatchChain } from "./config.js";
-import { selectChain, ignoredParams, demoteQuotaWarnings, crossTaskFallbackChain, preferLanguageCapable, languageUnsupportedProviders, compareByLatency, rescueChain } from "./chain.js";
+import { selectChain, ignoredParams, demoteQuotaWarnings, crossTaskFallbackChain, preferLanguageCapable, languageUnsupportedProviders, compareByLatency, rescueChain, appendReserveChain, orderByHealth, reserveTierFor } from "./chain.js";
 
 function makeProvider(tier: string) {
   return { tier, enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 10 };
@@ -228,5 +228,80 @@ describe("rescueChain (REQ-031)", () => {
 
   it("never returns a renderer or an already-attempted provider", () => {
     expect(rescueChain(["duckduckgo", "exa", "tavily"], providers, () => true, 5)).toEqual([]);
+  });
+});
+
+// @implements REQ-020a reserve-tier
+describe("appendReserveChain (REQ-020a)", () => {
+  const usable = () => true;
+
+  it("leaves the chain alone when the primary is healthy", () => {
+    expect(appendReserveChain(["a", "b"], ["r1"], false, usable, 5)).toEqual(["a", "b"]);
+  });
+
+  it("fills the free slots when the chain is under the bound", () => {
+    expect(appendReserveChain(["a", "b"], ["r1", "r2"], true, usable, 5)).toEqual(["a", "b", "r1", "r2"]);
+  });
+
+  it("displaces the tail when the chain is already at the bound", () => {
+    expect(appendReserveChain(["a", "b", "c", "d", "e"], ["r1", "r2"], true, usable, 5)).toEqual([
+      "a", "b", "c", "r1", "r2",
+    ]);
+  });
+
+  it("does not duplicate a provider already in the chain", () => {
+    expect(appendReserveChain(["a", "r1"], ["r1", "r2"], true, usable, 4)).toEqual(["a", "r1", "r2"]);
+  });
+
+  it("skips an unusable reserve provider", () => {
+    expect(appendReserveChain(["a"], ["r1", "r2"], true, (slug) => slug !== "r1", 5)).toEqual(["a", "r2"]);
+  });
+});
+
+// @implements REQ-038 health-ordering
+describe("orderByHealth (REQ-038)", () => {
+  it("moves half-open behind healthy providers and open to the tail", () => {
+    const health = (slug: string) => (slug === "open" ? "open" : slug === "half" ? "half-open" : "healthy");
+    expect(orderByHealth(["open", "half", "ok"], health)).toEqual(["ok", "half", "open"]);
+  });
+});
+
+// @implements REQ-020a reserve-tier
+describe("reserveTierFor (REQ-020a)", () => {
+  // A configuration fixture: it names the primary chain and the reserve slugs,
+  // and the quota signal is read for the primary only.
+  const config = {
+    reserve: ["yep", "searxng"],
+    output: { fallback_depth: 5 },
+    providers: { duckduckgo: {}, yep: {}, searxng: {} },
+  };
+  const usable = (slug: string) => slug in config.providers;
+  const quota = (state: "ok" | "warning" | "exhausted") => (slug: string) =>
+    slug === "duckduckgo" ? { warning: state === "warning", exhausted: state === "exhausted" } : undefined;
+
+  it("adds the configured reserve when the primary is quota-warned", () => {
+    expect(
+      reserveTierFor(["duckduckgo"], config.reserve, quota("warning"), usable, config.output.fallback_depth),
+    ).toEqual(["duckduckgo", "yep", "searxng"]);
+  });
+
+  it("adds nothing when the primary is healthy", () => {
+    expect(
+      reserveTierFor(["duckduckgo"], config.reserve, quota("ok"), usable, config.output.fallback_depth),
+    ).toEqual(["duckduckgo"]);
+  });
+
+  it("adds the reserve when the primary is exhausted", () => {
+    expect(
+      reserveTierFor(["duckduckgo"], config.reserve, quota("exhausted"), usable, config.output.fallback_depth),
+    ).toEqual(["duckduckgo", "yep", "searxng"]);
+  });
+
+  it("keeps the total at the configured depth", () => {
+    const full = ["duckduckgo", "a", "b", "c", "d"];
+    const out = reserveTierFor(full, config.reserve, quota("warning"), () => true, config.output.fallback_depth);
+    expect(out).toHaveLength(5);
+    expect(out.slice(-2)).toEqual(["yep", "searxng"]);
+    expect(out[0]).toBe("duckduckgo");
   });
 });

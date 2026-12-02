@@ -13,7 +13,7 @@ import { PROVIDERS, resolveProvider, resetGenericProviderCache } from "./provide
 import { retryWithBackoff, ParseError, RetryableError, BotChallengeError } from "./retry.js";
 import { corroborate, UnusableProviderError } from "./corroborate.js";
 import { snapshotSource } from "./preservation.js";
-import { ignoredParams, selectChain, demoteQuotaWarnings, crossTaskFallbackChain, preferLanguageCapable, languageUnsupportedProviders, rescueChain, orderByHealth, appendReserveChain } from "./chain.js";
+import { ignoredParams, selectChain, demoteQuotaWarnings, crossTaskFallbackChain, preferLanguageCapable, languageUnsupportedProviders, rescueChain, orderByHealth, reserveTierFor } from "./chain.js";
 import { ignoredOperators, parseQuery } from "./query.js";
 import { compileQuery } from "./query-dialects.js";
 import { academicFanoutSlugs, mergeAcademicGroups } from "./academic-merge.js";
@@ -71,6 +71,7 @@ import { withTimeout } from "./lib/timeout.js";
 import { buildDirection, ambiguousRequirements, REPORT_AUDIENCES } from "./lib/direction.js";
 import { buildProcessing, processingEntry, processingForUrls } from "./processing.js";
 import { fuseResults } from "./fusion.js";
+import { raceWithDeadline } from "./deadline.js";
 import { applyDomainPolicy, matchesPolicy, type DomainPolicy } from "./source-quality.js";
 import { extractStructured, extractLinks, isSameOrigin } from "./extract.js";
 import { applyFactsToEnvelope, enrichStructuredFacts } from "./structured-fact.js";
@@ -743,17 +744,20 @@ async function doWebSearch(
   // provider last, then append the configured reserve tier when the primary is
   // not healthy. The reserve is gated on primary health, not tried always.
   const circuitPolicy: CircuitPolicyConfig = config.output.circuit ?? DEFAULT_CIRCUIT_POLICY;
+  // REQ-020a: the reserve tier is decided on the chain's configured primary
+  // before health reordering replaces the head. The reserve providers are then
+  // subject to the same ordering, so an open reserve provider lands last.
+  chain = reserveTierFor(
+    chain,
+    config.reserve ?? [],
+    (slug) => checkQuota(slug, config.providers[slug]?.rate_limit),
+    (slug) => providerUsable(slug, config),
+    config.output.fallback_depth,
+  );
   chain = orderByHealth(chain, (slug) => {
     const state = circuitState(slug);
     return state === "closed" ? "healthy" : state;
   });
-  chain = appendReserveChain(
-    chain,
-    config.reserve ?? [],
-    circuitState(chain[0] ?? "") === "closed",
-    (slug) => providerUsable(slug, config),
-    Math.max(chain.length, config.output.fallback_depth),
-  );
 
   if (chain.length === 0) {
     return `[ERROR] ${json(err("none", "config_error", "No active search providers configured", "Check config.json"))}`;
@@ -969,24 +973,21 @@ async function doWebSearch(
     // releases the response even when a provider ignores the abort signal, and
     // groups are collected as they settle so a partial fused answer is usable.
     const controller = new AbortController();
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, maxLatency);
     const collected: Array<{ slug: string; filtered: SearchResult[]; elapsed: number }> = [];
-    await Promise.race([
+    const outcome = await raceWithDeadline(
       Promise.all(
         fanout.map(async (slug) => {
           const entry = await attempt(slug, controller.signal);
           if (entry) collected.push(entry);
         }),
       ),
-      new Promise<void>((resolve) => setTimeout(resolve, maxLatency)),
-    ]);
-    clearTimeout(timer);
+      maxLatency,
+      () => controller.abort(),
+    );
+    // Cancel any straggler that outlived the ceiling, whether or not the
+    // deadline itself elapsed.
     controller.abort();
-    const aborted = timedOut;
+    const aborted = !outcome.settled;
     const groups = collected.map((entry) => ({ provider: entry.slug, results: entry.filtered }));
     if (groups.length === 0 && aborted) {
       return `[ERROR] ${json(err(
@@ -1179,11 +1180,10 @@ async function doWebSearch(
     const signalFor = (slug: string): AbortSignal => controllers.get(slug)!.signal;
 
     const primaryPromise = attempt(primarySlug, signalFor(primarySlug));
-    const deadline = new Promise<null>((resolve) => setTimeout(() => resolve(null), hedgeDelay));
-    const primaryResult = await Promise.race([primaryPromise, deadline]);
+    const primaryOutcome = await raceWithDeadline(primaryPromise, hedgeDelay);
 
-    if (primaryResult !== null) {
-      return buildSuccess(primaryResult.slug, primaryResult.filtered, primaryResult.elapsed);
+    if (primaryOutcome.settled && primaryOutcome.value !== null) {
+      return buildSuccess(primaryOutcome.value.slug, primaryOutcome.value.filtered, primaryOutcome.value.elapsed);
     }
 
     try {
@@ -1490,11 +1490,10 @@ async function fetchPageContentInner(
     const signalFor = (slug: string): AbortSignal => controllers.get(slug)!.signal;
 
     const primaryPromise = attempt(primarySlug, signalFor(primarySlug));
-    const deadline = new Promise<null>((resolve) => setTimeout(() => resolve(null), hedgeDelay));
-    const primaryResult = await Promise.race([primaryPromise, deadline]);
+    const primaryOutcome = await raceWithDeadline(primaryPromise, hedgeDelay);
 
-    if (primaryResult !== null) {
-      return primaryResult;
+    if (primaryOutcome.settled && primaryOutcome.value !== null) {
+      return primaryOutcome.value;
     }
 
     try {

@@ -180,6 +180,25 @@ export function languageUnsupportedProviders(
   return unsupported;
 }
 
+/**
+ * REQ-020a: the reserve tier is gated on the configured primary's health, as
+ * REQ-034 defines it (quota warning or exhaustion). The primary is taken from
+ * the chain before any health reordering, so a healthy provider that sorted to
+ * the front does not hide an unhealthy primary.
+ */
+export function reserveTierFor(
+  chain: string[],
+  reserve: string[],
+  quota: (slug: string) => { warning: boolean; exhausted: boolean } | undefined,
+  usable: (slug: string) => boolean,
+  depth: number,
+): string[] {
+  const primary = chain[0];
+  const state = primary ? quota(primary) : undefined;
+  const unhealthy = state !== undefined && (state.warning || state.exhausted);
+  return appendReserveChain(chain, reserve, unhealthy, usable, depth);
+}
+
 export type ProviderHealth = "healthy" | "half-open" | "open";
 
 /**
@@ -196,19 +215,25 @@ export function orderByHealth(
 }
 
 /**
- * REQ-020a: when the primary is not healthy, append the configured reserve
- * tier behind the primary chain. Reserve providers already present are not
- * duplicated, and the result stays bounded by the caller's depth.
+ * REQ-020a: when the primary is unhealthy, the configured reserve tier fills
+ * the tail of the chain up to `depth`. Reserve providers already present are
+ * not duplicated, and a chain already at the bound has its last entries
+ * displaced by the reserve rather than dropping the tier entirely.
  */
 export function appendReserveChain(
   chain: string[],
   reserve: string[],
-  primaryHealthy: boolean,
+  primaryUnhealthy: boolean,
   usable: (slug: string) => boolean,
   depth: number,
 ): string[] {
-  if (primaryHealthy) return chain;
+  if (!primaryUnhealthy) return chain;
+  const bound = Math.max(1, depth);
   const seen = new Set(chain);
-  const added = reserve.filter((slug) => !seen.has(slug) && usable(slug));
-  return [...chain, ...added].slice(0, Math.max(chain.length, depth));
+  const added = reserve.filter((slug) => !seen.has(slug) && usable(slug)).slice(0, bound);
+  if (added.length === 0) return chain;
+  if (chain.length + added.length <= bound) return [...chain, ...added];
+  // Full chain: the reserve takes the tail, so the primary order is preserved
+  // ahead of it and the total never exceeds the configured fallback depth.
+  return [...chain.slice(0, Math.max(0, bound - added.length)), ...added];
 }
