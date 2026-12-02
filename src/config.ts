@@ -13,6 +13,8 @@ import {
 import { atomicWriteFile, backupBytes } from "./lib/atomic-write.js";
 import { REGISTERED_PROVIDER_SLUGS } from "./providers/registered-slugs.js";
 import { hasUsableKeyForEnv, poolKeysForEnv } from "./key-pool.js";
+import { configureCircuit } from "./cooldown.js";
+import { DEFAULT_CIRCUIT_POLICY } from "./circuit-policy.js";
 
 /**
  * Numeric configuration must be finite: JSON can express `Infinity` through an
@@ -1183,6 +1185,15 @@ export function validateConfig(config: Config): void {
   }
 }
 
+/**
+ * REQ-038a: the resolved circuit policy is bound to the cooldown module on load
+ * and on every reload, so the configured bench jitter and ladders are the ones
+ * that run. A user layer that omits the block keeps the shipped default.
+ */
+function applyCircuitPolicy(config: Config): void {
+  configureCircuit(config.output.circuit ?? DEFAULT_CIRCUIT_POLICY);
+}
+
 export function loadConfig(): Config {
   // REQ-037: structural defects surface from loadConfigFromDisk (e.g. a
   // non-object `providers` layer), so it runs inside the recovery path too.
@@ -1190,6 +1201,7 @@ export function loadConfig(): Config {
     const config = loadConfigFromDisk(true);
     validateConfig(config);
     cachedConfig = config;
+    applyCircuitPolicy(config);
     return config;
   } catch (e) {
     // REQ-113: a stale user layer must not prevent the server from starting.
@@ -1209,6 +1221,7 @@ export function loadConfig(): Config {
       `[infobroker] user configuration is invalid; starting on shipped defaults (user layer unchanged). ${startupConfigIssue.message}`
     );
     cachedConfig = baseOnly;
+    applyCircuitPolicy(baseOnly);
     return baseOnly;
   }
 }
@@ -1217,6 +1230,7 @@ export function reloadConfig(): Config {
   const newConfig = loadConfigFromDisk();
   validateConfig(newConfig);
   cachedConfig = newConfig;
+  applyCircuitPolicy(newConfig);
   return newConfig;
 }
 

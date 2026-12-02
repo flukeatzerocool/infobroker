@@ -429,12 +429,19 @@ describe("cooldown notice on tool responses (REQ-111a)", () => {
     });
     const window = (
       JSON.parse(readFileSync(join(cfg.root, "config.json"), "utf-8")) as {
-        output?: { rate_limit_cooldown_ms?: number; circuit?: { rate_limit_bench_ms?: number[] } };
+        output?: {
+          rate_limit_cooldown_ms?: number;
+          circuit?: { rate_limit_bench_ms?: number[]; jitter_ratio?: number };
+        };
       }
     ).output;
     const cooldownWindow = (window?.circuit?.rate_limit_bench_ms?.[0] ?? window?.rate_limit_cooldown_ms) as number;
     expect(typeof cooldownWindow).toBe("number");
     expect(cooldownWindow).toBeGreaterThan(0);
+    // REQ-038a: the bench carries the configured jitter, so the notice may
+    // report up to the ladder's first rung plus that ratio.
+    const jitterRatio = window?.circuit?.jitter_ratio ?? 0;
+    const cooldownCeiling = Math.round(cooldownWindow * (1 + jitterRatio)) + 1;
 
     await withServer({ env: cfg.env }, async (call) => {
       // Control: before any provider is cooled down, the same tool carries no
@@ -458,7 +465,7 @@ describe("cooldown notice on tool responses (REQ-111a)", () => {
       const remaining = notices[0]!.details?.["remaining_ms"];
       expect(typeof remaining).toBe("number");
       expect(remaining as number).toBeGreaterThan(0);
-      expect(remaining as number).toBeLessThanOrEqual(cooldownWindow);
+      expect(remaining as number).toBeLessThanOrEqual(cooldownCeiling);
       expect((first.notices ?? []).length).toBeLessThanOrEqual(5);
 
       // Every successful tool response, not only the search that triggered it.

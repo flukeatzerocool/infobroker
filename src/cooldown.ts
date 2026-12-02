@@ -4,7 +4,12 @@
 // is unit-testable without network access. Open skips the provider; half-open
 // allows one probe; a success closes the circuit.
 import { RetryableError, BotChallengeError } from "./retry.js";
-import { jitterBench, pickPanicProvider, type PanicCandidate } from "./circuit-policy.js";
+import {
+  jitterBench,
+  pickPanicProvider,
+  type CircuitPolicyConfig,
+  type PanicCandidate,
+} from "./circuit-policy.js";
 
 export type CircuitState = "closed" | "open" | "half-open";
 
@@ -16,10 +21,31 @@ interface CircuitEntry {
 
 const circuits = new Map<string, CircuitEntry>();
 let jitterRatio = 0;
+let jitterRandom: () => number = Math.random;
 
-/** Test seam: pin jitter so a bench is exactly the configured duration. */
+/**
+ * REQ-038a: bind the configured circuit policy to this module. Called on load
+ * and on every reload, so `output.circuit.jitter_ratio` is actually applied.
+ * The random source exists so a test can prove the wired path offline;
+ * production passes none.
+ */
+export function configureCircuit(
+  policy: Partial<CircuitPolicyConfig> = {},
+  random: () => number = Math.random,
+): void {
+  const ratio = policy.jitter_ratio;
+  jitterRatio = typeof ratio === "number" && Number.isFinite(ratio) ? Math.min(Math.max(0, ratio), 1) : 0;
+  jitterRandom = random;
+}
+
+/** Test seam: delegates to `configureCircuit` so there is one entry point. */
 export function setCircuitJitterRatioForTests(ratio: number): void {
-  jitterRatio = ratio;
+  configureCircuit({ jitter_ratio: ratio });
+}
+
+/** The bound jitter ratio; diagnostics and the config→behaviour test read it. */
+export function circuitJitterRatio(): number {
+  return jitterRatio;
 }
 
 export function cooldownDurationMs(duration: number | undefined): number {
@@ -34,7 +60,7 @@ export function markCooldown(slug: string, durationMs: number, now: number = Dat
   if (durationMs <= 0) return;
   const existing = circuits.get(slug);
   circuits.set(slug, {
-    openUntil: now + jitterBench(durationMs, jitterRatio),
+    openUntil: now + jitterBench(durationMs, jitterRatio, jitterRandom),
     opens: (existing?.opens ?? 0) + 1,
   });
 }
@@ -80,14 +106,18 @@ export interface ActiveCooldown {
   state: CircuitState;
 }
 
-/** REQ-111a: active circuits, longest remaining first, for response notices. */
+/**
+ * REQ-111a: active holds, longest remaining first, for response notices. This
+ * is a read: an expired entry is half-open, not deleted, so the escalation
+ * ladder and the half-open probe survive a status read. Half-open state is
+ * reported through `circuitState` (the pool action), not as a hold.
+ */
 export function activeCooldowns(now: number = Date.now()): ActiveCooldown[] {
   const out: ActiveCooldown[] = [];
   for (const [provider, entry] of circuits) {
     const remaining = Math.max(0, entry.openUntil - now);
-    const state = remaining > 0 ? "open" : "half-open";
-    out.push({ provider, remaining_ms: remaining, state });
-    if (remaining === 0) circuits.delete(provider);
+    if (remaining === 0) continue;
+    out.push({ provider, remaining_ms: remaining, state: "open" });
   }
   return out.sort((a, b) => b.remaining_ms - a.remaining_ms || a.provider.localeCompare(b.provider));
 }

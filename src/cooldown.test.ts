@@ -11,7 +11,11 @@ import {
   circuitState,
   circuitOpenCount,
   markCircuitSuccess,
+  activeCooldowns,
+  configureCircuit,
+  resetCircuit,
 } from "./cooldown.js";
+import { decideCircuit } from "./circuit-policy.js";
 
 describe("cooldown (REQ-038)", () => {
   afterEach(() => {
@@ -50,6 +54,61 @@ describe("cooldown (REQ-038)", () => {
     expect(cooldownDurationMs(undefined)).toBe(0);
     expect(cooldownDurationMs(-1)).toBe(0);
     expect(cooldownDurationMs(30000)).toBe(30000);
+  });
+});
+
+// @implements REQ-038a ladder
+describe("bench ladder and jitter (REQ-038a)", () => {
+  afterEach(() => {
+    resetCircuit();
+    configureCircuit({ jitter_ratio: 0 });
+    vi.useRealTimers();
+  });
+
+  it("escalates the bench as the circuit opens again", () => {
+    const now = 1_000_000;
+    // Production reads the open count before marking, so the first failure is
+    // rung 0 and the second is rung 1.
+    expect(decideCircuit("rate_limit", 1, circuitOpenCount("arxiv")).bench_ms).toBe(60_000);
+    markCooldown("arxiv", 60_000, now);
+    expect(circuitOpenCount("arxiv")).toBe(1);
+
+    expect(decideCircuit("rate_limit", 1, circuitOpenCount("arxiv")).bench_ms).toBe(300_000);
+    markCooldown("arxiv", 300_000, now + 60_001);
+    expect(circuitOpenCount("arxiv")).toBe(2);
+  });
+
+  it("applies the configured jitter ratio to the wired bench", () => {
+    const now = 5_000_000;
+
+    configureCircuit({ jitter_ratio: 0 }, () => 0.5);
+    markCooldown("searxng", 60_000, now);
+    expect(cooldownRemainingMs("searxng", now)).toBe(60_000);
+
+    configureCircuit({ jitter_ratio: 0.2 }, () => 1);
+    markCooldown("mojeek", 60_000, now);
+    expect(cooldownRemainingMs("mojeek", now)).toBe(72_000);
+
+    configureCircuit({ jitter_ratio: 0.2 }, () => 0);
+    markCooldown("wiby", 60_000, now);
+    expect(cooldownRemainingMs("wiby", now)).toBe(48_000);
+  });
+
+  it("keeps half-open and the open count across a status read", () => {
+    const now = 9_000_000;
+    configureCircuit({ jitter_ratio: 0 });
+    markCooldown("marginalia", 1_000, now);
+    expect(activeCooldowns(now)).toHaveLength(1);
+
+    const later = now + 1_000;
+    expect(activeCooldowns(later)).toEqual([]);
+    expect(circuitState("marginalia", later)).toBe("half-open");
+    expect(circuitOpenCount("marginalia")).toBe(1);
+
+    // A second read must not clear the state either.
+    activeCooldowns(later);
+    expect(circuitState("marginalia", later)).toBe("half-open");
+    expect(circuitOpenCount("marginalia")).toBe(1);
   });
 });
 

@@ -89,6 +89,41 @@ describe("configuration overlay", () => {
     expect(cfg.providers.searxng.priority).toBe(50);
   });
 
+  it("binds the configured circuit jitter on reload (REQ-038a)", async () => {
+    const dir = testTmpDir("ib-cfg-");
+    const basePath = join(dir, "config.json");
+    const overlayPath = join(dir, "config.local.json");
+    writeFileSync(basePath, JSON.stringify(BASE));
+    writeFileSync(
+      overlayPath,
+      JSON.stringify({
+        output: {
+          ...BASE.output,
+          circuit: {
+            rate_limit_bench_ms: [1000, 2000, 3000],
+            auth_bench_ms: [4000, 5000, 6000],
+            server_after_failures: 2,
+            server_bench_ms: 500,
+            parse_bench_ms: 600,
+            jitter_ratio: 0.2,
+          },
+        },
+      }),
+    );
+    process.env["INFOBROKER_CONFIG"] = basePath;
+    process.env["INFOBROKER_CONFIG_LOCAL"] = overlayPath;
+    vi.resetModules();
+    try {
+      const configModule = await import("./config.js");
+      const cooldownModule = await import("./cooldown.js");
+      const cfg = configModule.reloadConfig();
+      expect(cfg.output.circuit?.jitter_ratio).toBe(0.2);
+      expect(cooldownModule.circuitJitterRatio()).toBe(0.2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("replaces arrays in dispatch rather than merging", async () => {
     const cfg = await loadWithOverlay(BASE, {
       dispatch: { general_web: ["searxng", "duckduckgo"] },
