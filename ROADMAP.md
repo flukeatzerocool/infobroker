@@ -22,14 +22,6 @@
 
 **Trigger:** starts when Increment 1 of the approved plan begins; closes when all eight commits land, `npm run check` is green, the live KB has zero `%PDF-` chunks, and the deployed build reports the final version.
 
-## Search architecture improvement plan
-
-- Execute the four increments in `docs/search-improvement-plan-2026-12-01.md`: search contract repair, provider query dialects, academic coverage and opportunistic fusion, resilience and measurement.
-- Land Increment 0 first: the `minimatch` audit finding is a lockfile-only fix, and each feature increment starts only after the baseline is green.
-- Each increment carries its own done bar and gate run; the opportunistic-fusion step may be rejected by its own benchmark and recorded as not taken.
-
-**Trigger:** starts when Increment 0's audit fix lands; closes when the baseline repair and all four feature increments are complete or explicitly dropped, and `npm run check` is green.
-
 ## Academic fan-out handler coverage
 
 - Add a hermetic test seam so a registered scholarly slug can point at a loopback provider, then assert the spawned server's academic fan-out merge, order and provider provenance.
