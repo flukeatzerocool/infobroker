@@ -964,6 +964,75 @@ export function validateConfig(config: Config): void {
     }
   }
 
+  // REQ-038a/REQ-040: the circuit policy is behavior-bearing, so a malformed
+  // ladder is rejected on load and reload rather than silently disabling a bench.
+  if (config.output?.circuit !== undefined) {
+    const circuit = config.output.circuit;
+    if (typeof circuit !== "object" || circuit === null || Array.isArray(circuit)) {
+      errors.push("output.circuit must be an object");
+    } else {
+      for (const key of ["rate_limit_bench_ms", "auth_bench_ms"] as const) {
+        const ladder = circuit[key];
+        if (!Array.isArray(ladder) || ladder.length === 0 || !ladder.every((ms) => isFiniteNumber(ms) && ms > 0)) {
+          errors.push(`output.circuit.${key} must be a non-empty array of positive numbers`);
+        }
+      }
+      if (!isFiniteNumber(circuit.server_after_failures) || circuit.server_after_failures < 1) {
+        errors.push("output.circuit.server_after_failures must be a number of at least 1");
+      }
+      for (const key of ["server_bench_ms", "parse_bench_ms"] as const) {
+        if (!isFiniteNumber(circuit[key]) || circuit[key] <= 0) {
+          errors.push(`output.circuit.${key} must be a positive number`);
+        }
+      }
+      if (!isFiniteNumber(circuit.jitter_ratio) || circuit.jitter_ratio < 0 || circuit.jitter_ratio > 1) {
+        errors.push("output.circuit.jitter_ratio must be a number between 0 and 1");
+      }
+    }
+  }
+
+  // REQ-139: a fusion setting outside its range silently breaks the path
+  // (a zero ceiling aborts before any provider answers).
+  if (config.quality !== undefined) {
+    const quality = config.quality;
+    if (typeof quality !== "object" || quality === null || Array.isArray(quality)) {
+      errors.push("quality must be an object");
+    } else {
+      if (quality.enabled !== undefined && typeof quality.enabled !== "boolean") {
+        errors.push("quality.enabled must be a boolean");
+      }
+      if (
+        quality.fuse_providers !== undefined &&
+        (!isFiniteNumber(quality.fuse_providers) || quality.fuse_providers < 1 || quality.fuse_providers > 5)
+      ) {
+        errors.push("quality.fuse_providers must be a number between 1 and 5");
+      }
+      if (quality.rrf_k !== undefined && (!isFiniteNumber(quality.rrf_k) || quality.rrf_k < 0)) {
+        errors.push("quality.rrf_k must be a non-negative number");
+      }
+      if (quality.mmr_lambda !== undefined && (!isFiniteNumber(quality.mmr_lambda) || quality.mmr_lambda < 0 || quality.mmr_lambda > 1)) {
+        errors.push("quality.mmr_lambda must be a number between 0 and 1");
+      }
+      if (quality.max_latency_ms !== undefined && (!isFiniteNumber(quality.max_latency_ms) || quality.max_latency_ms <= 0)) {
+        errors.push("quality.max_latency_ms must be a positive number");
+      }
+    }
+  }
+
+  // REQ-020a: the reserve tier is behavior-bearing, so it may name only
+  // providers the configuration declares.
+  if (config.reserve !== undefined) {
+    if (!Array.isArray(config.reserve) || !config.reserve.every((slug) => typeof slug === "string" && slug.length > 0)) {
+      errors.push("reserve must be an array of provider slugs");
+    } else {
+      for (const slug of config.reserve) {
+        if (!config.providers || !(slug in config.providers)) {
+          errors.push(`reserve names provider "${slug}" which is not declared`);
+        }
+      }
+    }
+  }
+
   if (config.content_policy) {
     const cp = config.content_policy;
     if (!["off", "flag", "block"].includes(cp.mode)) {

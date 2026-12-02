@@ -1395,3 +1395,72 @@ describe("configuration patch rollback (REQ-040)", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 });
+
+// @implements REQ-038a circuit-config
+// @implements REQ-139 quality-config
+// @implements REQ-020a reserve-config
+describe("circuit, quality and reserve validation (REQ-037, REQ-040)", () => {
+  const VALID_CIRCUIT = {
+    rate_limit_bench_ms: [60_000, 300_000],
+    auth_bench_ms: [3_600_000],
+    server_after_failures: 3,
+    server_bench_ms: 30_000,
+    parse_bench_ms: 21_600_000,
+    jitter_ratio: 0.2,
+  };
+
+  const errorsOf = (cfg: Config): string => {
+    try {
+      validateConfig(cfg);
+      return "";
+    } catch (e) {
+      return (e as Error).message;
+    }
+  };
+
+  const withCircuit = (circuit: unknown): Config => {
+    const cfg = structuredClone(BASE);
+    cfg.output = { ...cfg.output, circuit } as Config["output"];
+    return cfg;
+  };
+
+  it("accepts the shipped circuit policy", () => {
+    expect(errorsOf(withCircuit(VALID_CIRCUIT))).toBe("");
+  });
+
+  it("rejects an empty bench ladder", () => {
+    expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, rate_limit_bench_ms: [] }))).toContain("rate_limit_bench_ms");
+  });
+
+  it("rejects a jitter ratio above one", () => {
+    expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, jitter_ratio: 1.5 }))).toContain("jitter_ratio");
+  });
+
+  it("rejects a server failure streak below one", () => {
+    expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, server_after_failures: 0 }))).toContain("server_after_failures");
+  });
+
+  it("rejects a zero fusion ceiling", () => {
+    const cfg = structuredClone(BASE);
+    cfg.quality = { max_latency_ms: 0 };
+    expect(errorsOf(cfg)).toContain("max_latency_ms");
+  });
+
+  it("rejects a fusion lambda outside zero to one", () => {
+    const cfg = structuredClone(BASE);
+    cfg.quality = { mmr_lambda: 1.5 };
+    expect(errorsOf(cfg)).toContain("mmr_lambda");
+  });
+
+  it("rejects a reserve naming an undeclared provider", () => {
+    const cfg = structuredClone(BASE);
+    cfg.reserve = ["nope"];
+    expect(errorsOf(cfg)).toContain('"nope"');
+  });
+
+  it("accepts a reserve naming a declared provider", () => {
+    const cfg = structuredClone(BASE);
+    cfg.reserve = ["searxng"];
+    expect(errorsOf(cfg)).toBe("");
+  });
+});

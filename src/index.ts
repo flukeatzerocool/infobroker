@@ -878,19 +878,17 @@ async function doWebSearch(
       const results = (await retryWithBackoff(timedCall, config.providers[slug])).slice(0, requestLimit(maxResults));
 
       const elapsed = Date.now() - start;
+      // REQ-034: a transport-level success counts against quota and latency even
+      // when the answer is empty, so those two are recorded before the yield
+      // decision.
       increment(slug, config.providers[slug]?.rate_limit);
       latency.track(slug, elapsed);
-      recordProviderSuccess(slug, Date.now(), elapsed);
-      recordSearchYield(slug, results.length);
-      markCircuitSuccess(slug);
-      sessionStats.recordAttempt(slug, "ok");
-      recordAttempt(slug, "ok", elapsed);
-      attemptTrail.push({ provider: slug, outcome: "ok", ms: elapsed });
 
       // REQ-031: an empty result set is a failure for chain advancement, not a
       // successful answer. Fall through to the next provider — but keep a
       // provider's empty as distinct from a total failure so the final
       // all-empty case is reported as a legitimate zero-result answer.
+      // REQ-111b: one call record per attempt, so the outcome is decided once.
       if (results.length === 0) {
         recordProviderError(slug, "empty result set");
         sessionStats.recordAttempt(slug, "empty");
@@ -907,6 +905,13 @@ async function doWebSearch(
         attemptTrail.push({ provider: slug, outcome: "empty", ms: elapsed });
         return null;
       }
+
+      recordProviderSuccess(slug, Date.now(), elapsed);
+      recordSearchYield(slug, results.length);
+      markCircuitSuccess(slug);
+      sessionStats.recordAttempt(slug, "ok");
+      recordAttempt(slug, "ok", elapsed);
+      attemptTrail.push({ provider: slug, outcome: "ok", ms: elapsed });
 
       for (const result of filtered) result.provider = result.provider ?? slug;
       return { slug, filtered, elapsed };
@@ -988,7 +993,10 @@ async function doWebSearch(
     // deadline itself elapsed.
     controller.abort();
     const aborted = !outcome.settled;
-    const groups = collected.map((entry) => ({ provider: entry.slug, results: entry.filtered }));
+    const groups = fanout
+      .map((slug) => collected.find((entry) => entry.slug === slug))
+      .filter((entry): entry is { slug: string; filtered: SearchResult[]; elapsed: number } => entry !== undefined)
+      .map((entry) => ({ provider: entry.slug, results: entry.filtered }));
     if (groups.length === 0 && aborted) {
       return `[ERROR] ${json(err(
         "fusion",

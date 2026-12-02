@@ -835,3 +835,23 @@ test("a failed rescue preserves the all-empty success", async () => {
     expect(payload.meta?.no_results).toBe(true);
   });
 });
+
+// @implements REQ-111b one-record
+describe("attempt records (REQ-111b)", () => {
+  test("an empty answer produces one record, not a success and an empty", async () => {
+    const empty = await stub("empty");
+    const ok = await stub("ok");
+    const { cfg } = await setup([provider("stub_empty", empty.url), provider("stub_ok", ok.url)], {
+      output: { hedge_enabled: false },
+    });
+
+    await withServer({ env: cfg.env }, async (call) => {
+      const payload = await search(call, { query: "attempt record" });
+      const attempts = (payload.meta?.["attempts"] ?? []) as Array<{ provider: string; outcome: string }>;
+      const emptyAttempts = attempts.filter((a) => a.provider === "stub_empty");
+      expect(emptyAttempts).toHaveLength(1);
+      expect(emptyAttempts[0]?.outcome).toBe("empty");
+      expect(attempts.filter((a) => a.provider === "stub_ok")).toHaveLength(1);
+    });
+  });
+});
