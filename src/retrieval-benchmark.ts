@@ -7,6 +7,7 @@
 // gold set.
 import type { SearchResult } from "./types.js";
 import { reconcileResults } from "./dedup.js";
+import { fuseResults, type FusionGroup } from "./fusion.js";
 
 export interface RetrievalJudgment {
   url: string;
@@ -17,12 +18,17 @@ export interface RetrievalCase {
   id: string;
   query: string;
   language?: string;
+  /** The §7.1 task type this case measures; coverage is enforced per type. */
+  task_type?: string;
   judgments: RetrievalJudgment[];
   results: SearchResult[];
+  /** Per-provider raw lists for the fusion benchmark. */
+  groups?: FusionGroup[];
 }
 
 export interface RetrievalCaseMetrics {
   id: string;
+  task_type?: string;
   precision_at_k: number;
   recall_at_k: number;
   mrr: number;
@@ -43,7 +49,31 @@ export interface BenchmarkReport {
   corpus: number;
   reconciled: RetrievalAggregate;
   raw: RetrievalAggregate;
+  /** One aggregate per task type present in the corpus. */
+  by_task_type: Record<string, { corpus: number; reconciled: RetrievalAggregate; raw: RetrievalAggregate }>;
+  /** Fused quality over the cases carrying per-provider groups. */
+  fusion: FusionReport | null;
   cases: RetrievalCaseMetrics[];
+}
+
+export interface FusionReport {
+  corpus: number;
+  fused: RetrievalAggregate;
+  /** The first provider's order, i.e. what the chain would return unfused. */
+  first_provider: RetrievalAggregate;
+}
+
+/** A wide case carries 8–10 candidates, so recall can fall below 1. */
+export function isWideCase(entry: RetrievalCase): boolean {
+  return entry.results.length >= 8 && entry.results.length <= 10;
+}
+
+/**
+ * REQ-130: the task types with no wide case. Coverage follows the resolved
+ * dispatch table, so a new shipped chain is measured or the suite fails.
+ */
+export function coverageGaps(cases: RetrievalCase[], taskTypes: string[]): string[] {
+  return taskTypes.filter((type) => !cases.some((entry) => entry.task_type === type && isWideCase(entry)));
 }
 
 function dcg(grades: number[]): number {
@@ -120,18 +150,58 @@ export function runBenchmark(
   const reconciled: Array<Omit<RetrievalCaseMetrics, "id">> = [];
   const raw: Array<Omit<RetrievalCaseMetrics, "id">> = [];
   const perCase: RetrievalCaseMetrics[] = [];
+  const byTask = new Map<string, { reconciled: Array<Omit<RetrievalCaseMetrics, "id">>; raw: Array<Omit<RetrievalCaseMetrics, "id">> }>();
   for (const entry of cases) {
     const recon = scoreCase(rankedUrls(entry.results, entry.query, true, reconciler), entry.judgments, k);
     const base = scoreCase(rankedUrls(entry.results, entry.query, false, reconciler), entry.judgments, k);
     reconciled.push(recon);
     raw.push(base);
-    perCase.push({ id: entry.id, ...recon });
+    perCase.push({ id: entry.id, task_type: entry.task_type, ...recon });
+    if (entry.task_type) {
+      const bucket = byTask.get(entry.task_type) ?? { reconciled: [], raw: [] };
+      bucket.reconciled.push(recon);
+      bucket.raw.push(base);
+      byTask.set(entry.task_type, bucket);
+    }
+  }
+  const by_task_type: BenchmarkReport["by_task_type"] = {};
+  for (const [type, bucket] of [...byTask.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    by_task_type[type] = { corpus: bucket.reconciled.length, reconciled: aggregate(bucket.reconciled), raw: aggregate(bucket.raw) };
   }
   return {
     k,
     corpus: cases.length,
     reconciled: aggregate(reconciled),
     raw: aggregate(raw),
+    by_task_type,
+    fusion: runFusionBenchmark(cases, k),
     cases: perCase,
   };
+}
+
+/**
+ * REQ-130: fused quality, when a case carries per-provider groups. The fused
+ * list is scored against the same judgments, and the first provider's order is
+ * the unfused control. Cases without groups are skipped.
+ */
+export function runFusionBenchmark(
+  cases: RetrievalCase[],
+  k = 5,
+  options: { lambda?: number; rrfK?: number; consensus?: boolean } = {},
+): FusionReport | null {
+  const eligible = cases.filter((entry) => entry.groups && entry.groups.length > 0);
+  if (eligible.length === 0) return null;
+  const fused: Array<Omit<RetrievalCaseMetrics, "id">> = [];
+  const first: Array<Omit<RetrievalCaseMetrics, "id">> = [];
+  for (const entry of eligible) {
+    const groups = entry.groups!;
+    // `consensus: false` is the deliberate mutation: score only the first
+    // provider, i.e. drop reciprocal-rank agreement.
+    const ranked = options.consensus === false
+      ? groups[0]!.results
+      : fuseResults(groups, { k: options.rrfK ?? 60, maxResults: k, lambda: options.lambda ?? 0.7 });
+    fused.push(scoreCase(ranked.map((result) => result.url), entry.judgments, k));
+    first.push(scoreCase(groups[0]!.results.map((result) => result.url), entry.judgments, k));
+  }
+  return { corpus: eligible.length, fused: aggregate(fused), first_provider: aggregate(first) };
 }

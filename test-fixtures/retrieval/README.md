@@ -16,6 +16,16 @@ relevant document sits low in provider order, and the suite asserts
 is what lifts it. A case is authored for realism, never tuned until the score
 looks right.
 
+Coverage is per task type. Every search chain in the shipped `dispatch` table
+(`content_fetch` excluded, because it reads pages rather than searching) needs
+at least one wide case; the suite derives that set from `config.json`, so a new
+chain fails the gate until a case measures it.
+
+Some cases also carry `groups`, per-provider raw lists for the fusion control.
+The suite scores the fused order against the same judgments and requires it to
+beat the first provider's order; a mutation that drops reciprocal-rank consensus
+must lower the score.
+
 This is distinct from `test-fixtures/calibration/gold.json` (REQ-123), which
 measures confidence calibration, not retrieval quality.
 
@@ -31,8 +41,11 @@ npm run benchmark-retrieval -- --json
 reason, after a ranking change:
 
 ```sh
-npm run benchmark-retrieval -- --update-baseline
+npm run benchmark-retrieval -- --update-baseline --reason "why the baseline moved"
 ```
+
+The reason is required and is written into the baseline, so a refresh always
+records what changed.
 
 Keep fixtures small and offline. Add a query with judgments and raw results;
 do not fetch live pages here.

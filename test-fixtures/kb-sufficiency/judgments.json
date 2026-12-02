@@ -35,11 +35,14 @@
         {
           "url": "https://aclanthology.example.org/rag-survey",
           "grade": 1
+        },
+        {
+          "url": "https://blog.example.org/rag-pitfalls",
+          "grade": 1
         }
       ],
       "unjudged": [
-        "https://code.example.net/cache",
-        "https://blog.example.org/rag-pitfalls"
+        "https://code.example.net/cache"
       ]
     },
     "klimawandel-de": {
@@ -439,6 +442,237 @@
       ],
       "unjudged": [
         "https://content.example.org/binary-report.pdf"
+      ]
+    },
+    "small-web-compost": {
+      "query": "community compost drop-off schedule",
+      "relevant": [
+        {
+          "url": "https://waste.example.org/compost-sites",
+          "grade": 2
+        },
+        {
+          "url": "https://waste.example.org/compost",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://gardens.example.net/letters",
+        "https://home.example.com/bokashi",
+        "https://city.example.org/green-bin",
+        "https://garden.example.net/pile",
+        "https://shop.example.com/worm-kit",
+        "https://edu.example.org/grants"
+      ]
+    },
+    "encyclopedia-compass": {
+      "query": "history of the magnetic compass",
+      "relevant": [
+        {
+          "url": "https://encyclopedia.example.org/compass",
+          "grade": 2
+        },
+        {
+          "url": "https://encyclopedia.example.org/navigation",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://encyclopedia.example.org/magnetism",
+        "https://encyclopedia.example.org/song-sea",
+        "https://encyclopedia.example.org/astrolabe",
+        "https://encyclopedia.example.org/compass-rose",
+        "https://encyclopedia.example.org/declination",
+        "https://encyclopedia.example.org/gyrocompass"
+      ]
+    },
+    "definition-heteroscedasticity": {
+      "query": "definition of heteroscedasticity",
+      "relevant": [
+        {
+          "url": "https://stats.example.org/heteroscedasticity",
+          "grade": 2
+        },
+        {
+          "url": "https://econometrics.example.net/robust-se",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://stats.example.org/homoscedasticity",
+        "https://stats.example.org/diagnostics",
+        "https://stats.example.org/anscombe",
+        "https://stats.example.org/wls",
+        "https://econometrics.example.net/breusch-pagan",
+        "https://econometrics.example.net/white-test"
+      ]
+    },
+    "structured-fact-reykjavik-population": {
+      "query": "population of Reykjavik 2025",
+      "relevant": [
+        {
+          "url": "https://statice.example.is/reykjavik",
+          "grade": 2
+        },
+        {
+          "url": "https://nordic.example.org/cities",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://statice.example.is/regions",
+        "https://reykjavik.example.is/transport",
+        "https://statice.example.is/housing",
+        "https://reykjavik.example.is/budget",
+        "https://reykjavik.example.is/growth",
+        "https://statice.example.is/method"
+      ]
+    },
+    "location-central-station-coffee": {
+      "query": "coffee shops near Amsterdam Central Station",
+      "relevant": [
+        {
+          "url": "https://amsterdam.example.nl/coffee-central",
+          "grade": 2
+        },
+        {
+          "url": "https://food.example.nl/market",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://ns.example.nl/stations/amsterdam",
+        "https://gvb.example.nl/trams",
+        "https://amsterdam.example.nl/fiets",
+        "https://tourism.example.nl/canals",
+        "https://gvb.example.nl/ferries",
+        "https://hotels.example.nl/breakfast"
+      ]
+    },
+    "code-rust-select-cancellation": {
+      "query": "rust tokio select cancellation safety",
+      "relevant": [
+        {
+          "url": "https://tokio.example.org/macros/select",
+          "grade": 2
+        },
+        {
+          "url": "https://blog.example.net/cancel",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://tokio.example.org/tutorial/tasks",
+        "https://rust-lang.example.org/async/streams",
+        "https://tower.example.org/layers",
+        "https://tokio.example.org/time",
+        "https://tokio.example.org/patterns/shutdown",
+        "https://rust-lang.example.org/async/pin"
+      ]
+    },
+    "news-cbdc-pilot": {
+      "query": "central bank digital currency pilot 2026",
+      "relevant": [
+        {
+          "url": "https://news.example.com/cbdc-pilot",
+          "grade": 2
+        },
+        {
+          "url": "https://opinion.example.com/programmable",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://payments.example.com/outlook",
+        "https://finance.example.net/stablecoins",
+        "https://banking.example.org/cross-border",
+        "https://policy.example.org/payments-privacy",
+        "https://banking.example.org/deposits",
+        "https://payments.example.com/merchant-costs"
+      ]
+    },
+    "synthesis-heat-pump-vs-gas": {
+      "query": "compare heat pump and gas furnace lifetime cost",
+      "relevant": [
+        {
+          "url": "https://analysis.example.org/heating-lifetime",
+          "grade": 2
+        },
+        {
+          "url": "https://energy.example.org/hp-install",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://hvac.example.com/furnace",
+        "https://utility.example.net/tariffs",
+        "https://energy.example.org/gas-prices",
+        "https://gov.example.org/insulation",
+        "https://hvac.example.com/hp-service",
+        "https://gov.example.org/furnace-standard"
+      ]
+    },
+    "privacy-private-search": {
+      "query": "private search engine that does not log queries",
+      "relevant": [
+        {
+          "url": "https://privacy.example.org/search-no-logs",
+          "grade": 2
+        },
+        {
+          "url": "https://privacy.example.org/trackers",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://ads.example.com/search-ads",
+        "https://browser.example.org/private-mode",
+        "https://vpn.example.net/logs",
+        "https://policy.example.org/cookies",
+        "https://data.example.org/profiles",
+        "https://policy.example.org/access"
+      ]
+    },
+    "archive-mars-orbiter": {
+      "query": "1998 Mars Climate Orbiter failure report archive",
+      "relevant": [
+        {
+          "url": "https://archive.example.gov/mco-report",
+          "grade": 2
+        },
+        {
+          "url": "https://nasa.example.gov/navigation",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://nasa.example.gov/mars",
+        "https://engineering.example.org/units",
+        "https://nasa.example.gov/assurance",
+        "https://nasa.example.gov/dsn",
+        "https://engineering.example.org/flight-units",
+        "https://nasa.example.gov/mpl"
+      ]
+    },
+    "semantic-distillation-paper": {
+      "query": "papers similar to knowledge distillation",
+      "relevant": [
+        {
+          "url": "https://papers.example.org/distillation",
+          "grade": 2
+        },
+        {
+          "url": "https://papers.example.org/self-distill",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://papers.example.org/teacher-student",
+        "https://papers.example.org/pruning",
+        "https://papers.example.org/quantisation",
+        "https://papers.example.org/dataset-distill",
+        "https://papers.example.org/contrastive",
+        "https://papers.example.org/compressed-eval"
       ]
     }
   }

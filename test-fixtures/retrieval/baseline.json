@@ -1,22 +1,251 @@
 {
-  "version": 1,
+  "version": 2,
+  "reason": "Version 2 refresh after retopicking the semantic case away from the RAG evaluation query",
   "k": 5,
-  "corpus": 27,
+  "corpus": 38,
   "reconciled": {
-    "mean_precision": 0.498,
-    "mean_recall": 1,
-    "mrr": 0.972,
-    "ndcg": 0.943
+    "mean_precision": 0.461,
+    "mean_recall": 0.961,
+    "mrr": 0.934,
+    "ndcg": 0.902
   },
   "raw": {
-    "mean_precision": 0.463,
-    "mean_recall": 0.926,
-    "mrr": 0.633,
-    "ndcg": 0.698
+    "mean_precision": 0.378,
+    "mean_recall": 0.763,
+    "mrr": 0.554,
+    "ndcg": 0.532
+  },
+  "by_task_type": {
+    "academic": {
+      "corpus": 7,
+      "reconciled": {
+        "mean_precision": 0.36,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 0.992
+      },
+      "raw": {
+        "mean_precision": 0.36,
+        "mean_recall": 1,
+        "mrr": 0.488,
+        "ndcg": 0.617
+      }
+    },
+    "archive": {
+      "corpus": 3,
+      "reconciled": {
+        "mean_precision": 0.4,
+        "mean_recall": 0.833,
+        "mrr": 1,
+        "ndcg": 0.942
+      },
+      "raw": {
+        "mean_precision": 0.4,
+        "mean_recall": 0.833,
+        "mrr": 0.667,
+        "ndcg": 0.602
+      }
+    },
+    "code": {
+      "corpus": 4,
+      "reconciled": {
+        "mean_precision": 0.492,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 0.922
+      },
+      "raw": {
+        "mean_precision": 0.392,
+        "mean_recall": 0.75,
+        "mrr": 0.5,
+        "ndcg": 0.467
+      }
+    },
+    "definition": {
+      "corpus": 1,
+      "reconciled": {
+        "mean_precision": 0.4,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 0.945
+      },
+      "raw": {
+        "mean_precision": 0.2,
+        "mean_recall": 0.5,
+        "mrr": 0.333,
+        "ndcg": 0.138
+      }
+    },
+    "encyclopedia": {
+      "corpus": 2,
+      "reconciled": {
+        "mean_precision": 0.433,
+        "mean_recall": 0.75,
+        "mrr": 0.625,
+        "ndcg": 0.678
+      },
+      "raw": {
+        "mean_precision": 0.433,
+        "mean_recall": 0.75,
+        "mrr": 0.75,
+        "ndcg": 0.587
+      }
+    },
+    "financial": {
+      "corpus": 3,
+      "reconciled": {
+        "mean_precision": 0.578,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 0.932
+      },
+      "raw": {
+        "mean_precision": 0.511,
+        "mean_recall": 0.833,
+        "mrr": 0.778,
+        "ndcg": 0.804
+      }
+    },
+    "general_web": {
+      "corpus": 5,
+      "reconciled": {
+        "mean_precision": 0.577,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 0.9
+      },
+      "raw": {
+        "mean_precision": 0.467,
+        "mean_recall": 0.8,
+        "mrr": 0.667,
+        "ndcg": 0.691
+      }
+    },
+    "location": {
+      "corpus": 1,
+      "reconciled": {
+        "mean_precision": 0.4,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 0.933
+      },
+      "raw": {
+        "mean_precision": 0,
+        "mean_recall": 0,
+        "mrr": 0,
+        "ndcg": 0
+      }
+    },
+    "news": {
+      "corpus": 3,
+      "reconciled": {
+        "mean_precision": 0.578,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 0.978
+      },
+      "raw": {
+        "mean_precision": 0.444,
+        "mean_recall": 0.667,
+        "mrr": 0.5,
+        "ndcg": 0.529
+      }
+    },
+    "privacy_critical": {
+      "corpus": 1,
+      "reconciled": {
+        "mean_precision": 0.2,
+        "mean_recall": 0.5,
+        "mrr": 0.5,
+        "ndcg": 0.521
+      },
+      "raw": {
+        "mean_precision": 0,
+        "mean_recall": 0,
+        "mrr": 0,
+        "ndcg": 0
+      }
+    },
+    "semantic": {
+      "corpus": 2,
+      "reconciled": {
+        "mean_precision": 0.575,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 0.893
+      },
+      "raw": {
+        "mean_precision": 0.475,
+        "mean_recall": 0.75,
+        "mrr": 0.6,
+        "ndcg": 0.545
+      }
+    },
+    "small_web": {
+      "corpus": 1,
+      "reconciled": {
+        "mean_precision": 0.4,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 1
+      },
+      "raw": {
+        "mean_precision": 0.2,
+        "mean_recall": 0.5,
+        "mrr": 1,
+        "ndcg": 0.275
+      }
+    },
+    "structured_fact": {
+      "corpus": 2,
+      "reconciled": {
+        "mean_precision": 0.45,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 0.982
+      },
+      "raw": {
+        "mean_precision": 0.35,
+        "mean_recall": 0.75,
+        "mrr": 0.35,
+        "ndcg": 0.369
+      }
+    },
+    "synthesis": {
+      "corpus": 3,
+      "reconciled": {
+        "mean_precision": 0.383,
+        "mean_recall": 1,
+        "mrr": 0.583,
+        "ndcg": 0.697
+      },
+      "raw": {
+        "mean_precision": 0.317,
+        "mean_recall": 0.833,
+        "mrr": 0.583,
+        "ndcg": 0.446
+      }
+    }
+  },
+  "fusion": {
+    "corpus": 3,
+    "fused": {
+      "mean_precision": 0.2,
+      "mean_recall": 0.667,
+      "mrr": 0.4,
+      "ndcg": 0.361
+    },
+    "first_provider": {
+      "mean_precision": 0.133,
+      "mean_recall": 0.5,
+      "mrr": 0.222,
+      "ndcg": 0.304
+    }
   },
   "cases": [
     {
       "id": "ev-battery-range",
+      "task_type": "general_web",
       "precision_at_k": 0.75,
       "recall_at_k": 1,
       "mrr": 1,
@@ -26,15 +255,17 @@
     },
     {
       "id": "rag-evaluation",
-      "precision_at_k": 0.5,
+      "task_type": "semantic",
+      "precision_at_k": 0.75,
       "recall_at_k": 1,
       "mrr": 1,
-      "ndcg_at_k": 0.7967075809905066,
+      "ndcg_at_k": 0.8213137146137828,
       "returned": 4,
-      "relevant": 2
+      "relevant": 3
     },
     {
       "id": "klimawandel-de",
+      "task_type": "general_web",
       "precision_at_k": 0.6666666666666666,
       "recall_at_k": 1,
       "mrr": 1,
@@ -44,6 +275,7 @@
     },
     {
       "id": "cjk-semiconductor",
+      "task_type": "general_web",
       "precision_at_k": 0.6666666666666666,
       "recall_at_k": 1,
       "mrr": 1,
@@ -53,6 +285,7 @@
     },
     {
       "id": "ru-ai-regulation",
+      "task_type": "news",
       "precision_at_k": 0.6666666666666666,
       "recall_at_k": 1,
       "mrr": 1,
@@ -62,6 +295,7 @@
     },
     {
       "id": "aspirin-prevention",
+      "task_type": "academic",
       "precision_at_k": 0.6666666666666666,
       "recall_at_k": 1,
       "mrr": 1,
@@ -71,6 +305,7 @@
     },
     {
       "id": "hagia-sophia",
+      "task_type": "encyclopedia",
       "precision_at_k": 0.6666666666666666,
       "recall_at_k": 1,
       "mrr": 1,
@@ -80,6 +315,7 @@
     },
     {
       "id": "sec-risk-factors",
+      "task_type": "financial",
       "precision_at_k": 0.6666666666666666,
       "recall_at_k": 1,
       "mrr": 1,
@@ -89,6 +325,7 @@
     },
     {
       "id": "rust-tokio",
+      "task_type": "code",
       "precision_at_k": 0.6666666666666666,
       "recall_at_k": 1,
       "mrr": 1,
@@ -98,6 +335,7 @@
     },
     {
       "id": "central-bank-rates",
+      "task_type": "financial",
       "precision_at_k": 0.6666666666666666,
       "recall_at_k": 1,
       "mrr": 1,
@@ -107,6 +345,7 @@
     },
     {
       "id": "graph-db-tradeoffs",
+      "task_type": "code",
       "precision_at_k": 0.4,
       "recall_at_k": 1,
       "mrr": 1,
@@ -116,6 +355,7 @@
     },
     {
       "id": "battery-chemistry",
+      "task_type": "academic",
       "precision_at_k": 0.25,
       "recall_at_k": 1,
       "mrr": 1,
@@ -125,6 +365,7 @@
     },
     {
       "id": "transformer-interpretability",
+      "task_type": "academic",
       "precision_at_k": 0.5,
       "recall_at_k": 1,
       "mrr": 1,
@@ -134,6 +375,7 @@
     },
     {
       "id": "water-scarcity-policy",
+      "task_type": "synthesis",
       "precision_at_k": 0.25,
       "recall_at_k": 1,
       "mrr": 0.25,
@@ -143,6 +385,7 @@
     },
     {
       "id": "rust-async-runtime",
+      "task_type": "code",
       "precision_at_k": 0.5,
       "recall_at_k": 1,
       "mrr": 1,
@@ -152,6 +395,7 @@
     },
     {
       "id": "food-label-regulation",
+      "task_type": "news",
       "precision_at_k": 0.6666666666666666,
       "recall_at_k": 1,
       "mrr": 1,
@@ -161,6 +405,7 @@
     },
     {
       "id": "grid-interconnection-queue",
+      "task_type": "structured_fact",
       "precision_at_k": 0.5,
       "recall_at_k": 1,
       "mrr": 1,
@@ -170,6 +415,7 @@
     },
     {
       "id": "museum-provenance",
+      "task_type": "archive",
       "precision_at_k": 0.5,
       "recall_at_k": 1,
       "mrr": 1,
@@ -179,6 +425,7 @@
     },
     {
       "id": "coral-bleaching-thresholds",
+      "task_type": "academic",
       "precision_at_k": 0.5,
       "recall_at_k": 1,
       "mrr": 1,
@@ -188,6 +435,7 @@
     },
     {
       "id": "procurement-ai-clauses",
+      "task_type": "synthesis",
       "precision_at_k": 0.5,
       "recall_at_k": 1,
       "mrr": 1,
@@ -197,6 +445,7 @@
     },
     {
       "id": "heat-pump-cold-climate",
+      "task_type": "general_web",
       "precision_at_k": 0.4,
       "recall_at_k": 1,
       "mrr": 1,
@@ -206,6 +455,7 @@
     },
     {
       "id": "coral-restoration-costs",
+      "task_type": "academic",
       "precision_at_k": 0.2,
       "recall_at_k": 1,
       "mrr": 1,
@@ -215,6 +465,7 @@
     },
     {
       "id": "grid-storage-arbitrage",
+      "task_type": "financial",
       "precision_at_k": 0.4,
       "recall_at_k": 1,
       "mrr": 1,
@@ -224,6 +475,7 @@
     },
     {
       "id": "vaccine-cold-chain",
+      "task_type": "academic",
       "precision_at_k": 0.2,
       "recall_at_k": 1,
       "mrr": 1,
@@ -233,6 +485,7 @@
     },
     {
       "id": "school-air-quality",
+      "task_type": "general_web",
       "precision_at_k": 0.4,
       "recall_at_k": 1,
       "mrr": 1,
@@ -242,6 +495,7 @@
     },
     {
       "id": "microplastics-drinking-water",
+      "task_type": "academic",
       "precision_at_k": 0.2,
       "recall_at_k": 1,
       "mrr": 1,
@@ -251,12 +505,123 @@
     },
     {
       "id": "bin-pdf-rejection",
+      "task_type": "archive",
       "precision_at_k": 0.5,
       "recall_at_k": 1,
       "mrr": 1,
       "ndcg_at_k": 1,
       "returned": 2,
       "relevant": 1
+    },
+    {
+      "id": "small-web-compost",
+      "task_type": "small_web",
+      "precision_at_k": 0.4,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1,
+      "returned": 8,
+      "relevant": 2
+    },
+    {
+      "id": "encyclopedia-compass",
+      "task_type": "encyclopedia",
+      "precision_at_k": 0.2,
+      "recall_at_k": 0.5,
+      "mrr": 0.25,
+      "ndcg_at_k": 0.35583989829307827,
+      "returned": 8,
+      "relevant": 2
+    },
+    {
+      "id": "definition-heteroscedasticity",
+      "task_type": "definition",
+      "precision_at_k": 0.4,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 0.944847956559586,
+      "returned": 8,
+      "relevant": 2
+    },
+    {
+      "id": "structured-fact-reykjavik-population",
+      "task_type": "structured_fact",
+      "precision_at_k": 0.4,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 0.9639404333166532,
+      "returned": 8,
+      "relevant": 2
+    },
+    {
+      "id": "location-central-station-coffee",
+      "task_type": "location",
+      "precision_at_k": 0.4,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 0.9327783893101107,
+      "returned": 8,
+      "relevant": 2
+    },
+    {
+      "id": "code-rust-select-cancellation",
+      "task_type": "code",
+      "precision_at_k": 0.4,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 0.6885288809404666,
+      "returned": 8,
+      "relevant": 2
+    },
+    {
+      "id": "news-cbdc-pilot",
+      "task_type": "news",
+      "precision_at_k": 0.4,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 0.9327783893101107,
+      "returned": 8,
+      "relevant": 2
+    },
+    {
+      "id": "semantic-distillation-paper",
+      "task_type": "semantic",
+      "precision_at_k": 0.4,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 0.9639404333166532,
+      "returned": 8,
+      "relevant": 2
+    },
+    {
+      "id": "synthesis-heat-pump-vs-gas",
+      "task_type": "synthesis",
+      "precision_at_k": 0.4,
+      "recall_at_k": 1,
+      "mrr": 0.5,
+      "ndcg_at_k": 0.6590018048024133,
+      "returned": 8,
+      "relevant": 2
+    },
+    {
+      "id": "privacy-private-search",
+      "task_type": "privacy_critical",
+      "precision_at_k": 0.2,
+      "recall_at_k": 0.5,
+      "mrr": 0.5,
+      "ndcg_at_k": 0.52129602861432,
+      "returned": 8,
+      "relevant": 2
+    },
+    {
+      "id": "archive-mars-orbiter",
+      "task_type": "archive",
+      "precision_at_k": 0.2,
+      "recall_at_k": 0.5,
+      "mrr": 1,
+      "ndcg_at_k": 0.8262346571285599,
+      "returned": 8,
+      "relevant": 2
     }
   ]
 }

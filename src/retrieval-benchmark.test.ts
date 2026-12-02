@@ -3,7 +3,9 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  coverageGaps,
   runBenchmark,
+  runFusionBenchmark,
   scoreCase,
   ndcgAtK,
   normalizeUrl,
@@ -16,7 +18,7 @@ const fixture = JSON.parse(
 ) as { k: number; queries: RetrievalCase[] };
 const baseline = JSON.parse(
   readFileSync(join(ROOT, "test-fixtures", "retrieval", "baseline.json"), "utf-8"),
-) as ReturnType<typeof runBenchmark> & { version: number; corpus: number };
+) as ReturnType<typeof runBenchmark> & { version: number; corpus: number; reason?: string };
 
 describe("retrieval metric math (REQ-130)", () => {
   const judgments = [
@@ -70,7 +72,8 @@ describe("retrieval benchmark floor (REQ-130)", () => {
 describe("retrieval baseline binding (F-R5-F-2)", () => {  const report = runBenchmark(fixture.queries, fixture.k);
 
   it("binds the recorded baseline to the corpus, k, and case set it measured", () => {
-    expect(baseline.version).toBe(1);
+    expect(baseline.version).toBe(2);
+    expect(baseline.reason).toBeTruthy();
     expect(baseline.k).toBe(fixture.k);
     expect(baseline.corpus).toBe(fixture.queries.length);
     expect(baseline.cases).toHaveLength(fixture.queries.length);
@@ -81,12 +84,53 @@ describe("retrieval baseline binding (F-R5-F-2)", () => {  const report = runBen
     expect(baseline.raw).toEqual(report.raw);
   });
 
+  it("records the per-task aggregates and the fusion control it measured", () => {
+    expect(baseline.by_task_type).toEqual(report.by_task_type);
+    expect(baseline.fusion).toEqual(report.fusion);
+  });
+
   // REQ-130 falsifiability: recall@k can fall, and reconciliation is what lifts
   // it. Comparing the report's own aggregates proves the metric moves without
   // degrading the corpus to manufacture a failure.
   it("proves recall can fall by comparing raw order against reconciliation", () => {
     expect(report.raw.mean_recall).toBeLessThan(report.reconciled.mean_recall);
     expect(report.reconciled.mean_recall).toBeGreaterThanOrEqual(baseline.reconciled.mean_recall - 0.001);
+  });
+});
+
+// @implements REQ-130 per-task-coverage
+describe("retrieval corpus covers every search task type (REQ-130)", () => {
+  const shipped = JSON.parse(readFileSync(join(ROOT, "config.json"), "utf-8")) as {
+    dispatch: Record<string, string[]>;
+  };
+  // content_fetch is a page-reading chain, not a search task type.
+  const taskTypes = Object.keys(shipped.dispatch).filter((type) => type !== "content_fetch");
+
+  it("gives every search task type at least one wide case", () => {
+    expect(taskTypes.length).toBe(14);
+    expect(coverageGaps(fixture.queries, taskTypes)).toEqual([]);
+  });
+
+  it("reports an aggregate for every task type in the corpus", () => {
+    const report = runBenchmark(fixture.queries, fixture.k);
+    expect(Object.keys(report.by_task_type).sort()).toEqual([...taskTypes].sort());
+  });
+});
+
+// @implements REQ-130 fusion-measurement
+describe("fusion benchmark (REQ-130)", () => {
+  const report = runBenchmark(fixture.queries, fixture.k);
+
+  it("scores the fused order above the first provider's order", () => {
+    expect(report.fusion).not.toBeNull();
+    expect(report.fusion!.corpus).toBeGreaterThan(0);
+    expect(report.fusion!.fused.mrr).toBeGreaterThan(report.fusion!.first_provider.mrr);
+  });
+
+  it("lowers the score when reciprocal-rank consensus is dropped", () => {
+    const mutated = runFusionBenchmark(fixture.queries, fixture.k, { consensus: false });
+    expect(mutated!.fused.mrr).toBe(report.fusion!.first_provider.mrr);
+    expect(mutated!.fused.mrr).toBeLessThan(report.fusion!.fused.mrr);
   });
 });
 

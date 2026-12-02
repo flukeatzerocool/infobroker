@@ -48,7 +48,8 @@
           "url": "https://news.example.net/charging",
           "snippet": "New fast-charging stations reduce downtime on long trips."
         }
-      ]
+      ],
+      "task_type": "general_web"
     },
     {
       "id": "rag-evaluation",
@@ -61,6 +62,10 @@
         },
         {
           "url": "https://aclanthology.example.org/rag-survey",
+          "grade": 1
+        },
+        {
+          "url": "https://blog.example.org/rag-pitfalls",
           "grade": 1
         }
       ],
@@ -85,7 +90,8 @@
           "url": "https://blog.example.org/rag-pitfalls",
           "snippet": "Common mistakes when measuring retrieval and generation quality."
         }
-      ]
+      ],
+      "task_type": "semantic"
     },
     {
       "id": "klimawandel-de",
@@ -117,7 +123,8 @@
           "url": "https://wetter.example.de/morgen",
           "snippet": "Regen und k\u00fchle Temperaturen am Wochenende."
         }
-      ]
+      ],
+      "task_type": "general_web"
     },
     {
       "id": "cjk-semiconductor",
@@ -149,7 +156,8 @@
           "url": "https://jp.example.net/weather",
           "snippet": "\u5168\u56fd\u7684\u306b\u6674\u308c\u3001\u6c17\u6e29\u306f\u5e73\u5e74\u4e26\u307f\u3002"
         }
-      ]
+      ],
+      "task_type": "general_web"
     },
     {
       "id": "ru-ai-regulation",
@@ -181,7 +189,8 @@
           "url": "https://ru.example.net/weather",
           "snippet": "\u041e\u0436\u0438\u0434\u0430\u0435\u0442\u0441\u044f \u0441\u043e\u043b\u043d\u0435\u0447\u043d\u0430\u044f \u043f\u043e\u0433\u043e\u0434\u0430."
         }
-      ]
+      ],
+      "task_type": "news"
     },
     {
       "id": "aspirin-prevention",
@@ -213,7 +222,8 @@
           "url": "https://health.example.net/headache",
           "snippet": "Over-the-counter pain relief for headaches."
         }
-      ]
+      ],
+      "task_type": "academic"
     },
     {
       "id": "hagia-sophia",
@@ -245,7 +255,8 @@
           "url": "https://travel.example.net/istanbul",
           "snippet": "Where to eat and stay in Istanbul."
         }
-      ]
+      ],
+      "task_type": "encyclopedia"
     },
     {
       "id": "sec-risk-factors",
@@ -277,7 +288,8 @@
           "url": "https://finance.example.net/recap",
           "snippet": "Markets closed higher on Friday."
         }
-      ]
+      ],
+      "task_type": "financial"
     },
     {
       "id": "rust-tokio",
@@ -309,7 +321,8 @@
           "url": "https://code.example.net/python",
           "snippet": "Virtual environments and dependency pinning."
         }
-      ]
+      ],
+      "task_type": "code"
     },
     {
       "id": "central-bank-rates",
@@ -341,7 +354,8 @@
           "url": "https://sports.example.net/results",
           "snippet": "Weekend football scores."
         }
-      ]
+      ],
+      "task_type": "financial"
     },
     {
       "id": "graph-db-tradeoffs",
@@ -388,7 +402,8 @@
           "url": "https://db.example.org/graph-social",
           "snippet": "Traversal cost, fan-out, and sharding tradeoffs for social networks."
         }
-      ]
+      ],
+      "task_type": "code"
     },
     {
       "id": "battery-chemistry",
@@ -421,7 +436,8 @@
           "url": "https://energy.example.com/lfp-nmc",
           "snippet": "Energy density, cycle life, cost and thermal stability compared."
         }
-      ]
+      ],
+      "task_type": "academic"
     },
     {
       "id": "transformer-interpretability",
@@ -458,7 +474,8 @@
           "url": "https://arxiv.example.org/abs/probes",
           "snippet": "Linear probes recover syntactic structure from attention states."
         }
-      ]
+      ],
+      "task_type": "academic"
     },
     {
       "id": "water-scarcity-policy",
@@ -491,7 +508,8 @@
           "url": "https://policy.example.org/water",
           "snippet": "Comparing tariffs, quotas and restrictions."
         }
-      ]
+      ],
+      "task_type": "synthesis"
     },
     {
       "id": "rust-async-runtime",
@@ -514,7 +532,8 @@
           "url": "https://docs.example.org/rust-async",
           "snippet": "Waker, task and poll mechanics in an executor."
         }
-      ]
+      ],
+      "task_type": "code"
     },
     {
       "id": "food-label-regulation",
@@ -546,7 +565,8 @@
           "url": "https://health.example.org/labels",
           "snippet": "Evidence review of labelling schemes and reformulation."
         }
-      ]
+      ],
+      "task_type": "news"
     },
     {
       "id": "grid-interconnection-queue",
@@ -569,7 +589,8 @@
           "url": "https://energy.example.net/queue",
           "snippet": "Cluster studies and withdrawal penalties."
         }
-      ]
+      ],
+      "task_type": "structured_fact"
     },
     {
       "id": "museum-provenance",
@@ -592,7 +613,8 @@
           "url": "https://museum.example.org/provenance",
           "snippet": "Archival tracing and gaps in ownership records."
         }
-      ]
+      ],
+      "task_type": "archive"
     },
     {
       "id": "coral-bleaching-thresholds",
@@ -615,7 +637,8 @@
           "url": "https://marine.example.org/bleaching",
           "snippet": "Degree-heating weeks and mortality thresholds."
         }
-      ]
+      ],
+      "task_type": "academic"
     },
     {
       "id": "procurement-ai-clauses",
@@ -638,7 +661,8 @@
           "url": "https://legal.example.org/ai-clauses",
           "snippet": "Audit, liability and model-change clauses."
         }
-      ]
+      ],
+      "task_type": "synthesis"
     },
     {
       "id": "heat-pump-cold-climate",
@@ -658,47 +682,135 @@
         {
           "title": "Boiler efficiency ratings",
           "url": "https://hvac.example.net/boilers",
-          "snippet": "Seasonal efficiency of condensing boilers."
+          "snippet": "Seasonal efficiency of condensing boilers.",
+          "source_type": "web_search"
         },
         {
           "title": "Home insulation grants",
           "url": "https://gov.example.org/insulation",
-          "snippet": "Grant thresholds for cavity and solid walls."
+          "snippet": "Grant thresholds for cavity and solid walls.",
+          "source_type": "web_search"
         },
         {
           "title": "Refrigerant phase-out",
           "url": "https://hvac.example.net/refrigerant",
-          "snippet": "F-gas rules and replacement schedules."
+          "snippet": "F-gas rules and replacement schedules.",
+          "source_type": "web_search"
         },
         {
           "title": "Solar thermal payback",
           "url": "https://energy.example.com/solar-thermal",
-          "snippet": "Payback periods by climate zone."
+          "snippet": "Payback periods by climate zone.",
+          "source_type": "web_search"
         },
         {
           "title": "Smart thermostat review",
           "url": "https://gadget.example.com/thermostat",
-          "snippet": "A review of programmable thermostats."
+          "snippet": "A review of programmable thermostats.",
+          "source_type": "web_search"
         },
         {
           "title": "Cold-climate heat pumps",
           "url": "https://energy.example.org/heat-pump-cold",
-          "snippet": "Capacity retention and defrost cycles below -10C."
+          "snippet": "Capacity retention and defrost cycles below -10C.",
+          "source_type": "web_search"
         },
         {
           "title": "District heating networks",
           "url": "https://city.example.net/district",
-          "snippet": "Network economics for dense housing."
+          "snippet": "Network economics for dense housing.",
+          "source_type": "web_search"
         },
         {
           "title": "Cold weather operation",
           "url": "https://hvac.example.com/cold-weather",
-          "snippet": "Field data on heat pump output in freezing conditions."
+          "snippet": "Field data on heat pump output in freezing conditions.",
+          "source_type": "web_search"
         },
         {
           "title": "Heat pump noise complaints",
           "url": "https://news.example.com/noise",
-          "snippet": "Planning disputes over outdoor unit noise."
+          "snippet": "Planning disputes over outdoor unit noise.",
+          "source_type": "web_search"
+        }
+      ],
+      "task_type": "general_web",
+      "groups": [
+        {
+          "provider": "alpha",
+          "results": [
+            {
+              "title": "Boiler efficiency ratings",
+              "url": "https://hvac.example.net/boilers",
+              "snippet": "Seasonal efficiency of condensing boilers.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Home insulation grants",
+              "url": "https://gov.example.org/insulation",
+              "snippet": "Grant thresholds for cavity and solid walls.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Refrigerant phase-out",
+              "url": "https://hvac.example.net/refrigerant",
+              "snippet": "F-gas rules and replacement schedules.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Solar thermal payback",
+              "url": "https://energy.example.com/solar-thermal",
+              "snippet": "Payback periods by climate zone.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Smart thermostat review",
+              "url": "https://gadget.example.com/thermostat",
+              "snippet": "A review of programmable thermostats.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Cold-climate heat pumps",
+              "url": "https://energy.example.org/heat-pump-cold",
+              "snippet": "Capacity retention and defrost cycles below -10C.",
+              "source_type": "web_search"
+            }
+          ]
+        },
+        {
+          "provider": "beta",
+          "results": [
+            {
+              "title": "Cold-climate heat pumps",
+              "url": "https://energy.example.org/heat-pump-cold",
+              "snippet": "Capacity retention and defrost cycles below -10C.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "District heating networks",
+              "url": "https://city.example.net/district",
+              "snippet": "Network economics for dense housing.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Cold weather operation",
+              "url": "https://hvac.example.com/cold-weather",
+              "snippet": "Field data on heat pump output in freezing conditions.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Boiler efficiency ratings",
+              "url": "https://hvac.example.net/boilers",
+              "snippet": "Seasonal efficiency of condensing boilers.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Home insulation grants",
+              "url": "https://gov.example.org/insulation",
+              "snippet": "Grant thresholds for cavity and solid walls.",
+              "source_type": "web_search"
+            }
+          ]
         }
       ]
     },
@@ -716,42 +828,129 @@
         {
           "title": "Dive tourism revenue",
           "url": "https://tourism.example.com/dive",
-          "snippet": "Reef tourism receipts by region."
+          "snippet": "Reef tourism receipts by region.",
+          "source_type": "web_search"
         },
         {
           "title": "Nursery propagation methods",
           "url": "https://marine.example.net/nursery",
-          "snippet": "Coral fragment growth rates."
+          "snippet": "Coral fragment growth rates.",
+          "source_type": "web_search"
         },
         {
           "title": "Restoration cost per hectare",
           "url": "https://marine.example.org/restoration-costs",
-          "snippet": "Costed projects across three reef systems."
+          "snippet": "Costed projects across three reef systems.",
+          "source_type": "web_search"
         },
         {
           "title": "Fish stock assessments",
           "url": "https://fisheries.example.org/stock",
-          "snippet": "Quota advice for reef species."
+          "snippet": "Quota advice for reef species.",
+          "source_type": "web_search"
         },
         {
           "title": "Bleaching monitoring",
           "url": "https://marine.example.org/bleaching",
-          "snippet": "Degree-heating week records."
+          "snippet": "Degree-heating week records.",
+          "source_type": "web_search"
         },
         {
           "title": "Marine protected areas",
           "url": "https://policy.example.net/mpa",
-          "snippet": "Enforcement costs and outcomes."
+          "snippet": "Enforcement costs and outcomes.",
+          "source_type": "web_search"
         },
         {
           "title": "Artificial reef structures",
           "url": "https://engineering.example.com/reef",
-          "snippet": "Concrete module deployment."
+          "snippet": "Concrete module deployment.",
+          "source_type": "web_search"
         },
         {
           "title": "Volunteer diver programmes",
           "url": "https://ngo.example.org/volunteers",
-          "snippet": "Programme logistics and funding."
+          "snippet": "Programme logistics and funding.",
+          "source_type": "web_search"
+        }
+      ],
+      "task_type": "academic",
+      "groups": [
+        {
+          "provider": "alpha",
+          "results": [
+            {
+              "title": "Dive tourism revenue",
+              "url": "https://tourism.example.com/dive",
+              "snippet": "Reef tourism receipts by region.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Nursery propagation methods",
+              "url": "https://marine.example.net/nursery",
+              "snippet": "Coral fragment growth rates.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Restoration cost per hectare",
+              "url": "https://marine.example.org/restoration-costs",
+              "snippet": "Costed projects across three reef systems.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Fish stock assessments",
+              "url": "https://fisheries.example.org/stock",
+              "snippet": "Quota advice for reef species.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Bleaching monitoring",
+              "url": "https://marine.example.org/bleaching",
+              "snippet": "Degree-heating week records.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Marine protected areas",
+              "url": "https://policy.example.net/mpa",
+              "snippet": "Enforcement costs and outcomes.",
+              "source_type": "web_search"
+            }
+          ]
+        },
+        {
+          "provider": "beta",
+          "results": [
+            {
+              "title": "Marine protected areas",
+              "url": "https://policy.example.net/mpa",
+              "snippet": "Enforcement costs and outcomes.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Artificial reef structures",
+              "url": "https://engineering.example.com/reef",
+              "snippet": "Concrete module deployment.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Volunteer diver programmes",
+              "url": "https://ngo.example.org/volunteers",
+              "snippet": "Programme logistics and funding.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Dive tourism revenue",
+              "url": "https://tourism.example.com/dive",
+              "snippet": "Reef tourism receipts by region.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Nursery propagation methods",
+              "url": "https://marine.example.net/nursery",
+              "snippet": "Coral fragment growth rates.",
+              "source_type": "web_search"
+            }
+          ]
         }
       ]
     },
@@ -773,47 +972,135 @@
         {
           "title": "Capacity market rules",
           "url": "https://markets.example.net/capacity",
-          "snippet": "Auction parameters and de-rating."
+          "snippet": "Auction parameters and de-rating.",
+          "source_type": "web_search"
         },
         {
           "title": "Ancillary service prices",
           "url": "https://markets.example.org/ancillary",
-          "snippet": "Frequency response clearing prices."
+          "snippet": "Frequency response clearing prices.",
+          "source_type": "web_search"
         },
         {
           "title": "Revenue stacking",
           "url": "https://energy.example.net/revenue-stack",
-          "snippet": "How wholesale, capacity and ancillary revenues combine."
+          "snippet": "How wholesale, capacity and ancillary revenues combine.",
+          "source_type": "web_search"
         },
         {
           "title": "Lithium price outlook",
           "url": "https://materials.example.com/lithium",
-          "snippet": "Supply and demand forecasts."
+          "snippet": "Supply and demand forecasts.",
+          "source_type": "web_search"
         },
         {
           "title": "Interconnection delays",
           "url": "https://grid.example.org/queues",
-          "snippet": "Queue durations by region."
+          "snippet": "Queue durations by region.",
+          "source_type": "web_search"
         },
         {
           "title": "Arbitrage spreads",
           "url": "https://markets.example.org/arbitrage",
-          "snippet": "Daily price spreads in four markets."
+          "snippet": "Daily price spreads in four markets.",
+          "source_type": "web_search"
         },
         {
           "title": "Fire safety standards",
           "url": "https://standards.example.net/bess",
-          "snippet": "Thermal runaway testing requirements."
+          "snippet": "Thermal runaway testing requirements.",
+          "source_type": "web_search"
         },
         {
           "title": "Degradation curves",
           "url": "https://materials.example.net/degradation",
-          "snippet": "Capacity fade by chemistry and cycle count."
+          "snippet": "Capacity fade by chemistry and cycle count.",
+          "source_type": "web_search"
         },
         {
           "title": "Ofgem licensing",
           "url": "https://regulator.example.org/licence",
-          "snippet": "Licence conditions for storage operators."
+          "snippet": "Licence conditions for storage operators.",
+          "source_type": "web_search"
+        }
+      ],
+      "task_type": "financial",
+      "groups": [
+        {
+          "provider": "alpha",
+          "results": [
+            {
+              "title": "Capacity market rules",
+              "url": "https://markets.example.net/capacity",
+              "snippet": "Auction parameters and de-rating.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Ancillary service prices",
+              "url": "https://markets.example.org/ancillary",
+              "snippet": "Frequency response clearing prices.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Revenue stacking",
+              "url": "https://energy.example.net/revenue-stack",
+              "snippet": "How wholesale, capacity and ancillary revenues combine.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Lithium price outlook",
+              "url": "https://materials.example.com/lithium",
+              "snippet": "Supply and demand forecasts.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Interconnection delays",
+              "url": "https://grid.example.org/queues",
+              "snippet": "Queue durations by region.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Arbitrage spreads",
+              "url": "https://markets.example.org/arbitrage",
+              "snippet": "Daily price spreads in four markets.",
+              "source_type": "web_search"
+            }
+          ]
+        },
+        {
+          "provider": "beta",
+          "results": [
+            {
+              "title": "Arbitrage spreads",
+              "url": "https://markets.example.org/arbitrage",
+              "snippet": "Daily price spreads in four markets.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Fire safety standards",
+              "url": "https://standards.example.net/bess",
+              "snippet": "Thermal runaway testing requirements.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Degradation curves",
+              "url": "https://materials.example.net/degradation",
+              "snippet": "Capacity fade by chemistry and cycle count.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Capacity market rules",
+              "url": "https://markets.example.net/capacity",
+              "snippet": "Auction parameters and de-rating.",
+              "source_type": "web_search"
+            },
+            {
+              "title": "Ancillary service prices",
+              "url": "https://markets.example.org/ancillary",
+              "snippet": "Frequency response clearing prices.",
+              "source_type": "web_search"
+            }
+          ]
         }
       ]
     },
@@ -868,7 +1155,8 @@
           "url": "https://devices.example.com/loggers",
           "snippet": "Logger accuracy and calibration."
         }
-      ]
+      ],
+      "task_type": "academic"
     },
     {
       "id": "school-air-quality",
@@ -925,7 +1213,8 @@
           "url": "https://education.example.org/workload",
           "snippet": "Survey of hours worked."
         }
-      ]
+      ],
+      "task_type": "general_web"
     },
     {
       "id": "microplastics-drinking-water",
@@ -978,7 +1267,8 @@
           "url": "https://water.example.net/algae",
           "snippet": "Toxin removal options."
         }
-      ]
+      ],
+      "task_type": "academic"
     },
     {
       "id": "bin-pdf-rejection",
@@ -1005,6 +1295,714 @@
           "title": "2026 report (PDF)",
           "url": "https://content.example.org/binary-report.pdf",
           "snippet": "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nstream\n\u0000\u0001\u0002\u0003\nendstream"
+        }
+      ],
+      "task_type": "archive"
+    },
+    {
+      "id": "small-web-compost",
+      "query": "community compost drop-off schedule",
+      "task_type": "small_web",
+      "judgments": [
+        {
+          "url": "https://waste.example.org/compost-sites",
+          "grade": 2
+        },
+        {
+          "url": "https://waste.example.org/compost",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "Regional waste authority compost programme",
+          "url": "https://waste.example.org/compost",
+          "snippet": "Curbside organics collection and drop-off sites by district.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Community garden newsletter archive",
+          "url": "https://gardens.example.net/letters",
+          "snippet": "Volunteer rotas and seasonal planting notes.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Bokashi bin instructions",
+          "url": "https://home.example.com/bokashi",
+          "snippet": "Fermenting kitchen scraps indoors.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Municipal green bin rules",
+          "url": "https://city.example.org/green-bin",
+          "snippet": "What belongs in the green bin and what does not.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Backyard pile turning guide",
+          "url": "https://garden.example.net/pile",
+          "snippet": "Turning schedule and moisture checks.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Compost drop-off sites",
+          "url": "https://waste.example.org/compost-sites",
+          "snippet": "Opening hours for the four neighbourhood drop-off yards.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Worm farm starter kit review",
+          "url": "https://shop.example.com/worm-kit",
+          "snippet": "Capacity and cost of a household worm farm.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "School composting grants",
+          "url": "https://edu.example.org/grants",
+          "snippet": "Funding rounds for school garden compost projects.",
+          "source_type": "web_search"
+        }
+      ]
+    },
+    {
+      "id": "encyclopedia-compass",
+      "query": "history of the magnetic compass",
+      "task_type": "encyclopedia",
+      "judgments": [
+        {
+          "url": "https://encyclopedia.example.org/compass",
+          "grade": 2
+        },
+        {
+          "url": "https://encyclopedia.example.org/navigation",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "Magnetism",
+          "url": "https://encyclopedia.example.org/magnetism",
+          "snippet": "Physical phenomenon underlying compass needles.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Navigation",
+          "url": "https://encyclopedia.example.org/navigation",
+          "snippet": "Methods for determining position and heading.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Seafaring in the Song dynasty",
+          "url": "https://encyclopedia.example.org/song-sea",
+          "snippet": "Maritime trade and ship technology.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Astrolabe",
+          "url": "https://encyclopedia.example.org/astrolabe",
+          "snippet": "An earlier instrument for celestial navigation.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Compass rose",
+          "url": "https://encyclopedia.example.org/compass-rose",
+          "snippet": "The graduated face of a compass card.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Magnetic compass",
+          "url": "https://encyclopedia.example.org/compass",
+          "snippet": "Its first recorded use in China and its spread to Europe.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Declination",
+          "url": "https://encyclopedia.example.org/declination",
+          "snippet": "The angle between magnetic and true north.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Gyrocompass",
+          "url": "https://encyclopedia.example.org/gyrocompass",
+          "snippet": "A non-magnetic heading reference for ships.",
+          "source_type": "web_search"
+        }
+      ]
+    },
+    {
+      "id": "definition-heteroscedasticity",
+      "query": "definition of heteroscedasticity",
+      "task_type": "definition",
+      "judgments": [
+        {
+          "url": "https://stats.example.org/heteroscedasticity",
+          "grade": 2
+        },
+        {
+          "url": "https://econometrics.example.net/robust-se",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "Homoscedasticity",
+          "url": "https://stats.example.org/homoscedasticity",
+          "snippet": "Constant error variance across observations.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Regression diagnostics",
+          "url": "https://stats.example.org/diagnostics",
+          "snippet": "Residual plots and influence measures.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Robust standard errors",
+          "url": "https://econometrics.example.net/robust-se",
+          "snippet": "Variance estimators that tolerate unequal error variance.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Anscombe residual plots",
+          "url": "https://stats.example.org/anscombe",
+          "snippet": "Four datasets with identical summaries and different shapes.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Weighted least squares",
+          "url": "https://stats.example.org/wls",
+          "snippet": "Estimation when error variance is known up to a scale.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Heteroscedasticity",
+          "url": "https://stats.example.org/heteroscedasticity",
+          "snippet": "When the variance of errors differs across observations.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Breusch-Pagan test",
+          "url": "https://econometrics.example.net/breusch-pagan",
+          "snippet": "A Lagrange multiplier test for non-constant variance.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "White test",
+          "url": "https://econometrics.example.net/white-test",
+          "snippet": "A general test for heteroscedasticity in regression.",
+          "source_type": "web_search"
+        }
+      ]
+    },
+    {
+      "id": "structured-fact-reykjavik-population",
+      "query": "population of Reykjavik 2025",
+      "task_type": "structured_fact",
+      "judgments": [
+        {
+          "url": "https://statice.example.is/reykjavik",
+          "grade": 2
+        },
+        {
+          "url": "https://nordic.example.org/cities",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "Iceland regional statistics",
+          "url": "https://statice.example.is/regions",
+          "snippet": "Population by municipality and year.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Capital region transport plan",
+          "url": "https://reykjavik.example.is/transport",
+          "snippet": "Commuting flows across the capital region.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Housing completions",
+          "url": "https://statice.example.is/housing",
+          "snippet": "Dwelling completions by postal code.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Municipal budget summary",
+          "url": "https://reykjavik.example.is/budget",
+          "snippet": "Expenditure per resident.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Nordic city comparisons",
+          "url": "https://nordic.example.org/cities",
+          "snippet": "Population and density across Nordic capitals.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Reykjavik population",
+          "url": "https://statice.example.is/reykjavik",
+          "snippet": "Resident count for the city at the start of 2025.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Urban growth boundary review",
+          "url": "https://reykjavik.example.is/growth",
+          "snippet": "Land supply and development zones.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Census methodology note",
+          "url": "https://statice.example.is/method",
+          "snippet": "How residents are counted between censuses.",
+          "source_type": "web_search"
+        }
+      ]
+    },
+    {
+      "id": "location-central-station-coffee",
+      "query": "coffee shops near Amsterdam Central Station",
+      "task_type": "location",
+      "judgments": [
+        {
+          "url": "https://amsterdam.example.nl/coffee-central",
+          "grade": 2
+        },
+        {
+          "url": "https://food.example.nl/market",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "Station retail directory",
+          "url": "https://ns.example.nl/stations/amsterdam",
+          "snippet": "Shops and services inside the station.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Tram network map",
+          "url": "https://gvb.example.nl/trams",
+          "snippet": "Routes serving the station forecourt.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Bicycle parking",
+          "url": "https://amsterdam.example.nl/fiets",
+          "snippet": "Storage capacity and opening hours.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Canal district walking tour",
+          "url": "https://tourism.example.nl/canals",
+          "snippet": "A route through the historic centre.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Ferry timetable",
+          "url": "https://gvb.example.nl/ferries",
+          "snippet": "Cross-river services from behind the station.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Coffee near Central Station",
+          "url": "https://amsterdam.example.nl/coffee-central",
+          "snippet": "Cafes within five minutes of the main entrance, with hours.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Hotel breakfast guide",
+          "url": "https://hotels.example.nl/breakfast",
+          "snippet": "Where guests can eat before checkout.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Market hall food stalls",
+          "url": "https://food.example.nl/market",
+          "snippet": "Stalls in the covered market north of the station.",
+          "source_type": "web_search"
+        }
+      ]
+    },
+    {
+      "id": "code-rust-select-cancellation",
+      "query": "rust tokio select cancellation safety",
+      "task_type": "code",
+      "judgments": [
+        {
+          "url": "https://tokio.example.org/macros/select",
+          "grade": 2
+        },
+        {
+          "url": "https://blog.example.net/cancel",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "Tokio tutorial: tasks",
+          "url": "https://tokio.example.org/tutorial/tasks",
+          "snippet": "Spawning and joining asynchronous tasks.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Async book: streams",
+          "url": "https://rust-lang.example.org/async/streams",
+          "snippet": "Combinators for asynchronous sequences.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Tower middleware",
+          "url": "https://tower.example.org/layers",
+          "snippet": "Composable request middleware.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Cancellation tokens compared",
+          "url": "https://blog.example.net/cancel",
+          "snippet": "Cooperative cancellation patterns across runtimes.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Tokio timers",
+          "url": "https://tokio.example.org/time",
+          "snippet": "Sleep, interval and timeout primitives.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "select! macro",
+          "url": "https://tokio.example.org/macros/select",
+          "snippet": "Branches that run concurrently, and which are cancel safe.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Graceful shutdown",
+          "url": "https://tokio.example.org/patterns/shutdown",
+          "snippet": "Draining work on shutdown signals.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Futures and pinning",
+          "url": "https://rust-lang.example.org/async/pin",
+          "snippet": "Why pinned futures are required for self-references.",
+          "source_type": "web_search"
+        }
+      ]
+    },
+    {
+      "id": "news-cbdc-pilot",
+      "query": "central bank digital currency pilot 2026",
+      "task_type": "news",
+      "judgments": [
+        {
+          "url": "https://news.example.com/cbdc-pilot",
+          "grade": 2
+        },
+        {
+          "url": "https://opinion.example.com/programmable",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "Payments industry outlook",
+          "url": "https://payments.example.com/outlook",
+          "snippet": "Card network volumes and fee trends.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Stablecoin regulation",
+          "url": "https://finance.example.net/stablecoins",
+          "snippet": "Reserve rules for tokenised deposits.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Cross-border settlement",
+          "url": "https://banking.example.org/cross-border",
+          "snippet": "Correspondent banking costs.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Privacy in digital payments",
+          "url": "https://policy.example.org/payments-privacy",
+          "snippet": "Data minimisation for retail payment records.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Retail deposit trends",
+          "url": "https://banking.example.org/deposits",
+          "snippet": "Household deposit behaviour by country.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "CBDC pilot enters second phase",
+          "url": "https://news.example.com/cbdc-pilot",
+          "snippet": "The central bank expands its pilot to merchant payments in 2026.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Programmable money debate",
+          "url": "https://opinion.example.com/programmable",
+          "snippet": "Arguments for and against restricted-use balances.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Merchant acceptance costs",
+          "url": "https://payments.example.com/merchant-costs",
+          "snippet": "Interchange and terminal costs for small retailers.",
+          "source_type": "web_search"
+        }
+      ]
+    },
+    {
+      "id": "semantic-distillation-paper",
+      "query": "papers similar to knowledge distillation",
+      "task_type": "semantic",
+      "judgments": [
+        {
+          "url": "https://papers.example.org/distillation",
+          "grade": 2
+        },
+        {
+          "url": "https://papers.example.org/self-distill",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "Teacher-student compression for speech models",
+          "url": "https://papers.example.org/teacher-student",
+          "snippet": "Sequence-level distillation for compact acoustic models."
+        },
+        {
+          "title": "Structured pruning of transformer layers",
+          "url": "https://papers.example.org/pruning",
+          "snippet": "Removing attention heads with minimal accuracy loss."
+        },
+        {
+          "title": "Post-training quantisation recipes",
+          "url": "https://papers.example.org/quantisation",
+          "snippet": "Eight-bit and four-bit weight quantisation without retraining."
+        },
+        {
+          "title": "Dataset distillation",
+          "url": "https://papers.example.org/dataset-distill",
+          "snippet": "Synthesising a small training set from a large one."
+        },
+        {
+          "title": "Self-distillation without a teacher",
+          "url": "https://papers.example.org/self-distill",
+          "snippet": "Using a model's own predictions as soft targets."
+        },
+        {
+          "title": "Knowledge distillation",
+          "url": "https://papers.example.org/distillation",
+          "snippet": "Soft-target supervision transfers knowledge from a large teacher to a smaller student."
+        },
+        {
+          "title": "Contrastive representation learning",
+          "url": "https://papers.example.org/contrastive",
+          "snippet": "Learning embeddings by pulling positive pairs together."
+        },
+        {
+          "title": "Evaluating compressed models",
+          "url": "https://papers.example.org/compressed-eval",
+          "snippet": "Benchmarks for accuracy and latency of compressed models."
+        }
+      ]
+    },
+    {
+      "id": "synthesis-heat-pump-vs-gas",
+      "query": "compare heat pump and gas furnace lifetime cost",
+      "task_type": "synthesis",
+      "judgments": [
+        {
+          "url": "https://analysis.example.org/heating-lifetime",
+          "grade": 2
+        },
+        {
+          "url": "https://energy.example.org/hp-install",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "Heat pump installation costs",
+          "url": "https://energy.example.org/hp-install",
+          "snippet": "Upfront equipment and labour by region.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Gas furnace replacement",
+          "url": "https://hvac.example.com/furnace",
+          "snippet": "Typical replacement cost and service life.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Electricity tariff trends",
+          "url": "https://utility.example.net/tariffs",
+          "snippet": "Residential rates over the last decade.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Natural gas price outlook",
+          "url": "https://energy.example.org/gas-prices",
+          "snippet": "Wholesale and retail price projections.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Home insulation upgrade",
+          "url": "https://gov.example.org/insulation",
+          "snippet": "Reducing demand before replacing a heating system.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Lifetime cost comparison",
+          "url": "https://analysis.example.org/heating-lifetime",
+          "snippet": "Total cost of ownership for heat pumps and gas furnaces across climates.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Heat pump maintenance",
+          "url": "https://hvac.example.com/hp-service",
+          "snippet": "Service intervals and expected repair costs.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Furnace efficiency standards",
+          "url": "https://gov.example.org/furnace-standard",
+          "snippet": "Minimum efficiency rules by year.",
+          "source_type": "web_search"
+        }
+      ]
+    },
+    {
+      "id": "privacy-private-search",
+      "query": "private search engine that does not log queries",
+      "task_type": "privacy_critical",
+      "judgments": [
+        {
+          "url": "https://privacy.example.org/search-no-logs",
+          "grade": 2
+        },
+        {
+          "url": "https://privacy.example.org/trackers",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "Search advertising explained",
+          "url": "https://ads.example.com/search-ads",
+          "snippet": "How sponsored results are ranked and billed.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Browser private mode",
+          "url": "https://browser.example.org/private-mode",
+          "snippet": "What local private browsing does and does not hide.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "VPN logging policies",
+          "url": "https://vpn.example.net/logs",
+          "snippet": "Retention practices across providers.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Cookie consent rules",
+          "url": "https://policy.example.org/cookies",
+          "snippet": "Consent requirements for analytics.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Personalisation and profiles",
+          "url": "https://data.example.org/profiles",
+          "snippet": "How query history builds a profile.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Search without logging",
+          "url": "https://privacy.example.org/search-no-logs",
+          "snippet": "Engines that state they do not retain queries, with their published policies.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Tracker blocking",
+          "url": "https://privacy.example.org/trackers",
+          "snippet": "Network-level blocking of third-party requests.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Data subject requests",
+          "url": "https://policy.example.org/access",
+          "snippet": "How to request a copy of stored data.",
+          "source_type": "web_search"
+        }
+      ]
+    },
+    {
+      "id": "archive-mars-orbiter",
+      "query": "1998 Mars Climate Orbiter failure report archive",
+      "task_type": "archive",
+      "judgments": [
+        {
+          "url": "https://archive.example.gov/mco-report",
+          "grade": 2
+        },
+        {
+          "url": "https://nasa.example.gov/navigation",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "Mars Exploration Program",
+          "url": "https://nasa.example.gov/mars",
+          "snippet": "Mission list and objectives.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Spacecraft navigation",
+          "url": "https://nasa.example.gov/navigation",
+          "snippet": "Trajectory determination and manoeuvre planning.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Metric conversion in engineering",
+          "url": "https://engineering.example.org/units",
+          "snippet": "Unit systems and conversion failures.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Mission assurance reviews",
+          "url": "https://nasa.example.gov/assurance",
+          "snippet": "Independent review boards.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Deep Space Network",
+          "url": "https://nasa.example.gov/dsn",
+          "snippet": "Tracking and communication assets.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Mars Climate Orbiter mishap report",
+          "url": "https://archive.example.gov/mco-report",
+          "snippet": "The archived 1999 board report on the loss of the orbiter.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Imperial and metric in flight software",
+          "url": "https://engineering.example.org/flight-units",
+          "snippet": "Interface control documents and unit checks.",
+          "source_type": "web_search"
+        },
+        {
+          "title": "Mars Polar Lander",
+          "url": "https://nasa.example.gov/mpl",
+          "snippet": "A second Mars mission lost in 1999.",
+          "source_type": "web_search"
         }
       ]
     }
