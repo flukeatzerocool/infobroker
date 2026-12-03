@@ -1,0 +1,1572 @@
+{
+  "version": 1,
+  "k": 5,
+  "support_threshold": 0.5,
+  "cases": [
+    {
+      "id": "general-web-01",
+      "query": "iceland capital city",
+      "task_type": "general_web",
+      "answerable": true,
+      "results": [
+        {
+          "title": "iceland capital city",
+          "url": "https://answers.example/general_web/general-web-01/primary",
+          "snippet": "Reykjavik is the Iceland capital city."
+        },
+        {
+          "title": "Weather station log 1",
+          "url": "https://answers.example/general_web/general-web-01/alt-0",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 1",
+          "url": "https://answers.example/general_web/general-web-01/alt-1",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 1",
+          "url": "https://answers.example/general_web/general-web-01/alt-2",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 1",
+          "url": "https://answers.example/general_web/general-web-01/alt-3",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        }
+      ],
+      "answer": "Reykjavik"
+    },
+    {
+      "id": "general-web-02",
+      "query": "eiffel tower height",
+      "task_type": "general_web",
+      "answerable": true,
+      "results": [
+        {
+          "title": "eiffel tower height",
+          "url": "https://answers.example/general_web/general-web-02/primary",
+          "snippet": "Eiffel Tower height reaches 330 metres."
+        },
+        {
+          "title": "Gardening almanac 2",
+          "url": "https://answers.example/general_web/general-web-02/alt-0",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 2",
+          "url": "https://answers.example/general_web/general-web-02/alt-1",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 2",
+          "url": "https://answers.example/general_web/general-web-02/alt-2",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 2",
+          "url": "https://answers.example/general_web/general-web-02/alt-3",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        }
+      ],
+      "answer": "330 metres"
+    },
+    {
+      "id": "general-web-03",
+      "query": "pacific ocean deepest trench",
+      "task_type": "general_web",
+      "answerable": true,
+      "results": [
+        {
+          "title": "pacific ocean deepest trench",
+          "url": "https://answers.example/general_web/general-web-03/primary",
+          "snippet": "Mariana Trench is the Pacific Ocean deepest trench."
+        },
+        {
+          "title": "Bicycle maintenance note 3",
+          "url": "https://answers.example/general_web/general-web-03/alt-0",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 3",
+          "url": "https://answers.example/general_web/general-web-03/alt-1",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 3",
+          "url": "https://answers.example/general_web/general-web-03/alt-2",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 3",
+          "url": "https://answers.example/general_web/general-web-03/alt-3",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        }
+      ],
+      "answer": "Mariana Trench"
+    },
+    {
+      "id": "general-web-04",
+      "query": "amazon river total length",
+      "task_type": "general_web",
+      "answerable": true,
+      "results": [
+        {
+          "title": "amazon river total length",
+          "url": "https://answers.example/general_web/general-web-04/primary",
+          "snippet": "Amazon river total length is 6,400 kilometres."
+        },
+        {
+          "title": "Knitting pattern card 4",
+          "url": "https://answers.example/general_web/general-web-04/alt-0",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 4",
+          "url": "https://answers.example/general_web/general-web-04/alt-1",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 4",
+          "url": "https://answers.example/general_web/general-web-04/alt-2",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 4",
+          "url": "https://answers.example/general_web/general-web-04/alt-3",
+          "snippet": "Singers meet to practice harmony and breath control."
+        }
+      ],
+      "answer": "6,400 kilometres"
+    },
+    {
+      "id": "general-web-05",
+      "query": "great wall china construction dynasty",
+      "task_type": "general_web",
+      "answerable": true,
+      "results": [
+        {
+          "title": "great wall china construction dynasty",
+          "url": "https://answers.example/general_web/general-web-05/primary",
+          "snippet": "Great Wall China construction dynasty is Ming dynasty."
+        },
+        {
+          "title": "Harbor timetable 5",
+          "url": "https://answers.example/general_web/general-web-05/alt-0",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 5",
+          "url": "https://answers.example/general_web/general-web-05/alt-1",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 5",
+          "url": "https://answers.example/general_web/general-web-05/alt-2",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 5",
+          "url": "https://answers.example/general_web/general-web-05/alt-3",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        }
+      ],
+      "answer": "Ming dynasty"
+    },
+    {
+      "id": "general-web-06",
+      "query": "mount everest first ascent year",
+      "task_type": "general_web",
+      "answerable": true,
+      "results": [
+        {
+          "title": "mount everest first ascent year",
+          "url": "https://answers.example/general_web/general-web-06/primary",
+          "snippet": "Mount Everest first ascent year was 1953."
+        },
+        {
+          "title": "Pottery studio notice 6",
+          "url": "https://answers.example/general_web/general-web-06/alt-0",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 6",
+          "url": "https://answers.example/general_web/general-web-06/alt-1",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 6",
+          "url": "https://answers.example/general_web/general-web-06/alt-2",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 6",
+          "url": "https://answers.example/general_web/general-web-06/alt-3",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        }
+      ],
+      "answer": "1953"
+    },
+    {
+      "id": "general-web-07",
+      "query": "sahara desert area",
+      "task_type": "general_web",
+      "answerable": true,
+      "results": [
+        {
+          "title": "sahara desert area",
+          "url": "https://answers.example/general_web/general-web-07/primary",
+          "snippet": "Sahara desert area covers 9.2 million square kilometres."
+        },
+        {
+          "title": "Choir rehearsal plan 7",
+          "url": "https://answers.example/general_web/general-web-07/alt-0",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 7",
+          "url": "https://answers.example/general_web/general-web-07/alt-1",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 7",
+          "url": "https://answers.example/general_web/general-web-07/alt-2",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 7",
+          "url": "https://answers.example/general_web/general-web-07/alt-3",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        }
+      ],
+      "answer": "9.2 million square kilometres"
+    },
+    {
+      "id": "general-web-08",
+      "query": "berlin wall fell year",
+      "task_type": "general_web",
+      "answerable": true,
+      "results": [
+        {
+          "title": "berlin wall fell year",
+          "url": "https://answers.example/general_web/general-web-08/primary",
+          "snippet": "Berlin Wall fell year 1989."
+        },
+        {
+          "title": "Museum catalog entry 8",
+          "url": "https://answers.example/general_web/general-web-08/alt-0",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 8",
+          "url": "https://answers.example/general_web/general-web-08/alt-1",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 8",
+          "url": "https://answers.example/general_web/general-web-08/alt-2",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 8",
+          "url": "https://answers.example/general_web/general-web-08/alt-3",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        }
+      ],
+      "answer": "1989"
+    },
+    {
+      "id": "general-web-09",
+      "query": "volcanic soil composition sulfur",
+      "task_type": "general_web",
+      "answerable": false,
+      "results": [
+        {
+          "title": "Weather station log 9",
+          "url": "https://answers.example/general_web/general-web-09/alt-0",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 9",
+          "url": "https://answers.example/general_web/general-web-09/alt-1",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        }
+      ]
+    },
+    {
+      "id": "general-web-10",
+      "query": "lighthouse lens manufacturer france",
+      "task_type": "general_web",
+      "answerable": false,
+      "results": [
+        {
+          "title": "Gardening almanac 10",
+          "url": "https://answers.example/general_web/general-web-10/alt-0",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 10",
+          "url": "https://answers.example/general_web/general-web-10/alt-1",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 10",
+          "url": "https://answers.example/general_web/general-web-10/alt-2",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        }
+      ]
+    },
+    {
+      "id": "academic-11",
+      "query": "photosynthesis pigment green",
+      "task_type": "academic",
+      "answerable": true,
+      "results": [
+        {
+          "title": "photosynthesis pigment green",
+          "url": "https://answers.example/academic/academic-11/primary",
+          "snippet": "Chlorophyll is the green pigment in photosynthesis."
+        },
+        {
+          "title": "Bicycle maintenance note 11",
+          "url": "https://answers.example/academic/academic-11/alt-0",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 11",
+          "url": "https://answers.example/academic/academic-11/alt-1",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 11",
+          "url": "https://answers.example/academic/academic-11/alt-2",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 11",
+          "url": "https://answers.example/academic/academic-11/alt-3",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        }
+      ],
+      "answer": "chlorophyll"
+    },
+    {
+      "id": "academic-12",
+      "query": "dna double helix model",
+      "task_type": "academic",
+      "answerable": true,
+      "results": [
+        {
+          "title": "dna double helix model",
+          "url": "https://answers.example/academic/academic-12/primary",
+          "snippet": "DNA double helix model proposed by Watson and Crick."
+        },
+        {
+          "title": "Knitting pattern card 12",
+          "url": "https://answers.example/academic/academic-12/alt-0",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 12",
+          "url": "https://answers.example/academic/academic-12/alt-1",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 12",
+          "url": "https://answers.example/academic/academic-12/alt-2",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 12",
+          "url": "https://answers.example/academic/academic-12/alt-3",
+          "snippet": "Singers meet to practice harmony and breath control."
+        }
+      ],
+      "answer": "Watson and Crick"
+    },
+    {
+      "id": "academic-13",
+      "query": "speed light vacuum value",
+      "task_type": "academic",
+      "answerable": true,
+      "results": [
+        {
+          "title": "speed light vacuum value",
+          "url": "https://answers.example/academic/academic-13/primary",
+          "snippet": "Speed of light vacuum value is 299,792 kilometres per second."
+        },
+        {
+          "title": "Harbor timetable 13",
+          "url": "https://answers.example/academic/academic-13/alt-0",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 13",
+          "url": "https://answers.example/academic/academic-13/alt-1",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 13",
+          "url": "https://answers.example/academic/academic-13/alt-2",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 13",
+          "url": "https://answers.example/academic/academic-13/alt-3",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        }
+      ],
+      "answer": "299,792 kilometres per second"
+    },
+    {
+      "id": "academic-14",
+      "query": "human genome project completed year",
+      "task_type": "academic",
+      "answerable": true,
+      "results": [
+        {
+          "title": "human genome project completed year",
+          "url": "https://answers.example/academic/academic-14/primary",
+          "snippet": "Human Genome Project completed year 2003."
+        },
+        {
+          "title": "Pottery studio notice 14",
+          "url": "https://answers.example/academic/academic-14/alt-0",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 14",
+          "url": "https://answers.example/academic/academic-14/alt-1",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 14",
+          "url": "https://answers.example/academic/academic-14/alt-2",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 14",
+          "url": "https://answers.example/academic/academic-14/alt-3",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        }
+      ],
+      "answer": "2003"
+    },
+    {
+      "id": "academic-15",
+      "query": "noble gas group periodic table",
+      "task_type": "academic",
+      "answerable": true,
+      "results": [
+        {
+          "title": "noble gas group periodic table",
+          "url": "https://answers.example/academic/academic-15/primary",
+          "snippet": "Noble gas group periodic table is group 18."
+        },
+        {
+          "title": "Choir rehearsal plan 15",
+          "url": "https://answers.example/academic/academic-15/alt-0",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 15",
+          "url": "https://answers.example/academic/academic-15/alt-1",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 15",
+          "url": "https://answers.example/academic/academic-15/alt-2",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 15",
+          "url": "https://answers.example/academic/academic-15/alt-3",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        }
+      ],
+      "answer": "group 18"
+    },
+    {
+      "id": "academic-16",
+      "query": "newton second law equation force",
+      "task_type": "academic",
+      "answerable": true,
+      "results": [
+        {
+          "title": "newton second law equation force",
+          "url": "https://answers.example/academic/academic-16/primary",
+          "snippet": "Newton second law equation: force equals mass times acceleration."
+        },
+        {
+          "title": "Museum catalog entry 16",
+          "url": "https://answers.example/academic/academic-16/alt-0",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 16",
+          "url": "https://answers.example/academic/academic-16/alt-1",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 16",
+          "url": "https://answers.example/academic/academic-16/alt-2",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 16",
+          "url": "https://answers.example/academic/academic-16/alt-3",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        }
+      ],
+      "answer": "force equals mass times acceleration"
+    },
+    {
+      "id": "academic-17",
+      "query": "mitochondria cellular respiration produce",
+      "task_type": "academic",
+      "answerable": true,
+      "results": [
+        {
+          "title": "mitochondria cellular respiration produce",
+          "url": "https://answers.example/academic/academic-17/primary",
+          "snippet": "Mitochondria cellular respiration produce ATP."
+        },
+        {
+          "title": "Weather station log 17",
+          "url": "https://answers.example/academic/academic-17/alt-0",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 17",
+          "url": "https://answers.example/academic/academic-17/alt-1",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 17",
+          "url": "https://answers.example/academic/academic-17/alt-2",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 17",
+          "url": "https://answers.example/academic/academic-17/alt-3",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        }
+      ],
+      "answer": "ATP"
+    },
+    {
+      "id": "academic-18",
+      "query": "tectonic plates float layer",
+      "task_type": "academic",
+      "answerable": true,
+      "results": [
+        {
+          "title": "tectonic plates float layer",
+          "url": "https://answers.example/academic/academic-18/primary",
+          "snippet": "Tectonic plates float on the asthenosphere layer."
+        },
+        {
+          "title": "Gardening almanac 18",
+          "url": "https://answers.example/academic/academic-18/alt-0",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 18",
+          "url": "https://answers.example/academic/academic-18/alt-1",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 18",
+          "url": "https://answers.example/academic/academic-18/alt-2",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 18",
+          "url": "https://answers.example/academic/academic-18/alt-3",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        }
+      ],
+      "answer": "asthenosphere"
+    },
+    {
+      "id": "academic-19",
+      "query": "neutrino oscillation detector mass",
+      "task_type": "academic",
+      "answerable": false,
+      "results": [
+        {
+          "title": "Bicycle maintenance note 19",
+          "url": "https://answers.example/academic/academic-19/alt-0",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 19",
+          "url": "https://answers.example/academic/academic-19/alt-1",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        }
+      ]
+    },
+    {
+      "id": "academic-20",
+      "query": "crispr cas9 off target repair",
+      "task_type": "academic",
+      "answerable": false,
+      "results": [
+        {
+          "title": "Knitting pattern card 20",
+          "url": "https://answers.example/academic/academic-20/alt-0",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 20",
+          "url": "https://answers.example/academic/academic-20/alt-1",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 20",
+          "url": "https://answers.example/academic/academic-20/alt-2",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        }
+      ]
+    },
+    {
+      "id": "news-21",
+      "query": "central bank raised interest rates",
+      "task_type": "news",
+      "answerable": true,
+      "results": [
+        {
+          "title": "central bank raised interest rates",
+          "url": "https://answers.example/news/news-21/primary",
+          "snippet": "Central bank raised interest rates 25 basis points."
+        },
+        {
+          "title": "Harbor timetable 21",
+          "url": "https://answers.example/news/news-21/alt-0",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 21",
+          "url": "https://answers.example/news/news-21/alt-1",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 21",
+          "url": "https://answers.example/news/news-21/alt-2",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 21",
+          "url": "https://answers.example/news/news-21/alt-3",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        }
+      ],
+      "answer": "25 basis points"
+    },
+    {
+      "id": "news-22",
+      "query": "election turnout percentage record",
+      "task_type": "news",
+      "answerable": true,
+      "results": [
+        {
+          "title": "election turnout percentage record",
+          "url": "https://answers.example/news/news-22/primary",
+          "snippet": "Election turnout percentage record 68 percent."
+        },
+        {
+          "title": "Pottery studio notice 22",
+          "url": "https://answers.example/news/news-22/alt-0",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 22",
+          "url": "https://answers.example/news/news-22/alt-1",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 22",
+          "url": "https://answers.example/news/news-22/alt-2",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 22",
+          "url": "https://answers.example/news/news-22/alt-3",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        }
+      ],
+      "answer": "68 percent"
+    },
+    {
+      "id": "news-23",
+      "query": "hurricane landfall category coast",
+      "task_type": "news",
+      "answerable": true,
+      "results": [
+        {
+          "title": "hurricane landfall category coast",
+          "url": "https://answers.example/news/news-23/primary",
+          "snippet": "Hurricane landfall coast category 4 storm."
+        },
+        {
+          "title": "Choir rehearsal plan 23",
+          "url": "https://answers.example/news/news-23/alt-0",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 23",
+          "url": "https://answers.example/news/news-23/alt-1",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 23",
+          "url": "https://answers.example/news/news-23/alt-2",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 23",
+          "url": "https://answers.example/news/news-23/alt-3",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        }
+      ],
+      "answer": "Category 4"
+    },
+    {
+      "id": "news-24",
+      "query": "airline merger announced billion",
+      "task_type": "news",
+      "answerable": true,
+      "results": [
+        {
+          "title": "airline merger announced billion",
+          "url": "https://answers.example/news/news-24/primary",
+          "snippet": "Airline merger announced 3 billion dollars."
+        },
+        {
+          "title": "Museum catalog entry 24",
+          "url": "https://answers.example/news/news-24/alt-0",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 24",
+          "url": "https://answers.example/news/news-24/alt-1",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 24",
+          "url": "https://answers.example/news/news-24/alt-2",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 24",
+          "url": "https://answers.example/news/news-24/alt-3",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        }
+      ],
+      "answer": "3 billion dollars"
+    },
+    {
+      "id": "news-25",
+      "query": "spacecraft launch scheduled window",
+      "task_type": "news",
+      "answerable": true,
+      "results": [
+        {
+          "title": "spacecraft launch scheduled window",
+          "url": "https://answers.example/news/news-25/primary",
+          "snippet": "Spacecraft launch scheduled Tuesday morning window."
+        },
+        {
+          "title": "Weather station log 25",
+          "url": "https://answers.example/news/news-25/alt-0",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 25",
+          "url": "https://answers.example/news/news-25/alt-1",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 25",
+          "url": "https://answers.example/news/news-25/alt-2",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 25",
+          "url": "https://answers.example/news/news-25/alt-3",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        }
+      ],
+      "answer": "Tuesday morning"
+    },
+    {
+      "id": "news-26",
+      "query": "drought declared region farmers",
+      "task_type": "news",
+      "answerable": true,
+      "results": [
+        {
+          "title": "drought declared region farmers",
+          "url": "https://answers.example/news/news-26/primary",
+          "snippet": "Drought declared region northern province farmers."
+        },
+        {
+          "title": "Gardening almanac 26",
+          "url": "https://answers.example/news/news-26/alt-0",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 26",
+          "url": "https://answers.example/news/news-26/alt-1",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 26",
+          "url": "https://answers.example/news/news-26/alt-2",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 26",
+          "url": "https://answers.example/news/news-26/alt-3",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        }
+      ],
+      "answer": "northern province"
+    },
+    {
+      "id": "news-27",
+      "query": "strike union workers ended week",
+      "task_type": "news",
+      "answerable": true,
+      "results": [
+        {
+          "title": "strike union workers ended week",
+          "url": "https://answers.example/news/news-27/primary",
+          "snippet": "Strike union workers ended third week."
+        },
+        {
+          "title": "Bicycle maintenance note 27",
+          "url": "https://answers.example/news/news-27/alt-0",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 27",
+          "url": "https://answers.example/news/news-27/alt-1",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 27",
+          "url": "https://answers.example/news/news-27/alt-2",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 27",
+          "url": "https://answers.example/news/news-27/alt-3",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        }
+      ],
+      "answer": "third week"
+    },
+    {
+      "id": "news-28",
+      "query": "summit climate ministers agreed target",
+      "task_type": "news",
+      "answerable": true,
+      "results": [
+        {
+          "title": "summit climate ministers agreed target",
+          "url": "https://answers.example/news/news-28/primary",
+          "snippet": "Summit climate ministers agreed net zero by 2050 target."
+        },
+        {
+          "title": "Knitting pattern card 28",
+          "url": "https://answers.example/news/news-28/alt-0",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 28",
+          "url": "https://answers.example/news/news-28/alt-1",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 28",
+          "url": "https://answers.example/news/news-28/alt-2",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 28",
+          "url": "https://answers.example/news/news-28/alt-3",
+          "snippet": "Singers meet to practice harmony and breath control."
+        }
+      ],
+      "answer": "net zero by 2050"
+    },
+    {
+      "id": "news-29",
+      "query": "municipal bond yield auction",
+      "task_type": "news",
+      "answerable": false,
+      "results": [
+        {
+          "title": "Harbor timetable 29",
+          "url": "https://answers.example/news/news-29/alt-0",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 29",
+          "url": "https://answers.example/news/news-29/alt-1",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        }
+      ]
+    },
+    {
+      "id": "news-30",
+      "query": "port terminal expansion budget",
+      "task_type": "news",
+      "answerable": false,
+      "results": [
+        {
+          "title": "Pottery studio notice 30",
+          "url": "https://answers.example/news/news-30/alt-0",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 30",
+          "url": "https://answers.example/news/news-30/alt-1",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 30",
+          "url": "https://answers.example/news/news-30/alt-2",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        }
+      ]
+    },
+    {
+      "id": "code-31",
+      "query": "python list add element method",
+      "task_type": "code",
+      "answerable": true,
+      "results": [
+        {
+          "title": "python list add element method",
+          "url": "https://answers.example/code/code-31/primary",
+          "snippet": "Python list add element append method."
+        },
+        {
+          "title": "Choir rehearsal plan 31",
+          "url": "https://answers.example/code/code-31/alt-0",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 31",
+          "url": "https://answers.example/code/code-31/alt-1",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 31",
+          "url": "https://answers.example/code/code-31/alt-2",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 31",
+          "url": "https://answers.example/code/code-31/alt-3",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        }
+      ],
+      "answer": "append"
+    },
+    {
+      "id": "code-32",
+      "query": "javascript promise error handler",
+      "task_type": "code",
+      "answerable": true,
+      "results": [
+        {
+          "title": "javascript promise error handler",
+          "url": "https://answers.example/code/code-32/primary",
+          "snippet": "JavaScript promise error handler catch."
+        },
+        {
+          "title": "Museum catalog entry 32",
+          "url": "https://answers.example/code/code-32/alt-0",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 32",
+          "url": "https://answers.example/code/code-32/alt-1",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 32",
+          "url": "https://answers.example/code/code-32/alt-2",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 32",
+          "url": "https://answers.example/code/code-32/alt-3",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        }
+      ],
+      "answer": "catch"
+    },
+    {
+      "id": "code-33",
+      "query": "git undo last commit command",
+      "task_type": "code",
+      "answerable": true,
+      "results": [
+        {
+          "title": "git undo last commit command",
+          "url": "https://answers.example/code/code-33/primary",
+          "snippet": "Git undo last commit command: git reset --soft HEAD~1."
+        },
+        {
+          "title": "Weather station log 33",
+          "url": "https://answers.example/code/code-33/alt-0",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 33",
+          "url": "https://answers.example/code/code-33/alt-1",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 33",
+          "url": "https://answers.example/code/code-33/alt-2",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 33",
+          "url": "https://answers.example/code/code-33/alt-3",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        }
+      ],
+      "answer": "git reset --soft HEAD~1"
+    },
+    {
+      "id": "code-34",
+      "query": "sql select unique rows keyword",
+      "task_type": "code",
+      "answerable": true,
+      "results": [
+        {
+          "title": "sql select unique rows keyword",
+          "url": "https://answers.example/code/code-34/primary",
+          "snippet": "SQL select unique rows keyword DISTINCT."
+        },
+        {
+          "title": "Gardening almanac 34",
+          "url": "https://answers.example/code/code-34/alt-0",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 34",
+          "url": "https://answers.example/code/code-34/alt-1",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 34",
+          "url": "https://answers.example/code/code-34/alt-2",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 34",
+          "url": "https://answers.example/code/code-34/alt-3",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        }
+      ],
+      "answer": "DISTINCT"
+    },
+    {
+      "id": "code-35",
+      "query": "react component state hook name",
+      "task_type": "code",
+      "answerable": true,
+      "results": [
+        {
+          "title": "react component state hook name",
+          "url": "https://answers.example/code/code-35/primary",
+          "snippet": "React component state hook name useState."
+        },
+        {
+          "title": "Bicycle maintenance note 35",
+          "url": "https://answers.example/code/code-35/alt-0",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 35",
+          "url": "https://answers.example/code/code-35/alt-1",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 35",
+          "url": "https://answers.example/code/code-35/alt-2",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 35",
+          "url": "https://answers.example/code/code-35/alt-3",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        }
+      ],
+      "answer": "useState"
+    },
+    {
+      "id": "code-36",
+      "query": "docker build image configuration file",
+      "task_type": "code",
+      "answerable": true,
+      "results": [
+        {
+          "title": "docker build image configuration file",
+          "url": "https://answers.example/code/code-36/primary",
+          "snippet": "Docker build image configuration file Dockerfile."
+        },
+        {
+          "title": "Knitting pattern card 36",
+          "url": "https://answers.example/code/code-36/alt-0",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 36",
+          "url": "https://answers.example/code/code-36/alt-1",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 36",
+          "url": "https://answers.example/code/code-36/alt-2",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 36",
+          "url": "https://answers.example/code/code-36/alt-3",
+          "snippet": "Singers meet to practice harmony and breath control."
+        }
+      ],
+      "answer": "Dockerfile"
+    },
+    {
+      "id": "code-37",
+      "query": "css center element flexbox property",
+      "task_type": "code",
+      "answerable": true,
+      "results": [
+        {
+          "title": "css center element flexbox property",
+          "url": "https://answers.example/code/code-37/primary",
+          "snippet": "CSS center element flexbox property justify-content."
+        },
+        {
+          "title": "Harbor timetable 37",
+          "url": "https://answers.example/code/code-37/alt-0",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 37",
+          "url": "https://answers.example/code/code-37/alt-1",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 37",
+          "url": "https://answers.example/code/code-37/alt-2",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 37",
+          "url": "https://answers.example/code/code-37/alt-3",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        }
+      ],
+      "answer": "justify-content"
+    },
+    {
+      "id": "code-38",
+      "query": "rust memory safety compile rule",
+      "task_type": "code",
+      "answerable": true,
+      "results": [
+        {
+          "title": "rust memory safety compile rule",
+          "url": "https://answers.example/code/code-38/primary",
+          "snippet": "Rust memory safety compile rule ownership."
+        },
+        {
+          "title": "Pottery studio notice 38",
+          "url": "https://answers.example/code/code-38/alt-0",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 38",
+          "url": "https://answers.example/code/code-38/alt-1",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 38",
+          "url": "https://answers.example/code/code-38/alt-2",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 38",
+          "url": "https://answers.example/code/code-38/alt-3",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        }
+      ],
+      "answer": "ownership"
+    },
+    {
+      "id": "code-39",
+      "query": "kotlin coroutine dispatcher exception",
+      "task_type": "code",
+      "answerable": false,
+      "results": [
+        {
+          "title": "Choir rehearsal plan 39",
+          "url": "https://answers.example/code/code-39/alt-0",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 39",
+          "url": "https://answers.example/code/code-39/alt-1",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        }
+      ]
+    },
+    {
+      "id": "code-40",
+      "query": "swift optional chaining operator",
+      "task_type": "code",
+      "answerable": false,
+      "results": [
+        {
+          "title": "Museum catalog entry 40",
+          "url": "https://answers.example/code/code-40/alt-0",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 40",
+          "url": "https://answers.example/code/code-40/alt-1",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 40",
+          "url": "https://answers.example/code/code-40/alt-2",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        }
+      ]
+    },
+    {
+      "id": "structured-fact-41",
+      "query": "water boiling point celsius",
+      "task_type": "structured_fact",
+      "answerable": true,
+      "results": [
+        {
+          "title": "water boiling point celsius",
+          "url": "https://answers.example/structured_fact/structured-fact-41/primary",
+          "snippet": "Water boiling point 100 degrees Celsius."
+        },
+        {
+          "title": "Weather station log 41",
+          "url": "https://answers.example/structured_fact/structured-fact-41/alt-0",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 41",
+          "url": "https://answers.example/structured_fact/structured-fact-41/alt-1",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 41",
+          "url": "https://answers.example/structured_fact/structured-fact-41/alt-2",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 41",
+          "url": "https://answers.example/structured_fact/structured-fact-41/alt-3",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        }
+      ],
+      "answer": "100 degrees Celsius"
+    },
+    {
+      "id": "structured-fact-42",
+      "query": "earth orbital period days",
+      "task_type": "structured_fact",
+      "answerable": true,
+      "results": [
+        {
+          "title": "earth orbital period days",
+          "url": "https://answers.example/structured_fact/structured-fact-42/primary",
+          "snippet": "Earth orbital period 365.25 days."
+        },
+        {
+          "title": "Gardening almanac 42",
+          "url": "https://answers.example/structured_fact/structured-fact-42/alt-0",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 42",
+          "url": "https://answers.example/structured_fact/structured-fact-42/alt-1",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 42",
+          "url": "https://answers.example/structured_fact/structured-fact-42/alt-2",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 42",
+          "url": "https://answers.example/structured_fact/structured-fact-42/alt-3",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        }
+      ],
+      "answer": "365.25 days"
+    },
+    {
+      "id": "structured-fact-43",
+      "query": "gold atomic number element",
+      "task_type": "structured_fact",
+      "answerable": true,
+      "results": [
+        {
+          "title": "gold atomic number element",
+          "url": "https://answers.example/structured_fact/structured-fact-43/primary",
+          "snippet": "Gold element atomic number 79."
+        },
+        {
+          "title": "Bicycle maintenance note 43",
+          "url": "https://answers.example/structured_fact/structured-fact-43/alt-0",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 43",
+          "url": "https://answers.example/structured_fact/structured-fact-43/alt-1",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 43",
+          "url": "https://answers.example/structured_fact/structured-fact-43/alt-2",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 43",
+          "url": "https://answers.example/structured_fact/structured-fact-43/alt-3",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        }
+      ],
+      "answer": "79"
+    },
+    {
+      "id": "structured-fact-44",
+      "query": "jupiter largest moon name",
+      "task_type": "structured_fact",
+      "answerable": true,
+      "results": [
+        {
+          "title": "jupiter largest moon name",
+          "url": "https://answers.example/structured_fact/structured-fact-44/primary",
+          "snippet": "Jupiter largest moon name Ganymede."
+        },
+        {
+          "title": "Knitting pattern card 44",
+          "url": "https://answers.example/structured_fact/structured-fact-44/alt-0",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        },
+        {
+          "title": "Harbor timetable 44",
+          "url": "https://answers.example/structured_fact/structured-fact-44/alt-1",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 44",
+          "url": "https://answers.example/structured_fact/structured-fact-44/alt-2",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 44",
+          "url": "https://answers.example/structured_fact/structured-fact-44/alt-3",
+          "snippet": "Singers meet to practice harmony and breath control."
+        }
+      ],
+      "answer": "Ganymede"
+    },
+    {
+      "id": "structured-fact-45",
+      "query": "unix epoch start date",
+      "task_type": "structured_fact",
+      "answerable": true,
+      "results": [
+        {
+          "title": "unix epoch start date",
+          "url": "https://answers.example/structured_fact/structured-fact-45/primary",
+          "snippet": "Unix epoch start date 1 January 1970."
+        },
+        {
+          "title": "Harbor timetable 45",
+          "url": "https://answers.example/structured_fact/structured-fact-45/alt-0",
+          "snippet": "Schedules change with the tide and seasonal demand."
+        },
+        {
+          "title": "Pottery studio notice 45",
+          "url": "https://answers.example/structured_fact/structured-fact-45/alt-1",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 45",
+          "url": "https://answers.example/structured_fact/structured-fact-45/alt-2",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 45",
+          "url": "https://answers.example/structured_fact/structured-fact-45/alt-3",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        }
+      ],
+      "answer": "1 January 1970"
+    },
+    {
+      "id": "structured-fact-46",
+      "query": "great pyramid egypt located city",
+      "task_type": "structured_fact",
+      "answerable": true,
+      "results": [
+        {
+          "title": "great pyramid egypt located city",
+          "url": "https://answers.example/structured_fact/structured-fact-46/primary",
+          "snippet": "Great Pyramid Egypt located city Giza."
+        },
+        {
+          "title": "Pottery studio notice 46",
+          "url": "https://answers.example/structured_fact/structured-fact-46/alt-0",
+          "snippet": "Glaze tests run in the kiln every other weekend."
+        },
+        {
+          "title": "Choir rehearsal plan 46",
+          "url": "https://answers.example/structured_fact/structured-fact-46/alt-1",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 46",
+          "url": "https://answers.example/structured_fact/structured-fact-46/alt-2",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 46",
+          "url": "https://answers.example/structured_fact/structured-fact-46/alt-3",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        }
+      ],
+      "answer": "Giza"
+    },
+    {
+      "id": "structured-fact-47",
+      "query": "human body largest organ",
+      "task_type": "structured_fact",
+      "answerable": true,
+      "results": [
+        {
+          "title": "human body largest organ",
+          "url": "https://answers.example/structured_fact/structured-fact-47/primary",
+          "snippet": "Human body largest organ skin."
+        },
+        {
+          "title": "Choir rehearsal plan 47",
+          "url": "https://answers.example/structured_fact/structured-fact-47/alt-0",
+          "snippet": "Singers meet to practice harmony and breath control."
+        },
+        {
+          "title": "Museum catalog entry 47",
+          "url": "https://answers.example/structured_fact/structured-fact-47/alt-1",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 47",
+          "url": "https://answers.example/structured_fact/structured-fact-47/alt-2",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 47",
+          "url": "https://answers.example/structured_fact/structured-fact-47/alt-3",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        }
+      ],
+      "answer": "skin"
+    },
+    {
+      "id": "structured-fact-48",
+      "query": "binary digit value two states",
+      "task_type": "structured_fact",
+      "answerable": true,
+      "results": [
+        {
+          "title": "binary digit value two states",
+          "url": "https://answers.example/structured_fact/structured-fact-48/primary",
+          "snippet": "Binary digit value two states 0 and 1."
+        },
+        {
+          "title": "Museum catalog entry 48",
+          "url": "https://answers.example/structured_fact/structured-fact-48/alt-0",
+          "snippet": "A curated exhibit explores ceramics, textiles, and regional history."
+        },
+        {
+          "title": "Weather station log 48",
+          "url": "https://answers.example/structured_fact/structured-fact-48/alt-1",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 48",
+          "url": "https://answers.example/structured_fact/structured-fact-48/alt-2",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 48",
+          "url": "https://answers.example/structured_fact/structured-fact-48/alt-3",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        }
+      ],
+      "answer": "0 and 1"
+    },
+    {
+      "id": "structured-fact-49",
+      "query": "tungsten filament melting temperature",
+      "task_type": "structured_fact",
+      "answerable": false,
+      "results": [
+        {
+          "title": "Weather station log 49",
+          "url": "https://answers.example/structured_fact/structured-fact-49/alt-0",
+          "snippet": "Daily readings record wind speed, humidity, and cloud cover."
+        },
+        {
+          "title": "Gardening almanac 49",
+          "url": "https://answers.example/structured_fact/structured-fact-49/alt-1",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        }
+      ]
+    },
+    {
+      "id": "structured-fact-50",
+      "query": "sodium bicarbonate molar mass",
+      "task_type": "structured_fact",
+      "answerable": false,
+      "results": [
+        {
+          "title": "Gardening almanac 50",
+          "url": "https://answers.example/structured_fact/structured-fact-50/alt-0",
+          "snippet": "Prune apple trees in late winter and mulch the beds."
+        },
+        {
+          "title": "Bicycle maintenance note 50",
+          "url": "https://answers.example/structured_fact/structured-fact-50/alt-1",
+          "snippet": "Check wheel spokes, brake pads, and chain tension."
+        },
+        {
+          "title": "Knitting pattern card 50",
+          "url": "https://answers.example/structured_fact/structured-fact-50/alt-2",
+          "snippet": "Cast on stitches and knit rows with wool yarn."
+        }
+      ]
+    }
+  ]
+}

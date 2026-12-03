@@ -204,7 +204,7 @@ route to Infobroker first, falling back to built-ins only on error.
 
 ---
 
-REQ IDs use block reservations: 001–004, 073, 079, 133 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020k`, `021a`–`021k`, `024a`–`024c`, `026a`–`026i`, `027a`, 121–124, 127–128, 130–132, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
+REQ IDs use block reservations: 001–004, 073, 079, 133 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020k`, `021a`–`021k`, `024a`–`024c`, `026a`–`026i`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
 
 **Out of scope.** §4 defines functional requirements and tool contracts. Output format catalogs, file format specifications, and code-level interfaces are defined in `src/types.ts`. Worked examples and tutorials belong in the README.
 
@@ -385,6 +385,9 @@ WHEN source preservation is enabled, `verify_claims` and deep reading SHALL stor
 
 **REQ-130 — Retrieval-quality benchmark**
 The server SHALL support measuring retrieval quality against a committed benchmark of queries and relevance judgments, reporting precision, recall, rank-based quality, the effect of result reconciliation, and the effect of the bounded news recency weight. The benchmark SHALL run deterministically over committed inputs without network access. A regression threshold SHALL fail the suite when measured retrieval quality falls below the recorded baseline. The benchmark SHALL be distinct from the confidence-calibration gold set and SHALL report its corpus size and per-query results. It SHALL cover every search task type in the dispatch table and SHALL measure an opt-in fusion path against a single-provider control. _Check:_ G1.
+
+**REQ-130a — Answer-level accuracy benchmark**
+The server SHALL measure answer-level accuracy over a committed corpus of answerable and unanswerable questions. It SHALL report answer recall at rank k, extractive answer accuracy, citation-support precision, abstention recall, and false abstention. The extractive answerer SHALL select the best sentence from the top-ranked passage and cite a span that a normalized match confirms contains the answer. WHEN a case is answerable, the lane SHALL expect a supporting passage within rank k. WHEN a case is unanswerable, the lane SHALL expect abstention below the configured support threshold. The lane SHALL run deterministically offline and SHALL fail when a measured metric falls below the committed baseline. It SHALL be distinct from the retrieval-quality and confidence-calibration benchmarks. _Check:_ G1.
 
 **REQ-027 — `get_citations`**
 The `get_citations` tool returns academic references for a query. Parameters: `query` (required), `max_results` (default 8, max 30). It SHALL return each reference with a formatted BibTeX citation and the fields needed to render it: title, authors, year, venue, and URL. It SHALL operate without an API key when at least one scholarly source is reachable. A reference without author data SHALL be formatted as a non-article entry rather than omitted. _Check:_ G0, G1.
@@ -1396,6 +1399,7 @@ verdict is preserved (REQ-026f).
 | REQ-122 | Citation-grade source snapshots | 4.3 | G1 |
 | REQ-123 | Confidence calibration | 4.3 | G1 |
 | REQ-130 | Retrieval-quality benchmark | 4.3 | G1 |
+| REQ-130a | Answer-level accuracy benchmark | 4.3 | G1 |
 | REQ-027 | `get_citations` | 4.3 | G0, G1 |
 | REQ-027a | `get_citations` source aggregation | 4.3 | G1 |
 | REQ-028 | `search_web` deep reading | 4.3 | G1 |
@@ -1990,7 +1994,7 @@ the table.
 
 | # | Feature area | Tools | Primary REQs | Gate |
 |---|--------------|-------|--------------|------|
-| 1 | Direction & Retrieval | `search_web`, `fetch_page`, `get_citations` | REQ-020, REQ-020a, REQ-020b, REQ-020c, REQ-020d, REQ-020e, REQ-020g, REQ-020h, REQ-020i, REQ-020j, REQ-020k, REQ-124, REQ-131, REQ-131a, REQ-128, REQ-021, REQ-021a, REQ-021b, REQ-021d, REQ-021e, REQ-021f, REQ-021g, REQ-021h, REQ-021i, REQ-021j, REQ-021k, REQ-027, REQ-027a, REQ-028, REQ-073, REQ-095, REQ-130, REQ-135, REQ-137, REQ-139, REQ-140 | G0, G1 |
+| 1 | Direction & Retrieval | `search_web`, `fetch_page`, `get_citations` | REQ-020, REQ-020a, REQ-020b, REQ-020c, REQ-020d, REQ-020e, REQ-020g, REQ-020h, REQ-020i, REQ-020j, REQ-020k, REQ-124, REQ-131, REQ-131a, REQ-128, REQ-021, REQ-021a, REQ-021b, REQ-021d, REQ-021e, REQ-021f, REQ-021g, REQ-021h, REQ-021i, REQ-021j, REQ-021k, REQ-027, REQ-027a, REQ-028, REQ-073, REQ-095, REQ-130, REQ-130a, REQ-135, REQ-137, REQ-139, REQ-140 | G0, G1 |
 | 2 | Provider Intelligence | `inspect_providers` | REQ-010, REQ-011, REQ-013, REQ-014, REQ-015, REQ-129, REQ-024, REQ-024a, REQ-024b, REQ-024c, REQ-070, REQ-071, REQ-104, REQ-111b | G0, G1, G3 |
 | 3 | Corroboration & Analysis | `verify_claims` | REQ-026, REQ-026a, REQ-026b, REQ-026c, REQ-026d, REQ-026e, REQ-026f, REQ-026g, REQ-026h, REQ-026i, REQ-123, REQ-020f, REQ-127, REQ-088, REQ-132 | G0, G1, G3 |
 | 4 | Knowledge Base | `manage_kb` | REQ-060, REQ-060a, REQ-060b, REQ-060c, REQ-060d, REQ-060e, REQ-060f, REQ-060g, REQ-060h, REQ-060i, REQ-064, REQ-065, REQ-066, REQ-067, REQ-072, REQ-074, REQ-075, REQ-076, REQ-076a, REQ-076b, REQ-082, REQ-083, REQ-084, REQ-085, REQ-086, REQ-087, REQ-103, REQ-108, REQ-109, REQ-110 | G0, G1 |

@@ -109,6 +109,12 @@ export const GATES: readonly Gate[] = [
     fast: true,
   },
   {
+    name: "benchmark-answers",
+    description:
+      "Answer-level accuracy lane: answer recall, extractive accuracy, citation support, and abstention against the committed baseline (REQ-130a)",
+    fast: true,
+  },
+  {
     name: "test-push-pipeline",
     description:
       "Hermetic push-pipeline harness: staging, commit, tag policy, atomic push, resume, and dry-run against a disposable bare remote",

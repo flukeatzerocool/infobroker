@@ -85,6 +85,7 @@
     "check": "npx tsx scripts/run-gates.ts --full --timing --record",
     "render-report": "npx tsx scripts/render-report.ts",
     "benchmark-retrieval": "npx tsx scripts/benchmark-retrieval.ts",
+    "benchmark-answers": "npx tsx scripts/benchmark-answers.ts",
     "benchmark-retrieval-live": "npx tsx scripts/benchmark-retrieval-live.ts",
     "benchmark-kb": "npx tsx scripts/benchmark-kb-store.ts",
     "monitor-delta": "npx tsx scripts/monitor-delta.ts",

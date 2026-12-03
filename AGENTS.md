@@ -296,6 +296,7 @@ the table.
 | `npm run check-gate-coverage` | Every G1 REQ is backed by a test citation or a recorded exemption (REQ-055) |
 | `npm run check-skill-harness` | Skill-check and event-stream evaluators: advisory exclusion, gating, intermediate-message tokens |
 | `npm run test` | Vitest unit and integration tests |
+| `npm run benchmark-answers` | Answer-level accuracy lane: answer recall, extractive accuracy, citation support, and abstention against the committed baseline (REQ-130a) |
 | `npm run test-push-pipeline` | Hermetic push-pipeline harness: staging, commit, tag policy, atomic push, resume, and dry-run against a disposable bare remote |
 | `npm run check-pack` | Published tarball allowlist/denylist and an MCP handshake from an empty config-less directory |
 | `npm run test-debate-club` | debate-club Arena: deterministic, offline tool-contract suite (typecheck + fixture replay) |

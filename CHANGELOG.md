@@ -38,6 +38,9 @@
   that element's metadata instead of being lost. (REQ-020i)
 - The retrieval benchmark measures news recency, covers every task type, and
   scores an opt-in fusion path; it stays offline and deterministic. (REQ-130)
+- An offline answer-level benchmark separates retrieval failure from answer
+  failure: it checks answer recall, extractive accuracy, citation support, and
+  abstention against a committed baseline. (REQ-130a)
 
 ### Fetch and knowledge base
 

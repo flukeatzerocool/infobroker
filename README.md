@@ -287,7 +287,9 @@ crawl or an extract the date comes from document metadata, so a page dated only
 by a response header reports none there. When a page is paywalled, access-restricted, or
 bot-blocked, `fetch_page` reports `access_blocked` and falls back to Crossref
 metadata or an open-access copy for a DOI, and to an Internet Archive
-snapshot when no metadata record exists.
+snapshot when no metadata record exists. An offline answer benchmark checks that a supporting
+passage is returned, that a deterministic extractor recovers the answer, and
+that each cited span contains it.
 
 ### Citations
 
