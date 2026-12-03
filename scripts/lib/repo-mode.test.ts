@@ -76,4 +76,34 @@ describe("repoProjectConfig", () => {
       },
     });
   });
+
+  it("prepends a preload import and forwards extra environment entries", () => {
+    const repo = join("/tmp", "opencode", "repo");
+    const layer = join("/tmp", "opencode", "layer.json");
+    const preload = join("/tmp", "opencode", "ab-preload.mjs");
+    const config = repoProjectConfig(repo, layer, {
+      mcpPreload: preload,
+      mcpEnv: { DEBATE_CLUB_DESCRIPTIONS: "{}" },
+    });
+    expect(config).toEqual({
+      "$schema": "https://opencode.ai/config.json",
+      skills: [join(repo, "skills")],
+      mcp: {
+        infobroker: {
+          type: "local",
+          command: [
+            join(repo, "node_modules", ".bin", "tsx"),
+            "--import",
+            preload,
+            join(repo, "src", "index.ts"),
+          ],
+          environment: {
+            INFOBROKER_CONFIG: join(repo, "config.json"),
+            INFOBROKER_CONFIG_LOCAL: layer,
+            DEBATE_CLUB_DESCRIPTIONS: "{}",
+          },
+        },
+      },
+    });
+  });
 });

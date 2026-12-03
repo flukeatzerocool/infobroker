@@ -46,6 +46,7 @@
     "test-skills": "bash scripts/test-skills.sh",
     "test-research": "bash scripts/test-research.sh",
     "test-debate-club": "npx tsc -p debate-club/tsconfig.json && bash debate-club/run.sh arena",
+    "ab-descriptions": "npx tsx debate-club/scripts/ab-descriptions.ts",
     "validate-spec": "npx tsx scripts/validate-spec.ts",
     "validate-readme": "npx tsx scripts/validate-readme.ts",
     "check-roadmap": "npx tsx scripts/check-roadmap.ts",

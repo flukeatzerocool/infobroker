@@ -55,20 +55,41 @@ export function withIsolatedKb(layer: unknown, kbRoot: string): unknown {
 }
 
 /**
+ * Opt-in harness knobs. Unset means today's command and environment, so the
+ * existing repo-mode callers are byte-identical.
+ */
+export interface RepoProjectOptions {
+  /** A harness-only `--import` preload inserted before the server entry. */
+  mcpPreload?: string;
+  /** Extra environment entries forwarded to the MCP server process. */
+  mcpEnv?: Record<string, string>;
+}
+
+/**
  * The `opencode.json` a repo-mode run project declares: this tree's skills and
  * a local MCP command fed the run-local config layer.
  */
-export function repoProjectConfig(repo: string, layerPath: string): JsonObject {
+export function repoProjectConfig(
+  repo: string,
+  layerPath: string,
+  options: RepoProjectOptions = {}
+): JsonObject {
+  const command = [
+    join(repo, "node_modules", ".bin", "tsx"),
+    ...(options.mcpPreload ? ["--import", options.mcpPreload] : []),
+    join(repo, "src", "index.ts"),
+  ];
   return {
     "$schema": "https://opencode.ai/config.json",
     skills: [join(repo, "skills")],
     mcp: {
       infobroker: {
         type: "local",
-        command: [join(repo, "node_modules", ".bin", "tsx"), join(repo, "src", "index.ts")],
+        command,
         environment: {
           INFOBROKER_CONFIG: join(repo, "config.json"),
           INFOBROKER_CONFIG_LOCAL: layerPath,
+          ...options.mcpEnv,
         },
       },
     },
@@ -111,7 +132,17 @@ function main(argv: string[]): number {
         process.stderr.write(USAGE);
         return 1;
       }
-      writeJson(out, repoProjectConfig(repo, layerPath));
+      const mcpEnv: Record<string, string> = {};
+      if (process.env.DEBATE_CLUB_DESCRIPTIONS) {
+        mcpEnv.DEBATE_CLUB_DESCRIPTIONS = process.env.DEBATE_CLUB_DESCRIPTIONS;
+      }
+      writeJson(
+        out,
+        repoProjectConfig(repo, layerPath, {
+          mcpPreload: process.env.DEBATE_MCP_PRELOAD,
+          mcpEnv,
+        })
+      );
       return 0;
     }
     if (command === "isolate-kb") {

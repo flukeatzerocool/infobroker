@@ -33,6 +33,7 @@ export interface DebateServer {
   listToolDefs(): Promise<
     Array<{
       name: string;
+      description?: string;
       inputSchema?: Record<string, unknown>;
       outputSchema?: Record<string, unknown>;
     }>
@@ -72,6 +73,13 @@ export interface ServerOptions {
   configLayer?: (tmpDir: string) => Record<string, unknown>;
   /** Raw bytes for config.local.json; overrides configLayer (invalid-layer cases). */
   configLocalRaw?: string;
+  /**
+   * Extra `--import` preloads inserted after the replay preload and before the
+   * server entry. Used by the description A/B to inject a harness-only wrapper.
+   */
+  extraPreloads?: string[];
+  /** Environment entries applied after the harness defaults. */
+  extraEnv?: Record<string, string>;
 }
 
 export async function startServer(options: ServerOptions = {}): Promise<DebateServer> {
@@ -105,6 +113,7 @@ export async function startServer(options: ServerOptions = {}): Promise<DebateSe
       "tsx",
       "--import",
       join(DEBATE_ROOT, "scripts", "preload.mjs"),
+      ...(options.extraPreloads ?? []).flatMap((preload) => ["--import", preload]),
       join(REPO_ROOT, "src", "index.ts"),
     ],
     {
@@ -121,6 +130,7 @@ export async function startServer(options: ServerOptions = {}): Promise<DebateSe
         DEBATE_CLUB_FIXTURES: join(DEBATE_ROOT, "fixtures", "index.json"),
         DEBATE_CLUB_UNMATCHED: unmatchedPath,
         INFOBROKER_CONFIG_LOCAL: cfgLocal,
+        ...options.extraEnv,
       },
     }
   );

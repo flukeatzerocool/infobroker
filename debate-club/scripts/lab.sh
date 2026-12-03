@@ -11,6 +11,11 @@
 #      DEBATE_KEEP_RUNS  retained run count (default 20)
 #      DEBATE_REQUIRE_REPO_MCP=1  fail when the MCP target is not this repo
 #      DEBATE_ALLOW_INCOMPLETE=1  accept a run with missing critic/coverage
+#      DEBATE_MANIFEST   scenario manifest (default debate-club/lab-scenarios.json)
+#      DEBATE_SKIP_CRITIC=1  skip the advisory critic pass (no critic calls)
+#      DEBATE_MCP_PRELOAD / DEBATE_CLUB_DESCRIPTIONS  forwarded to repo-mode;
+#                           a preload also sanitizes the ambient opencode config
+#                           dir so a same-name global MCP cannot shadow the repo one
 # Exit: 0 all selected scenarios passed with complete feedback (or opencode
 #        absent → skip); 1 a scenario failed or feedback is incomplete; 2 usage.
 
@@ -19,7 +24,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEBATE="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO="$(cd "$DEBATE/.." && pwd)"
-MANIFEST="$DEBATE/lab-scenarios.json"
+MANIFEST="${DEBATE_MANIFEST:-$DEBATE/lab-scenarios.json}"
 EVALUATOR="$SCRIPT_DIR/evaluate-lab.mjs"
 PROFILE_SCRIPT="$SCRIPT_DIR/profile.mjs"
 TSX="$REPO/node_modules/.bin/tsx"
@@ -61,6 +66,51 @@ RUN_DIR="$DEBATE/.runs/lab-$TIMESTAMP"
 # report:// artifacts.
 KB_ROOT="$RUN_DIR/kb"
 mkdir -p "$RUN_DIR/scenarios" "$RUN_DIR/profiles"
+
+# The description A/B injects a harness-only MCP preload. OpenCode resolves the
+# ambient `infobroker` MCP server from the global config, so the repo-scoped
+# project server never reaches the model while that server is present (the same
+# name collides) and removing it alone leaves no server. When (and only when) a
+# preload is injected, start the serve with a config dir that keeps every global
+# setting but points `infobroker` at this repo's preloaded server for the
+# profile layer. Unset keeps today's behavior byte for byte.
+prepare_opencode_config() {
+  local profile="$1" layer="$2"
+  local dir="$RUN_DIR/opencode-config-$profile"
+  mkdir -p "$dir"
+  node -e '
+    const fs = require("fs");
+    const path = require("path");
+    const os = require("os");
+    const [out, repo, layer, preload, descriptions] = process.argv.slice(1);
+    const base = path.join(
+      process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"),
+      "opencode"
+    );
+    const file = path.join(base, "opencode.json");
+    const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+    config.mcp = config.mcp || {};
+    config.mcp.servers = config.mcp.servers || {};
+    const environment = {
+      INFOBROKER_CONFIG: path.join(repo, "config.json"),
+      INFOBROKER_CONFIG_LOCAL: layer,
+    };
+    if (descriptions) environment.DEBATE_CLUB_DESCRIPTIONS = descriptions;
+    config.mcp.servers.infobroker = {
+      type: "local",
+      command: [
+        path.join(repo, "node_modules", ".bin", "tsx"),
+        "--import",
+        preload,
+        path.join(repo, "src", "index.ts"),
+      ],
+      environment,
+      disabled: false,
+    };
+    fs.writeFileSync(path.join(out, "opencode.json"), JSON.stringify(config, null, 2) + "\n");
+  ' "$dir" "$REPO" "$layer" "$DEBATE_MCP_PRELOAD" "${DEBATE_CLUB_DESCRIPTIONS:-}"
+  export OPENCODE_CONFIG_DIR="$dir"
+}
 
 export ONLY FROM
 node -e '
@@ -150,6 +200,9 @@ start_profile_server() {
   local project="$RUN_DIR/mcp-project-$profile"
   local layer="$RUN_DIR/profiles/$profile.json"
   mkdir -p "$project"
+  if [[ -n "${DEBATE_MCP_PRELOAD:-}" ]]; then
+    prepare_opencode_config "$profile" "$layer"
+  fi
   # The cwd is what makes the project MCP config authoritative. Each profile
   # group gets its own server so the layer is fixed for the whole group.
   "$TSX" "$REPO/scripts/lib/repo-mode.ts" project "$REPO" "$layer" "$project/opencode.json" \
@@ -203,24 +256,28 @@ run_scenario() {
   # Advisory, evidence-aware critic pass (critic.md) over the final answer, with
   # the scenario rubric, its audience lens, and a bounded tool-call digest so
   # UNSOURCED means "uncited", not "the critic could not see the evidence".
-  node -e 'import(process.argv[1]).then(m=>{const fs=require("fs");process.stdout.write(m.extractToolEvidence(fs.readFileSync(process.argv[2],"utf8")))})' \
-    "$REPO/scripts/lib/event-stream.mjs" "$work/turn0.txt" > "$work/evidence.txt" 2>> "$RUN_DIR/openruns.log" || true
-  node -e 'const s=require(process.argv[1]);process.stdout.write((s.rubric||[]).map(r=>"- "+r).join("\n"))' \
-    "$sc" > "$work/rubric.md" 2>> "$RUN_DIR/openruns.log" || true
-  node -e 'const s=require(process.argv[1]);process.stdout.write(String(s.rubric_lens||s.persona||"general"))' \
-    "$sc" > "$work/lens.txt" 2>> "$RUN_DIR/openruns.log" || true
-  {
-    cat "$SCRIPT_DIR/critic.md"
-    printf '\n\n--- AUDIENCE LENS ---\n\n%s\n' "$(cat "$work/lens.txt")"
-    printf '\n--- SCENARIO RUBRIC ---\n\n%s\n' "$(cat "$work/rubric.md")"
-    printf '\n--- TOOL EVIDENCE (ordered tool calls, truncated) ---\n\n%s\n' "$(cat "$work/evidence.txt")"
-    printf '\n--- FINAL ANSWER ---\n\n%s\n' "$(cat "$work/final.txt")"
-  } > "$work/critic-input.md"
-  : > "$work/critic.err"
-  if ! opencode run --server "$SERVER_URL" --agent plan --auto \
-        "$(cat "$work/critic-input.md")" \
-        > "$work/critic.txt" 2>> "$RUN_DIR/openruns.log" </dev/null; then
-    echo "critic command exited non-zero" >> "$work/critic.err"
+  # DEBATE_SKIP_CRITIC=1 skips the whole pass (the description A/B does not read
+  # the critic and pays for the second model call per task otherwise).
+  if [[ "${DEBATE_SKIP_CRITIC:-0}" != "1" ]]; then
+    node -e 'import(process.argv[1]).then(m=>{const fs=require("fs");process.stdout.write(m.extractToolEvidence(fs.readFileSync(process.argv[2],"utf8")))})' \
+      "$REPO/scripts/lib/event-stream.mjs" "$work/turn0.txt" > "$work/evidence.txt" 2>> "$RUN_DIR/openruns.log" || true
+    node -e 'const s=require(process.argv[1]);process.stdout.write((s.rubric||[]).map(r=>"- "+r).join("\n"))' \
+      "$sc" > "$work/rubric.md" 2>> "$RUN_DIR/openruns.log" || true
+    node -e 'const s=require(process.argv[1]);process.stdout.write(String(s.rubric_lens||s.persona||"general"))' \
+      "$sc" > "$work/lens.txt" 2>> "$RUN_DIR/openruns.log" || true
+    {
+      cat "$SCRIPT_DIR/critic.md"
+      printf '\n\n--- AUDIENCE LENS ---\n\n%s\n' "$(cat "$work/lens.txt")"
+      printf '\n--- SCENARIO RUBRIC ---\n\n%s\n' "$(cat "$work/rubric.md")"
+      printf '\n--- TOOL EVIDENCE (ordered tool calls, truncated) ---\n\n%s\n' "$(cat "$work/evidence.txt")"
+      printf '\n--- FINAL ANSWER ---\n\n%s\n' "$(cat "$work/final.txt")"
+    } > "$work/critic-input.md"
+    : > "$work/critic.err"
+    if ! opencode run --server "$SERVER_URL" --agent plan --auto \
+          "$(cat "$work/critic-input.md")" \
+          > "$work/critic.txt" 2>> "$RUN_DIR/openruns.log" </dev/null; then
+      echo "critic command exited non-zero" >> "$work/critic.err"
+    fi
   fi
 
   DEBATE_PROFILE="$profile" node "$EVALUATOR" "$sc" "$work/turn0.txt" "$work" >> "$RUN_DIR/results.ndjson"

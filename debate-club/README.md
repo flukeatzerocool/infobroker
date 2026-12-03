@@ -22,10 +22,12 @@ planes, never mixed:
 run.sh              entry point (arena | record | normalize | report | recommend | lab)
 src/                Arena client, contract assertions, telemetry, and the test
 scripts/            preload (replay/record), record-driver, normalize, report,
-                    recommend, evaluate-lab, lab.sh, critic prompt
+                    recommend, evaluate-lab, lab.sh, critic prompt,
+                    ab-descriptions CLI and its description preload
 fixtures/index.json synthetic replay fixtures (deterministic, no network)
 personas.json       target audiences mapped to spec §D feature groups
 lab-scenarios.json  agentic scenarios (tokens/sections/tool_audit/rubric)
+ab-tasks.json       fixed tool-selection tasks for the description A/B
 ```
 
 ## Run
@@ -46,6 +48,10 @@ Lab environment knobs:
 | `DEBATE_KEEP_RUNS` | `20` | retained run count |
 | `DEBATE_REQUIRE_REPO_MCP` | `0` | `1` fails the run when the MCP target is not this repo |
 | `DEBATE_ALLOW_INCOMPLETE` | `0` | `1` accepts a run with missing critic/coverage |
+| `DEBATE_MANIFEST` | `debate-club/lab-scenarios.json` | scenario manifest the Lab reads |
+| `DEBATE_SKIP_CRITIC` | `0` | `1` skips the advisory critic pass |
+| `DEBATE_MCP_PRELOAD` | unset | `--import` preload forwarded to the repo-mode MCP command |
+| `DEBATE_CLUB_DESCRIPTIONS` | unset | tool-description overrides forwarded to that preload |
 
 ## Config profiles
 
@@ -117,6 +123,37 @@ Each scenario result carries `critic_status` (`ok`/`empty`/`malformed`/
 `not-run`), the parsed `critic_verdict`, and the normalized Infobroker `tools`
 it called, which `report.mjs` rolls into `coverage`. A Lab run whose scenarios
 lack a parsed verdict or tool coverage exits non-zero as incomplete.
+
+## Tool-description A/B
+
+`ab-descriptions` is an advisory harness (not a gate) that measures whether a
+tool-description change improves tool selection. It runs the fixed seven-task
+set in `ab-tasks.json` — one task per MCP tool, each naming an `expected_tool` —
+through the Lab twice: once with the shipped descriptions and once with a
+candidate that hoists the existing `Use when` / `Do NOT use` sentences under
+explicit `USE WHEN:` / `DO NOT USE WHEN:` labels. It reports selection accuracy
+(the first Infobroker tool the model called), turns (the Lab's
+`first_tool_turn`), and completion (a non-empty final answer), per variant and
+per task, and prints `DECISION: SHIP|HOLD`.
+
+```bash
+npm run ab-descriptions -- --dry-run
+npm run ab-descriptions -- --repeats 1 --json > "$TMPDIR/ab-report.json"
+```
+
+Variants are injected by a harness-only `--import` preload
+(`scripts/ab-descriptions-preload.mjs`), so the shipped server and descriptions
+are not edited. The harness sets `DEBATE_MANIFEST` to `ab-tasks.json` and skips
+the critic with `DEBATE_SKIP_CRITIC=1`. When a preload is injected, `lab.sh`
+also starts the serve with an OpenCode config directory that keeps the global
+settings but points the ambient `infobroker` MCP at this repo's preloaded
+server, so a same-name deployment cannot shadow the variant. Its artifacts
+(`baseline.json`, `candidate.json`, `report.json`, and the per-run Lab output)
+are written under `$TMPDIR/infobroker/ab-descriptions/<timestamp>/`, outside
+the repository. A description changes only on a strict selection-accuracy win
+with completion not lower; a tie holds. `ab-tasks.json` declares no
+`tool_audit` key and is not registered with `check-harness-expectations`, which
+reads only the Lab and research-suite manifests.
 
 ## Status
 
