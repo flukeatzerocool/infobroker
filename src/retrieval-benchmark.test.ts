@@ -175,3 +175,27 @@ describe("retrieval benchmark fails on a broken reconciler (F-R5-F-1)", () => {
     expect(report.raw).toEqual(runBenchmark(fixture.queries, fixture.k).raw);
   });
 });
+
+// @implements REQ-130 misroute-fixtures
+describe("search misroute fixtures (REQ-130 misroute-fixtures)", () => {
+  const byId = new Map(fixture.queries.map((c) => [c.id, c]));
+
+  it("carries both observed misroutes as judged fixtures", () => {
+    const news = byId.get("misroute-news-mammogram");
+    const academic = byId.get("misroute-academic-perplexity");
+    expect(news).toBeDefined();
+    expect(academic).toBeDefined();
+    expect(news!.task_type).toBe("news");
+    expect(academic!.task_type).toBe("academic");
+    expect(news!.results[0]!.url).toBe("https://imaging.example.com/mammogram-density-analysis");
+    expect(academic!.results[0]!.url).toBe("https://oncology.example.com/breast-cancer-mutation-study");
+    expect(news!.judgments).toContainEqual({
+      url: "https://imaging.example.com/mammogram-density-analysis",
+      grade: 0,
+    });
+    expect(academic!.judgments).toContainEqual({
+      url: "https://oncology.example.com/breast-cancer-mutation-study",
+      grade: 0,
+    });
+  });
+});

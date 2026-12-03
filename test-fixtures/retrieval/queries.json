@@ -2468,6 +2468,100 @@
           "source_type": "web_search"
         }
       ]
+    },
+    {
+      "id": "misroute-news-mammogram",
+      "query": "latest news on breast cancer screening guidelines",
+      "language": "en",
+      "task_type": "news",
+      "judgments": [
+        {
+          "url": "https://health.example.org/screening-guidelines",
+          "grade": 2
+        },
+        {
+          "url": "https://news.example.net/screening-programme",
+          "grade": 1
+        },
+        {
+          "url": "https://imaging.example.com/mammogram-density-analysis",
+          "grade": 0
+        }
+      ],
+      "results": [
+        {
+          "title": "Mammogram density analysis",
+          "url": "https://imaging.example.com/mammogram-density-analysis",
+          "snippet": "A retrospective analysis of mammogram density and interval cancer risk across screening cohorts."
+        },
+        {
+          "title": "Updated breast cancer screening guidelines",
+          "url": "https://health.example.org/screening-guidelines",
+          "snippet": "The latest screening guidelines recommend biennial mammography from age 50 and shared decision-making before then."
+        },
+        {
+          "title": "National screening programme report",
+          "url": "https://news.example.net/screening-programme",
+          "snippet": "The national screening programme reports uptake and waiting times for breast cancer screening appointments."
+        },
+        {
+          "title": "Mammogram density analysis (mirror)",
+          "url": "https://imaging.example.com/mammogram-density-analysis-copy",
+          "snippet": "A retrospective analysis of mammogram density and interval cancer risk across screening cohorts."
+        },
+        {
+          "title": "Hospital construction update",
+          "url": "https://local.example.net/hospital-construction",
+          "snippet": "A new hospital wing opens next spring, the regional health board announced."
+        }
+      ]
+    },
+    {
+      "id": "misroute-academic-perplexity",
+      "query": "perplexity measurement in language models research",
+      "language": "en",
+      "task_type": "academic",
+      "judgments": [
+        {
+          "url": "https://aclanthology.example.org/perplexity-evaluation",
+          "grade": 2
+        },
+        {
+          "url": "https://arxiv.example.org/perplexity-survey",
+          "grade": 1
+        },
+        {
+          "url": "https://oncology.example.com/breast-cancer-mutation-study",
+          "grade": 0
+        }
+      ],
+      "results": [
+        {
+          "title": "Breast cancer mutation study",
+          "url": "https://oncology.example.com/breast-cancer-mutation-study",
+          "snippet": "A genomic study of breast cancer mutations and treatment response in clinical cohorts."
+        },
+        {
+          "title": "Perplexity as a language-model evaluation measure",
+          "url": "https://aclanthology.example.org/perplexity-evaluation",
+          "snippet": "We measure perplexity across language models and show how tokenization and context length shift the reported values."
+        },
+        {
+          "title": "A survey of language-model evaluation",
+          "url": "https://arxiv.example.org/perplexity-survey",
+          "snippet": "This survey covers perplexity, held-out likelihood, and downstream benchmarks used to evaluate language models."
+        },
+        {
+          "title": "Breast cancer mutation study (preprint)",
+          "url": "https://oncology.example.com/breast-cancer-mutation-study-preprint",
+          "snippet": "A genomic study of breast cancer mutations and treatment response in clinical cohorts."
+        },
+        {
+          "title": "Departmental seminar schedule",
+          "url": "https://university.example.org/seminar-schedule",
+          "snippet": "The spring seminar schedule lists talks on statistics, genomics, and computational biology."
+        }
+      ]
     }
   ]
 }

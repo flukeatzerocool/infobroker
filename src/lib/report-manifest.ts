@@ -703,6 +703,52 @@ function validateEvidence(text: string): ReportFinding[] {
   return findings;
 }
 
+/**
+ * REQ-116 appendix-selection: an observation appendix that lists direct
+ * observation runs SHALL either list every run the report cites or state its
+ * selection criterion in a `Selection:` line. Advisory only: a warning, never
+ * an error.
+ */
+function validateAppendixSelection(text: string): ReportFinding[] {
+  const findings: ReportFinding[] = [];
+  const lines = text.split("\n");
+
+  let start = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const match = HEADING.exec(lines[i]!);
+    if (!match || match[1]!.length !== 2) continue;
+    const heading = normalizeHeading(match[2]!);
+    if (heading.includes("appendix") && heading.includes("observation")) {
+      start = i;
+      break;
+    }
+  }
+  if (start === -1) return findings;
+
+  const body: string[] = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const match = HEADING.exec(lines[i]!);
+    if (match && match[1]!.length === 2) break;
+    body.push(lines[i]!);
+  }
+
+  // A row is a `|` line; the separator row (cells only dashes, colons, and
+  // spaces) and the header row are not data rows.
+  const tableLines = body.filter((line) => line.trimStart().startsWith("|"));
+  const separator = /^\s*\|?[\s:|-]+\|?\s*$/;
+  const dataRows = Math.max(0, tableLines.filter((line) => !separator.test(line)).length - 1);
+  const hasSelection = body.some((line) => /^\s*Selection:\s*\S/.test(line));
+
+  if (dataRows < 2 && !hasSelection) {
+    findings.push({
+      level: "warning",
+      code: "appendix-selection",
+      message: "observation appendix lists fewer than two table rows and states no Selection: criterion",
+    });
+  }
+  return findings;
+}
+
 export function validateReport(text: string, options: ValidateOptions = {}): ReportValidation {
   const findings: ReportFinding[] = [];
   const sections = extractSections(text);
@@ -738,6 +784,7 @@ export function validateReport(text: string, options: ValidateOptions = {}): Rep
   findings.push(...validateCitations(text, register.sources));
   findings.push(...validateKeyFindings(text));
   findings.push(...validateEvidence(text));
+  findings.push(...validateAppendixSelection(text));
 
   const grade = readabilityGrade(text);
   if (grade > READABILITY_GRADE_THRESHOLD) {

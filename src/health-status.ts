@@ -1,8 +1,9 @@
 // @implements REQ-013 REQ-036
 // Pure decision function for the `inspect_providers` health status. Extracted from
-// doProviderHealth so the REQ-013 degraded definition (latency threshold, a
-// provider that reports itself degraded, or quota at the warning threshold) is
-// unit-testable without an MCP round-trip.
+// doProviderHealth so the REQ-013 degraded definition is unit-testable without
+// an MCP round-trip. The shared assessment contributes the latency,
+// provider-reported, and active-cooldown legs; this function owns the quota
+// legs.
 export type HealthStatus = "active" | "inactive" | "degraded" | "exhausted";
 
 export interface HealthStatusInput {

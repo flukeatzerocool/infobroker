@@ -2236,6 +2236,7 @@ function providerStatusInput(slug: string, p: ProviderConfig): ProviderStatusInp
     quotaWarning: quota.warning,
     avgLatencyMs: latency.avg(slug) || undefined,
     degradedLatencyMs: p.degraded_latency_ms ?? config.output.degraded_latency_ms,
+    cooldownMs: inCooldown(slug) ? cooldownRemainingMs(slug) : undefined,
   };
 }
 

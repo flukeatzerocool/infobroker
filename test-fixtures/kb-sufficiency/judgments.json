@@ -702,6 +702,40 @@
         "https://materials.example.org/blade-recycling",
         "https://marine.example.com/vessels"
       ]
+    },
+    "misroute-news-mammogram": {
+      "query": "latest news on breast cancer screening guidelines",
+      "relevant": [
+        {
+          "url": "https://health.example.org/screening-guidelines",
+          "grade": 2
+        },
+        {
+          "url": "https://news.example.net/screening-programme",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://imaging.example.com/mammogram-density-analysis-copy",
+        "https://local.example.net/hospital-construction"
+      ]
+    },
+    "misroute-academic-perplexity": {
+      "query": "perplexity measurement in language models research",
+      "relevant": [
+        {
+          "url": "https://aclanthology.example.org/perplexity-evaluation",
+          "grade": 2
+        },
+        {
+          "url": "https://arxiv.example.org/perplexity-survey",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://oncology.example.com/breast-cancer-mutation-study-preprint",
+        "https://university.example.org/seminar-schedule"
+      ]
     }
   }
 }

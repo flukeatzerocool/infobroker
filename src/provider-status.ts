@@ -13,7 +13,8 @@ export type InactiveReason =
   | "no_url"
   | "no_api_key"
   | "credentials_unavailable"
-  | "exhausted";
+  | "exhausted"
+  | "cooling_down";
 
 export interface ProviderStatusInput {
   enabled: boolean;
@@ -26,6 +27,8 @@ export interface ProviderStatusInput {
   quotaWarning: boolean;
   avgLatencyMs?: number;
   degradedLatencyMs?: number;
+  /** REQ-013/REQ-024a: remaining rate-limit cooldown, when one is active. */
+  cooldownMs?: number;
 }
 
 export interface ProviderAssessment {
@@ -37,8 +40,9 @@ export function assessProvider(input: ProviderStatusInput): ProviderAssessment {
   // REQ-013/REQ-024b: the same truth table `providerUsable` and the health
   // action use, so a row cannot report operational while dispatch refuses it.
   const operational = isOperational(input);
+  const cooling = (input.cooldownMs ?? 0) > 0;
   const baseStatus: "active" | "inactive" | "degraded" = operational
-    ? (input.probeStatus ?? "active")
+    ? (input.probeStatus ?? (cooling ? "degraded" : "active"))
     : "inactive";
 
   const status = resolveHealthStatus({
@@ -50,7 +54,14 @@ export function assessProvider(input: ProviderStatusInput): ProviderAssessment {
   });
 
   if (status === "exhausted") return { status, inactive_reason: "exhausted" };
-  if (status === "degraded") return { status };
+  if (status === "degraded") {
+    // REQ-013/REQ-024a: a cooldown is a stated cause; a live probe is its own
+    // explanation and quota exhaustion already outranks it above.
+    if (operational && input.probeStatus === undefined && cooling) {
+      return { status, inactive_reason: "cooling_down" };
+    }
+    return { status };
+  }
   if (status === "active") return { status };
 
   // Inactive: a probe result is its own explanation; otherwise the

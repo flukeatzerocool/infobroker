@@ -127,6 +127,12 @@ change the judgment.]
 [Actions implied by the findings, or "none" when the request was descriptive.]
 ````
 
+An appendix that lists direct-observation runs lists every run the report
+cites, or states its selection criterion in a `Selection:` line (for example,
+`Selection: every run cited in Key Findings is listed.`). The validator warns
+(advisory) on an observation appendix with fewer than two table rows and no
+`Selection:` line (REQ-116).
+
 ## Per-shape blocks
 
 ### Fact-Check

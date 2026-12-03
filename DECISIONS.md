@@ -2,6 +2,39 @@
 
 ## Active Decisions
 
+### D-161: Report and Status Contracts — State Reason, Cooling Status, Report Policy, Appendix Rule, Misroute Fixtures (2026-12-03)
+
+Card 63 audited the remaining report and status defects against base `bfaf086`
+(R7 shipped in `cc687cf` and is not reopened). R9: `verify_report` collapsed a
+digest mismatch, report drift, source drift, and unverifiability into `state`,
+and no `state_reason` existed. The action now reports an additive `state_reason`
+beside the unchanged four states, derived in the same precedence —
+`digest_mismatch`, `report_drift`, `source_drift`, `report_unverifiable`,
+`sources_unverifiable`, `none`. R10: a provider in a rate-limit cooldown was
+listed `active` because the shared assessment never saw the cooldown;
+`ProviderStatusInput.cooldownMs` now degrades an operational, unprobed provider
+to `degraded` with `inactive_reason: "cooling_down"`, while a successful probe
+still reports `active` and quota exhaustion still outranks it. Both type
+declarations and REQ-013's degraded cause list name the cause; it is a
+provider-level reason, so D-102's rejection of a credential-specific
+`credentials_cooling_down` reason stands. R12: report drafts had no repository
+policy; the repo-root `reports/` directory is ignored with an anchored
+`/reports/` rule, the tracked `test-fixtures/reports/` corpus stays visible, and
+`CONTRIBUTING.md` states the rule. R13: the report template now states the
+observation-appendix selection rule, and `validateReport` emits an advisory
+`appendix-selection` warning for an observation appendix with fewer than two
+table rows and no `Selection:` line; measured over the 25 top-level committed
+fixtures it fires zero times. R16: the two observed search misroutes (a news
+query returning a mammogram analysis; an academic query returning a
+breast-cancer paper) are now authored retrieval fixtures with a grade-0
+judgment, taking the shared corpus from 40 to 42 cases and 212 to 222 results;
+the matching KB-sufficiency labels and 42-case assertions move with it, the
+refreshed baseline measures reconciled precision 0.453 / recall 0.964 / MRR
+0.929 / nDCG 0.903 (raw 0.373 / 0.786 / 0.545 / 0.539), and no routing or
+classifier change is made. Rollback: `git revert` the single commit; no schema
+migration, stored KB content, provider configuration, or release surface is
+touched.
+
 ### D-160: Knowledge-Base Integrity — Search Floor, Recall Cap, URL Identity, Write Fence (2026-12-03)
 
 Card 62 audited the four roadmap knowledge-base defects (R5, R6, R8, R11)

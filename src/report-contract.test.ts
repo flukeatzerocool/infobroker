@@ -8,10 +8,12 @@
 // used by `npm run check-report-fixtures`.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { validateReport } from "./lib/report-manifest.js";
 
 const FIXTURES = join(import.meta.dirname, "..", "test-fixtures", "reports");
+const ROOT = join(import.meta.dirname, "..");
 
 function fixture(name: string): string {
   return readFileSync(join(FIXTURES, name), "utf-8");
@@ -260,5 +262,37 @@ describe("report contract (REQ-116)", () => {
     const result = validateReport(fixture("good-report.md"));
     expect(result.ok).toBe(true);
     expect(result.findings.some((finding) => finding.code === "claim-support-span-missing")).toBe(false);
+  });
+
+  // @implements REQ-042 reports-policy
+  it("keeps report drafts out of the repository while keeping report fixtures tracked (REQ-042 reports policy)", () => {
+    const check = (path: string): number | null =>
+      spawnSync("git", ["-c", "core.excludesFile=/dev/null", "check-ignore", "--no-index", "-q", path], {
+        cwd: ROOT,
+      }).status;
+    expect(check("reports/")).toBe(0);
+    expect(check("test-fixtures/reports/good-report.md")).not.toBe(0);
+    expect(readFileSync(join(ROOT, "CONTRIBUTING.md"), "utf-8")).toMatch(/report drafts/i);
+  });
+});
+
+describe("observation appendix selection (REQ-116 appendix-selection)", () => {
+  const APPENDIX = "\n\n## Appendix: Observation Runs\n\n| Run | Outcome |\n|---|---|\n| 1 | pass |\n";
+
+  // @implements REQ-116 appendix-selection
+  it("warns on a one-row observation appendix with no selection line", () => {
+    const result = validateReport(fixture("good-report.md") + APPENDIX);
+    expect(
+      result.findings.some((finding) => finding.level === "warning" && finding.code === "appendix-selection"),
+    ).toBe(true);
+  });
+
+  it("does not warn when the appendix states its selection criterion", () => {
+    const result = validateReport(
+      fixture("good-report.md") +
+        APPENDIX +
+        "\nSelection: every run cited in Key Findings is listed.\n",
+    );
+    expect(result.findings.some((finding) => finding.code === "appendix-selection")).toBe(false);
   });
 });

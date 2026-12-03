@@ -314,7 +314,9 @@ derived privacy posture, and drills into a single provider's uptime and error
 history; a provider that has served traffic also reports its last result count,
 whether the last attempt yielded `ok` or `zero`, and the consecutive
 zero-result streak, so a silently drifting parser is visible before the fallback
-chain is exhausted. The generated `skills/infobroker/references/provider-privacy.md`
+chain is exhausted. The list marks a provider in a rate-limit cooldown
+`degraded` with the `cooling_down` cause and the remaining cooldown instead of
+calling it active. The generated `skills/infobroker/references/provider-privacy.md`
 documents query forwarding, retention, account requirements, and resale for
 every provider, marking what configuration cannot establish as unknown rather
 than assuming privacy. No other search MCP server gives you operational
@@ -386,9 +388,9 @@ A watchlist runner records due-topic claim deltas, retains a topic's claims
 across a failed or empty result, and advances `last_run`; cron owns the
 schedule. A report can carry a verification receipt: ingest claims, cited
 sources, and the Source Register, which the server hashes. `verify_report`
-rechecks it offline and reports
-drift when the report or a source changed, unverifiable for an uncached source,
-and a digest mismatch for a tampered manifest. The manifest carries report
+rechecks it offline and reports a `state_reason` beside its state: report drift,
+source drift, an uncached report or source, or a tampered manifest. The
+manifest carries report
 metadata and a revision chain. `monitor-delta --receipt` revalidates a baseline
 before comparing and marks a receiptless run unverified. The manifest is sealed
 at rest, and encryption transitions reseal it.

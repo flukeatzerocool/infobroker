@@ -4,9 +4,9 @@
 // operational history, cooldown). Extracted from doProviderHealth so the report
 // shape — including when `inactive_reason` is present — is unit-testable.
 //
-// REQ-024b: a report states a cause only when configuration or quota supplies
-// one. A probe result is its own explanation, so an inactive or degraded row
-// produced by a probe carries no `inactive_reason`.
+// REQ-024b: a report states a cause only when configuration, quota, or an
+// active cooldown supplies one. A probe result is its own explanation, so an
+// inactive or degraded row produced by a probe carries no `inactive_reason`.
 import type { HealthReport } from "./types.js";
 import type { ProviderAssessment } from "./provider-status.js";
 import type { ProviderHistoryEntry } from "./provider-history.js";
@@ -43,7 +43,8 @@ export function assembleHealthReport(input: HealthReportInput): HealthReport {
     auth_ok: input.authOk,
   };
 
-  // A stated cause only: `disabled`, a configuration reason, or `exhausted`.
+  // A stated cause only: `disabled`, a configuration reason, `exhausted`, or
+  // an active cooldown.
   if (input.assessment.inactive_reason) report.inactive_reason = input.assessment.inactive_reason;
 
   if (input.history?.lastError) {

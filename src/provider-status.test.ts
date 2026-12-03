@@ -1,6 +1,6 @@
 // @implements REQ-013 missing-key REQ-013 unreachable REQ-013 provider-degraded REQ-013 latency-threshold REQ-013 quota-warning REQ-024a
 // REQ-013: the five branch tags above are asserted at the assessment boundary.
-// REQ-024a: the reason vocabulary and the five non-active causes.
+// REQ-024a: the reason vocabulary names each non-active cause.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -100,6 +100,21 @@ describe("assessProvider (REQ-013)", () => {
       status: "exhausted",
       inactive_reason: "exhausted",
     });
+  });
+});
+
+describe("cooling down (REQ-013/REQ-024a)", () => {
+  // @implements REQ-013 cooling-down
+  // @implements REQ-024a cooling-down
+  it("cooling-down: an active cooldown degrades the provider and names the cause", () => {
+    expect(assessProvider(base({ cooldownMs: 30_000 }))).toEqual({
+      status: "degraded",
+      inactive_reason: "cooling_down",
+    });
+  });
+
+  it("cooling-down: a successful probe overrides the cooldown", () => {
+    expect(assessProvider(base({ cooldownMs: 30_000, probeStatus: "active" }))).toEqual({ status: "active" });
   });
 });
 

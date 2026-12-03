@@ -28,12 +28,6 @@
 
 **Trigger:** starts when the Increment 6 record closes; closes when the advisory check is an error and `check:fast` is green.
 
-## Corroboration, KB integrity, and report-contract remediation
-
-- Fix the report and status contracts: the `findings-uncited` false positive, receipt `state_reason`, cooling-provider status, the `reports/` policy, the appendix selection rule, and the two search-misroute fixtures (R7, R9, R10, R12, R13, R16).
-
-**Trigger:** starts when the nine-increment plan is approved; closes when all nine increments land, `npm run check` is green, and the increment record's AAR returns `LOOP PAUSED`.
-
 ## Licence-compliant academic and vertical pilots
 
 - Pilot OpenCitations (citation enrichment), Open Library (books), OpenFDA (health), ClinicalTrials.gov (medical), and Wikiquote/Wikisource (reference).

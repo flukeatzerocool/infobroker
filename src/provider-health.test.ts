@@ -1,6 +1,7 @@
 // @implements REQ-024b last-history
 // REQ-024b: the health report carries the most recent error and success
-// timestamps and names a cause only when configuration or quota supplies one.
+// timestamps and names a cause only when configuration, quota, or an active
+// cooldown supplies one.
 import { describe, expect, it } from "vitest";
 import { assembleHealthReport, type HealthReportInput } from "./provider-health.js";
 
@@ -101,5 +102,18 @@ describe("assembleHealthReport (REQ-024b)", () => {
   it("carries the cooldown remaining only when present", () => {
     expect(assembleHealthReport(input({ cooldownRemainingMs: 900 })).cooldown_remaining_ms).toBe(900);
     expect(assembleHealthReport(input()).cooldown_remaining_ms).toBeUndefined();
+  });
+
+  // @implements REQ-013 cooling-down
+  it("carries the cooling-down cause on a degraded report", () => {
+    const report = assembleHealthReport(
+      input({
+        assessment: { status: "degraded", inactive_reason: "cooling_down" },
+        cooldownRemainingMs: 30_000,
+      })
+    );
+    expect(report.status).toBe("degraded");
+    expect(report.inactive_reason).toBe("cooling_down");
+    expect(report.cooldown_remaining_ms).toBe(30_000);
   });
 });

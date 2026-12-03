@@ -252,6 +252,29 @@ describe("report receipt storage (REQ-110)", () => {
 });
 
 describe("report drift detection (REQ-060i)", () => {
+  // @implements REQ-060i state-reason
+  it("reports a state reason beside the state (REQ-060i state-reason)", () => {
+    const { reportId } = storeReceipt();
+    expect(verify(reportId).state_reason).toBe("none");
+
+    expect(kbDelete(undefined, reportId)).toBeGreaterThan(0);
+    const missing = verify(reportId);
+    expect(missing.report).toBe("unverifiable");
+    expect(missing.state).toBe("unverifiable");
+    expect(missing.state_reason).toBe("report_unverifiable");
+
+    kbIngest(
+      `${REPORT_BODY} Corrected: the deck coating needs repair in 2027.`,
+      REPORT_TITLE,
+      reportId,
+      "explicit",
+      "reports",
+      "report",
+      "report"
+    );
+    expect(verify(reportId).state_reason).toBe("report_drift");
+  });
+
   it("reports report content drift", () => {
     const { reportId } = storeReceipt();
     kbIngest(`${REPORT_BODY} Corrected: the deck coating needs repair in 2027.`, REPORT_TITLE, reportId, "explicit", "reports", "report", "report");
@@ -272,6 +295,7 @@ describe("report drift detection (REQ-060i)", () => {
       hash_basis: "document",
     });
     expect(result.state).toBe("drift");
+    expect(result.state_reason).toBe("source_drift");
   });
 
   it("reports an uncached source as unverifiable with hash_basis snippet, not drift", () => {
@@ -295,6 +319,7 @@ describe("report drift detection (REQ-060i)", () => {
     });
     expect(result.report).toBe("verified");
     expect(result.state).toBe("unverifiable");
+    expect(result.state_reason).toBe("sources_unverifiable");
   });
 
   it("stamps a retrieval time on a snippet-basis source with no caller timestamp", () => {
@@ -336,6 +361,7 @@ describe("report drift detection (REQ-060i)", () => {
       hash_basis: "document",
     });
     expect(result.state).toBe("unverifiable");
+    expect(result.state_reason).toBe("sources_unverifiable");
   });
 
   it("reports a report older than its decay window as stale while remaining verifiable (REQ-060i)", () => {
@@ -381,6 +407,7 @@ describe("report drift detection (REQ-060i)", () => {
     const result = verify(reportId);
     expect(result.digest_match).toBe(false);
     expect(result.state).toBe("incomplete");
+    expect(result.state_reason).toBe("digest_mismatch");
   });
 
   it("returns receipt_not_found for a report without a receipt", () => {

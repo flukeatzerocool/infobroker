@@ -175,6 +175,26 @@
   dialect-routed operators, and recency benchmark coverage are restated.
   (REQ-020a, REQ-020d, REQ-038, REQ-104, REQ-111a, REQ-124, REQ-130)
 
+### Report and status contracts
+
+- `verify_report` now reports an additive `state_reason` beside its unchanged
+  `state`: `digest_mismatch`, `report_drift`, `source_drift`,
+  `report_unverifiable`, `sources_unverifiable`, or `none`. (REQ-060i)
+- `inspect_providers` reports a provider in a rate-limit cooldown as `degraded`
+  with the `cooling_down` cause and the remaining cooldown instead of `active`;
+  a successful probe still overrides it and quota exhaustion still outranks it.
+  (REQ-013, REQ-024a, REQ-024b)
+- The repo-root `reports/` directory is ignored for local report drafts while
+  the tracked `test-fixtures/reports/` corpus stays visible, and the
+  contributor guide states the policy. (REQ-042)
+- The report template states the observation-appendix selection rule, and the
+  validator emits an advisory `appendix-selection` warning for a one-row
+  appendix with no `Selection:` line; it fires zero times over the committed
+  fixtures. (REQ-116)
+- The retrieval benchmark carries the two observed search misroutes as judged
+  fixtures and moves to 42 cases; the shared KB-sufficiency labels, assertions,
+  and measured goal-evidence numbers move with it. (REQ-130, REQ-076b)
+
 ## 2026.11.16 — Routing and reconciliation stated as contracts
 
 - Fact-checking has always accepted a `speed` routing intent, but the

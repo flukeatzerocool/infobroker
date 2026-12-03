@@ -454,8 +454,19 @@ export function verifyReceipt(args: {
   else if (reportState === "unverifiable" || sourcesUnverifiable > 0 || reportSourcesUnverifiable > 0) state = "unverifiable";
   else state = "verified";
 
+  // REQ-060i state-reason: the cause behind the state, derived in the same
+  // precedence so a caller does not have to infer it from the counters.
+  let stateReason: ReportVerificationResult["state_reason"];
+  if (!digestMatch) stateReason = "digest_mismatch";
+  else if (reportState === "drift") stateReason = "report_drift";
+  else if (sourcesDrift > 0 || reportSourcesDrift > 0) stateReason = "source_drift";
+  else if (reportState === "unverifiable") stateReason = "report_unverifiable";
+  else if (sourcesUnverifiable > 0 || reportSourcesUnverifiable > 0) stateReason = "sources_unverifiable";
+  else stateReason = "none";
+
   return {
     state,
+    state_reason: stateReason,
     digest_match: digestMatch,
     digest_sha256: storedDigest,
     report: reportState,

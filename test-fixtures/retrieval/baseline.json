@@ -1,34 +1,34 @@
 {
   "version": 3,
-  "reason": "news recency measured on dated news cases against the same ordering without the weight; news-freshness-overtakes added",
+  "reason": "add the two observed search-misroute cases (R16); corpus 40 to 42",
   "k": 5,
-  "corpus": 40,
+  "corpus": 42,
   "reconciled": {
-    "mean_precision": 0.451,
-    "mean_recall": 0.963,
-    "mrr": 0.925,
-    "ndcg": 0.898
+    "mean_precision": 0.453,
+    "mean_recall": 0.964,
+    "mrr": 0.929,
+    "ndcg": 0.903
   },
   "raw": {
-    "mean_precision": 0.372,
-    "mean_recall": 0.775,
-    "mrr": 0.548,
-    "ndcg": 0.533
+    "mean_precision": 0.373,
+    "mean_recall": 0.786,
+    "mrr": 0.545,
+    "ndcg": 0.539
   },
   "by_task_type": {
     "academic": {
-      "corpus": 7,
+      "corpus": 8,
       "reconciled": {
-        "mean_precision": 0.36,
+        "mean_precision": 0.377,
         "mean_recall": 1,
         "mrr": 1,
-        "ndcg": 0.992
+        "ndcg": 0.993
       },
       "raw": {
-        "mean_precision": 0.36,
+        "mean_precision": 0.365,
         "mean_recall": 1,
-        "mrr": 0.488,
-        "ndcg": 0.617
+        "mrr": 0.49,
+        "ndcg": 0.622
       }
     },
     "archive": {
@@ -137,18 +137,18 @@
       }
     },
     "news": {
-      "corpus": 4,
+      "corpus": 5,
       "reconciled": {
-        "mean_precision": 0.483,
+        "mean_precision": 0.487,
         "mean_recall": 1,
-        "mrr": 0.875,
-        "ndcg": 0.891
+        "mrr": 0.9,
+        "ndcg": 0.913
       },
       "raw": {
-        "mean_precision": 0.383,
-        "mean_recall": 0.75,
-        "mrr": 0.458,
-        "ndcg": 0.522
+        "mean_precision": 0.387,
+        "mean_recall": 0.8,
+        "mrr": 0.467,
+        "ndcg": 0.549
       }
     },
     "privacy_critical": {
@@ -662,6 +662,26 @@
       "ndcg_at_k": 0.6309297535714574,
       "returned": 5,
       "relevant": 1
+    },
+    {
+      "id": "misroute-news-mammogram",
+      "task_type": "news",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1,
+      "returned": 4,
+      "relevant": 2
+    },
+    {
+      "id": "misroute-academic-perplexity",
+      "task_type": "academic",
+      "precision_at_k": 0.5,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1,
+      "returned": 4,
+      "relevant": 2
     }
   ]
 }

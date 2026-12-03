@@ -333,13 +333,14 @@ export interface HealthReport {
   /** REQ-024b: consecutive zero-result attempts. */
   zero_result_streak?: number;
   auth_ok: boolean;
-  /** REQ-024b: present only when configuration or quota states the cause. */
+  /** REQ-024b: present only when configuration, quota, or an active cooldown states the cause. */
   inactive_reason?:
     | "disabled"
     | "no_url"
     | "no_api_key"
     | "credentials_unavailable"
-    | "exhausted";
+    | "exhausted"
+    | "cooling_down";
   cooldown_remaining_ms?: number;
 }
 
@@ -592,6 +593,14 @@ export interface ReportSourceCheck {
 /** Result of the read-only, offline `verify_report` action (REQ-060i). */
 export interface ReportVerificationResult {
   state: "verified" | "drift" | "incomplete" | "unverifiable";
+  /** REQ-060i: the cause behind `state`, in the same precedence order. */
+  state_reason:
+    | "none"
+    | "digest_mismatch"
+    | "report_drift"
+    | "source_drift"
+    | "report_unverifiable"
+    | "sources_unverifiable";
   digest_match: boolean;
   digest_sha256: string;
   report: "verified" | "drift" | "unverifiable";

@@ -50,6 +50,8 @@ change the corresponding REQ in the same commit.
    entry to `CHANGELOG.md` dated with today's calendar version. Version
    references are kept in sync by `npm run version-bump`.
 5. Open a pull request against the canonical repository.
+6. Report drafts are local artifacts: write them under the repo-root
+   `reports/` directory, which is ignored, and never commit them (REQ-042).
 
 ## Conventions
 
