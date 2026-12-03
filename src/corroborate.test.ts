@@ -1628,6 +1628,62 @@ describe("corroborate", () => {
     expect(kbSearch).not.toHaveBeenCalled();
   });
 
+  // @implements REQ-026e recall-source-cap
+  it("caps knowledge-base recall sources to the configured cap (REQ-026e)", async () => {
+    const now = Date.now();
+    const recalledRows = [0, 1, 2, 3, 4].map((i) => ({
+      score: 0.9,
+      freshness_score: 0.8,
+      freshness_tier: "stable",
+      source_url: `https://wiki.example/${i}`,
+      title: `Recalled Topic ${i}`,
+      snippet: `recalled corroborating claim about the topic ${i}`,
+      collection: "default",
+      provider: "wikipedia",
+      source_type: "encyclopedia",
+      ingested_at: now,
+    }));
+    const run = async (extra: Record<string, unknown>) => {
+      mockConfig({
+        providers: {
+          duckduckgo: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 10, timeout: 10000 },
+        },
+        corroboration: {
+          max_iterations: 1,
+          max_http_calls: 30,
+          confidence_threshold: 0.8,
+          kb_recall: true,
+          ...extra,
+        },
+      });
+      vi.mocked(isKbConfigured).mockReturnValue(true);
+      vi.mocked(kbSearch).mockReturnValue(recalledRows);
+      const result = await corroborate("topic", {
+        searchers: {
+          duckduckgo: async () => [
+            makeResult("Recalled Topic Live", "https://live.example/1", "recalled corroborating claim about the topic"),
+          ],
+        },
+      });
+      const sources = result.findings.flatMap((f) => f.sources);
+      return {
+        recalled: sources.filter((s) => s.retrieval_origin === "knowledge_base"),
+        live: sources.filter((s) => s.retrieval_origin !== "knowledge_base" && s.url === "https://live.example/1"),
+      };
+    };
+
+    // An explicit cap below the total-source condensation limit is observable,
+    // and it leaves room for the live source that KB recall would otherwise
+    // crowd out.
+    const configured = await run({ max_kb_recall_sources: 1 });
+    expect(configured.recalled).toHaveLength(1);
+    expect(configured.live).toHaveLength(1);
+
+    // Omitting the key exercises the default cap of three.
+    const defaults = await run({});
+    expect(defaults.recalled).toHaveLength(3);
+  });
+
   // @implements REQ-026 confirmed-threshold
   it("gates confirmation on the effective confidence threshold", async () => {
     mockConfig({

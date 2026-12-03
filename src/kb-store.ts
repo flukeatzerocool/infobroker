@@ -21,6 +21,24 @@ export const SNAPSHOT_COLLECTION = "sources";
 export const SNAPSHOT_SOURCE_TYPE = "snapshot";
 export const SNIPPET_SOURCE_TYPE = "snippet_snapshot";
 
+/**
+ * REQ-085: a write from a handle whose observed store generation is behind the
+ * generation now on disk. Reloading the store and retrying is the recovery.
+ */
+export class KbStaleWriteError extends Error {
+  readonly code = "kb_stale_write";
+  readonly expected: number;
+  readonly actual: number;
+  constructor(expected: number, actual: number) {
+    super(
+      `stale knowledge-base write: handle observed generation ${expected}, store is at ${actual}; reload the store and retry the ingest`,
+    );
+    this.name = "KbStaleWriteError";
+    this.expected = expected;
+    this.actual = actual;
+  }
+}
+
 export interface KbMeta {
   idf: Record<string, number>;
   docCount: number;
@@ -50,6 +68,10 @@ export interface KbStore {
   reembedChunks(embed: (chunk: KbChunk) => readonly number[]): number;
   meta(): KbMeta;
   setMeta(meta: KbMeta): void;
+  /** REQ-085: the store generation this handle last observed. */
+  generation(): number;
+  /** REQ-085: throw KbStaleWriteError when another handle advanced the store. */
+  assertFreshWrite(): void;
   appendEvent(message: string): void;
   events(): string[];
   format(): "encrypted" | "plaintext" | "none";

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testTmpDir } from "./lib/test-tmp.js";
 import { initKb, kbIngest, kbSearch, kbStats, kbList, kbGet, kbDelete, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, flushKbWrites } from "./kb.js";
+import { NEUTRAL_FILLER } from "./kb-sufficiency-benchmark.js";
 import type { KbConfig } from "./types.js";
 
 const dir = testTmpDir("kb-test-");
@@ -289,6 +290,32 @@ describe("kb search action returns ranked chunks (REQ-060a)", () => {
   });
 });
 
+describe("caller-scoped search admission floor (REQ-060a)", () => {
+  // @implements REQ-060a admission-floor
+  it("drops a cross-topic chunk below the admission floor (REQ-060a)", () => {
+    kbIngest(
+      "quantum error correction improves logical qubit stability",
+      "Quantum",
+      "https://example.com/relevant",
+      "test",
+      "search-floor",
+      "web_search"
+    );
+    kbIngest(
+      "the history of quantum mechanics is long and varied",
+      "History",
+      "https://example.com/cross",
+      "test",
+      "search-floor",
+      "web_search"
+    );
+    const unfenced = kbSearch("quantum error correction", 10, "search-floor");
+    expect(unfenced.map((r) => r.source_url)).toContain("https://example.com/cross");
+    const fenced = kbSearch("quantum error correction", 10, "search-floor", undefined, { admissionFloor: 0.22 });
+    expect(fenced.map((r) => r.source_url)).toEqual(["https://example.com/relevant"]);
+  });
+});
+
 // @implements REQ-065 collection-recall
 describe("collection recall (REQ-065)", () => {
   it("returns only the named collection so a style sheet is reusable across sessions", () => {
@@ -368,6 +395,9 @@ describe("kb deduplication (REQ-072)", () => {
     const after = kbList("reports", "report").length;
     expect(after).toBe(before);
     expect(kbGet("report://solar-flare-activity")).toBeNull();
+    const event = kbStats().events.find((e) => e.includes("Dedup at") && e.includes("solar-flare-activity"));
+    expect(event).toBeDefined();
+    expect(event).toContain("basis similarity-only");
   });
 
   it("keeps distinct reports distinct (REQ-072 distinct-documents)", () => {
@@ -390,24 +420,24 @@ describe("kb deduplication (REQ-072)", () => {
     expect(kbList("reports", "report").length).toBe(before + bodies.length);
   });
 
-  it("collapses a web document re-ingested under a different URL (REQ-072 web-duplicate)", () => {
+  it("collapses a web document re-ingested under a URL variant (REQ-072 web-duplicate)", () => {
     const body = "Tidal turbines in the estuary generate electricity from reversing currents twice each day.";
     kbIngest(body, "Tidal Turbine Note", "https://example.com/tidal-a", "test", "dedup-col", "web_search");
     const before = kbStats().chunk_count;
-    kbIngest(body, "Tidal Turbine Note", "https://example.com/tidal-b", "test", "dedup-col", "web_search");
+    kbIngest(body, "Tidal Turbine Note", "https://example.com/tidal-a?utm=feed", "test", "dedup-col", "web_search");
     expect(kbStats().chunk_count).toBe(before);
-    expect(kbGet("https://example.com/tidal-b")).toBeNull();
+    expect(kbGet("https://example.com/tidal-a?utm=feed")).toBeNull();
     expect(kbGet("https://example.com/tidal-a")).not.toBeNull();
   });
 
   it("keeps the best match rather than the first candidate over the threshold (REQ-072 best-match)", () => {
     const base = "The committee approved the harbour budget after three hours of debate.";
-    kbIngest(base, "Harbour Budget", "https://example.com/harbour-a", "test", "dedup-best", "web_search");
+    kbIngest(base, "Harbour Budget", "text://harbour-a", "test", "dedup-best", "web_search");
     const exact = `${base} Two members abstained from the final vote.`;
-    kbIngest(exact, "Harbour Budget", "https://example.com/harbour-b", "test", "dedup-best", "web_search");
-    kbIngest(exact, "Harbour Budget", "https://example.com/harbour-c", "test", "dedup-best", "web_search");
-    expect(kbGet("https://example.com/harbour-c")).toBeNull();
-    expect(kbGet("https://example.com/harbour-b")).not.toBeNull();
+    kbIngest(exact, "Harbour Budget", "text://harbour-b", "test", "dedup-best", "web_search");
+    kbIngest(exact, "Harbour Budget", "text://harbour-c", "test", "dedup-best", "web_search");
+    expect(kbGet("text://harbour-c")).toBeNull();
+    expect(kbGet("text://harbour-b")).not.toBeNull();
   });
 
   it("does not collapse across content classes (REQ-072 cross-class)", () => {
@@ -438,27 +468,52 @@ describe("kb deduplication (REQ-072)", () => {
   });
 
   it("ignores a number in the title when the body matches (REQ-072 title-identity)", () => {
-    // Identity is read from the body, never the title: a document is the same
-    // document even when its title differs, so a title number cannot veto it.
+    // This is the no-URL identity path: identity is read from the body, never
+    // the title, so a title number cannot veto a match when neither document
+    // carries a URL origin.
     const body =
       "Sediment cores from the lake bed record nine centuries of volcanic ash. " +
       "The cores were logged against the regional stratigraphy and archived with the survey. " +
       "Each layer was photographed before the samples were sealed for transport.";
-    kbIngest(body, "Lake Core Report 2024", "https://example.com/title-num-a", "test", "dedup-title", "web_search");
+    kbIngest(body, "Lake Core Report 2024", "text://title-num-a", "test", "dedup-title", "web_search");
     const before = kbStats().chunk_count;
-    kbIngest(body, "Lake Core Report 2025", "https://example.com/title-num-b", "test", "dedup-title", "web_search");
+    kbIngest(body, "Lake Core Report 2025", "text://title-num-b", "test", "dedup-title", "web_search");
     expect(kbStats().chunk_count).toBe(before);
-    expect(kbGet("https://example.com/title-num-b")).toBeNull();
+    expect(kbGet("text://title-num-b")).toBeNull();
   });
 
   it("records a dedup event naming both identities (REQ-072 dedup-event)", () => {
     const body = "Saffron threads are harvested by hand from crocus flowers before sunrise.";
     kbIngest(body, "Saffron", "https://example.com/saffron-a", "test", "dedup-event", "web_search");
-    kbIngest(body, "Saffron", "https://example.com/saffron-b", "test", "dedup-event", "web_search");
-    const event = kbStats().events.find((e) => e.includes("Dedup at") && e.includes("saffron-b"));
+    kbIngest(body, "Saffron", "https://example.com/saffron-a?utm=feed", "test", "dedup-event", "web_search");
+    const event = kbStats().events.find((e) => e.includes("Dedup at") && e.includes("saffron-a?utm=feed"));
     expect(event).toBeDefined();
-    expect(event).toContain("https://example.com/saffron-a");
-    expect(event).toContain("https://example.com/saffron-b");
+    expect(event).toContain('merged "https://example.com/saffron-a?utm=feed" into "https://example.com/saffron-a"');
+    expect(event).toContain("basis identity");
+  });
+
+  // @implements REQ-072 url-identity
+  it("keeps two same-publisher documents with different URL paths distinct (REQ-072 url-identity)", () => {
+    const boilerplate = `${NEUTRAL_FILLER} ${NEUTRAL_FILLER}`;
+    kbIngest(
+      `${boilerplate} The city council approved a new tram line along the eastern quay.`,
+      "Tram",
+      "https://example.com/tram",
+      "test",
+      "dedup-url",
+      "web_search"
+    );
+    kbIngest(
+      `${boilerplate} The museum reopened its sculpture wing after a long restoration.`,
+      "Museum",
+      "https://example.com/museum",
+      "test",
+      "dedup-url",
+      "web_search"
+    );
+    expect(kbGet("https://example.com/tram")).not.toBeNull();
+    expect(kbGet("https://example.com/museum")).not.toBeNull();
+    expect(kbList("dedup-url", "web_search")).toHaveLength(2);
   });
 });
 

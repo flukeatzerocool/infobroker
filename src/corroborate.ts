@@ -45,6 +45,8 @@ function readVersion(): string {
 
 const DEFAULT_FAMILY_SIMILARITY = 0.9;
 const DEFAULT_SECONDARY_CAP = 0.7;
+/** REQ-026e: default recall-source cap; `config.json` supplies the same value. */
+const DEFAULT_MAX_KB_RECALL_SOURCES = 3;
 
 type Searcher = (query: string, opts?: { max_results?: number }) => Promise<SearchResult[]>;
 
@@ -852,6 +854,10 @@ export async function corroborate(
     options.confidence_threshold ?? config.corroboration.confidence_threshold;
   const maxCalls = config.corroboration.max_http_calls;
   const firstPassMaxResults = config.corroboration.first_pass_max_results;
+  // REQ-026e: cached recall must not crowd out live evidence, so the projected
+  // knowledge-base rows are capped before reconciliation.
+  const maxKbRecallSources =
+    config.corroboration.max_kb_recall_sources ?? DEFAULT_MAX_KB_RECALL_SOURCES;
   const firstPassMaxProviders = config.corroboration.first_pass_max_providers;
   const similarityThreshold = config.corroboration.similarity_threshold;
   const authorityWeights = mergeAuthorityWeights(
@@ -965,17 +971,19 @@ export async function corroborate(
   if (kbRecall && isKbConfigured()) {
     for (const claim of distinctClaims) {
       try {
-        const recalled = kbSearch(claim, firstPassMaxResults).map((r) => ({
-          title: r.title,
-          url: r.source_url,
-          snippet: r.snippet,
-          source_type: r.source_type,
-          // REQ-026d: carry the ingest provider through to the provenance
-          // record. An empty provider stays absent rather than being reported
-          // as a placeholder.
-          provider: r.provider || undefined,
-          retrieval_origin: "knowledge_base" as const,
-        }));
+        const recalled = kbSearch(claim, firstPassMaxResults)
+          .slice(0, maxKbRecallSources)
+          .map((r) => ({
+            title: r.title,
+            url: r.source_url,
+            snippet: r.snippet,
+            source_type: r.source_type,
+            // REQ-026d: carry the ingest provider through to the provenance
+            // record. An empty provider stays absent rather than being reported
+            // as a placeholder.
+            provider: r.provider || undefined,
+            retrieval_origin: "knowledge_base" as const,
+          }));
         reconcileClaims(findings, recalled, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions);
       } catch {
         // KB unavailable for this claim — the external pass still runs.

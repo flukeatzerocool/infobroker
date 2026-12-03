@@ -17,6 +17,7 @@ import type {
   ReportReceiptRecord,
 } from "./types.js";
 import {
+  KbStaleWriteError,
   LEGACY_JSON_STORE,
   LIVE_SQLITE_STORE,
   isKbArchiveArtifact,
@@ -241,6 +242,8 @@ export class SqliteStore implements KbStore {
   private rowKey: Buffer | null = null;
   private encrypted = false;
   private salt: Buffer | null = null;
+  /** REQ-085: the store generation this handle last observed. */
+  private observedGeneration = 0;
   /** Set when a metadata value cannot be parsed during `meta()` (REQ-108). */
   private metaCorrupt: string | null = null;
   private corruptionBackup: string | null = null;
@@ -295,6 +298,7 @@ export class SqliteStore implements KbStore {
     try {
       this.db = this.openDatabase(this.path);
       this.db.exec(`PRAGMA journal_mode = ${this.opts.journalMode ?? "WAL"}`);
+      this.db.exec("PRAGMA busy_timeout = 5000");
       this.db.exec("PRAGMA secure_delete = ON");
       this.db.exec(SQLITE_SCHEMA);
       if (fresh) this.db.exec(`PRAGMA user_version = ${SQLITE_FORMAT_VERSION}`);
@@ -307,6 +311,9 @@ export class SqliteStore implements KbStore {
   }
 
   private startup(): void {
+    // REQ-085: remember the generation this handle opened at, so a later write
+    // can detect another instance advancing the store in between.
+    this.observedGeneration = this.readGenerationRaw();
     const marker = this.rawMeta("encryption");
     this.salt = this.rawMeta("salt") ? Buffer.from(this.rawMeta("salt")!, "base64") : null;
     if (marker === "1") {
@@ -599,10 +606,19 @@ export class SqliteStore implements KbStore {
 
   private transaction(fn: () => void): void {
     if (!this.db) throw new Error("knowledge base store is not open");
-    this.db.exec("BEGIN");
+    // REQ-085: serialize the freshness check with the write. IMMEDIATE takes
+    // the write lock before the generation read, so a concurrent writer either
+    // commits before us (and we see its generation) or waits behind us.
+    this.db.exec("BEGIN IMMEDIATE");
     try {
+      const current = this.readGenerationRaw();
+      if (current !== this.observedGeneration) {
+        throw new KbStaleWriteError(this.observedGeneration, current);
+      }
       fn();
+      this.writeRawMeta("generation", String(current + 1));
       this.db.exec("COMMIT");
+      this.observedGeneration = current + 1;
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
@@ -659,6 +675,24 @@ export class SqliteStore implements KbStore {
       if (meta.embed_state) this.writeRawMeta("embed_state", this.sealMetaValue(JSON.stringify(meta.embed_state)));
     });
     this.metaCache = meta;
+  }
+
+  // REQ-085: the current on-disk generation, and a check that this handle has
+  // not fallen behind it.
+  private readGenerationRaw(): number {
+    const raw = this.rawMeta("generation");
+    return raw === null ? 0 : Number(raw) || 0;
+  }
+
+  generation(): number {
+    return this.readGenerationRaw();
+  }
+
+  assertFreshWrite(): void {
+    const current = this.readGenerationRaw();
+    if (current !== this.observedGeneration) {
+      throw new KbStaleWriteError(this.observedGeneration, current);
+    }
   }
 
   appendEvent(message: string): void {
@@ -936,11 +970,13 @@ export class SqliteStore implements KbStore {
     const id = existing?.id ?? randomUUID();
     const createdAt = prior?.created_at ?? now;
     const body = { report_id: reportId, created_at: createdAt, updated_at: now, manifest };
-    this.db
-      .prepare(
-        "INSERT OR REPLACE INTO report_receipts (id, report_key, encrypted, payload) VALUES (?, ?, ?, ?)"
-      )
-      .run(id, reportKey, this.encrypted ? 1 : 0, this.encodeReceipt(body));
+    this.transaction(() => {
+      this.db!
+        .prepare(
+          "INSERT OR REPLACE INTO report_receipts (id, report_key, encrypted, payload) VALUES (?, ?, ?, ?)"
+        )
+        .run(id, reportKey, this.encrypted ? 1 : 0, this.encodeReceipt(body));
+    });
     this.hardenPermissions();
     return { id, report_key: reportKey, ...body };
   }

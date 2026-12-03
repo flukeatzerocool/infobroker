@@ -2,6 +2,33 @@
 
 ## Active Decisions
 
+### D-160: Knowledge-Base Integrity — Search Floor, Recall Cap, URL Identity, Write Fence (2026-12-03)
+
+Card 62 audited the four roadmap knowledge-base defects (R5, R6, R8, R11)
+against base `6467d51`. R5: the ranker admitted every chunk above zero, so
+`manage_kb search` returned cross-topic noise. A 0.01 sweep over the committed
+retrieval corpus (snippet scale, 8 rows) measured the cross-topic admission rate
+and judged recall: pre-R8 64.5% → 9.8% at floor 0.22 with recall 0.975 → 0.925;
+post-R8 64.2% → 9.7% with the same recall. The floor is the lowest cross-topic
+rate that keeps recall at or above 90% of the zero-floor baseline (0.8775); 0.24
+falls to 0.875. Decision: `kb.search_min_relevance = 0.22`, applied only to the
+`manage_kb search` action so KB-first sufficiency (D-142/D-143) is untouched.
+R6: `verify_claims` caps projected knowledge-base recall sources at
+`corroboration.max_kb_recall_sources = 3`, before reconciliation, so cached
+recall cannot crowd out live evidence. R8: dedup uses `originIdentity` (host +
+path, with query strings and feed/AMP suffixes stripped) as the primary signal.
+Different URL paths on one publisher are different documents; the same path with
+a tracking/feed variant still updates in place; documents without a URL origin
+(`report://`, `text://`) keep meaning-based recognition. Already-merged documents
+are not repaired by this change; re-ingesting them is manual. R11: every store
+write runs in `BEGIN IMMEDIATE` and compares the on-disk `generation` meta row
+with the handle's observed value, refusing a stale write with `kb_stale_write`
+(`KbStaleWriteError`) instead of overwriting metadata; the reproduced base loss
+was `{"chunks":["c1","c2"],"idf":{"gamma":1},"docCount":1}`. The generation row
+is optional metadata, so an existing store reads as generation 0 and no schema
+migration runs. Rollback: `git revert` the single commit; already-merged pre-R8
+documents are not restored.
+
 ### D-159: Corroboration Floors, Reserved Contest, and Verdict Reasons (2026-12-03)
 
 Card 61 audited the four roadmap corroboration defects (R1–R4) against the

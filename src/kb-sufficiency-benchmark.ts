@@ -64,12 +64,30 @@ export interface SufficiencyCaseReport {
   admitted_rows: Array<{ url: string; score: number; matched_tokens: number; label: SufficiencyLabel }>;
 }
 
+export interface SearchAdmissionReport {
+  floor: number;
+  returned: number;
+  admitted: number;
+  cross_topic: number;
+  cross_topic_rate: number;
+  unjudged: number;
+  judged_recall: number;
+  zero_floor_admitted: number;
+  zero_floor_cross_topic: number;
+  zero_floor_cross_topic_rate: number;
+  zero_floor_recall: number;
+  cross_topic_top_cases: number;
+  empty_cases: number;
+}
+
 export interface SufficiencyReport {
   scale: SufficiencyScale;
   chunk_size: number;
   documents: number;
   stored_chunks: number;
   cases: SufficiencyCaseReport[];
+  /** REQ-060a: the caller-scoped admission floor measured against this corpus. */
+  search_admission: SearchAdmissionReport;
   /** Admitted chunk instances labelled cross-topic, over all admitted instances. */
   admitted_irrelevant_rate: number;
   /** Admitted chunk instances the fixture does not judge; reported, never a signal. */
@@ -113,6 +131,8 @@ export interface SufficiencyRunOptions {
   /** Base knowledge-base configuration; required fields fall back to defaults. */
   kb?: Partial<KbConfig>;
   scales?: SufficiencyScale[];
+  /** REQ-060a: caller-scoped admission floor to measure (default 0.22). */
+  searchFloor?: number;
   /** Keep the temp store on disk for inspection (tests clean up themselves). */
   keepStore?: boolean;
 }
@@ -250,12 +270,82 @@ export function runSufficiencyBenchmark(
         });
       }
 
+      // REQ-060a: measure the caller-scoped admission floor against the same
+      // corpus. The zero-floor rows reproduce the recall baseline; the kept
+      // rows show what `manage_kb search` admits at the configured floor.
+      const admissionFloor = options.searchFloor ?? 0.22;
+      let admissionReturned = 0;
+      let admissionAdmitted = 0;
+      let admissionCrossTopic = 0;
+      let admissionUnjudged = 0;
+      let admissionRecallNumerator = 0;
+      let admissionRecallDenominator = 0;
+      let zeroFloorAdmitted = 0;
+      let zeroFloorCrossTopic = 0;
+      let zeroFloorRecallNumerator = 0;
+      let zeroFloorRecallDenominator = 0;
+      let crossTopicTopCases = 0;
+      let emptyCases = 0;
+      for (const testCase of fixture.queries) {
+        const label = labels.cases[testCase.id];
+        if (!label) throw new Error(`missing labels for case ${testCase.id}`);
+        const relevant = new Set(label.relevant.filter((entry) => entry.grade > 0).map((entry) => entry.url));
+        const unjudged = new Set(label.unjudged);
+        const allRows = kbSearch(testCase.query, 8, `suff-${scale}`);
+        const keptRows = kbSearch(testCase.query, 8, `suff-${scale}`, undefined, { admissionFloor });
+        admissionReturned += allRows.length;
+        admissionAdmitted += keptRows.length;
+        if (keptRows.length === 0) emptyCases++;
+        for (const row of keptRows) {
+          if (relevant.has(row.source_url)) continue;
+          if (unjudged.has(row.source_url)) admissionUnjudged++;
+          else admissionCrossTopic++;
+        }
+        const top = keptRows[0];
+        if (top && !relevant.has(top.source_url) && !unjudged.has(top.source_url)) crossTopicTopCases++;
+        const hasRelevantIngested = relevant.size > 0 && seenHasAny(seen, relevant);
+        if (hasRelevantIngested) {
+          admissionRecallDenominator++;
+          if (keptRows.some((row) => relevant.has(row.source_url))) admissionRecallNumerator++;
+          zeroFloorRecallDenominator++;
+          if (allRows.some((row) => relevant.has(row.source_url))) zeroFloorRecallNumerator++;
+        }
+        for (const row of allRows) {
+          zeroFloorAdmitted++;
+          if (!relevant.has(row.source_url) && !unjudged.has(row.source_url)) zeroFloorCrossTopic++;
+        }
+      }
+      const searchAdmission: SearchAdmissionReport = {
+        floor: admissionFloor,
+        returned: admissionReturned,
+        admitted: admissionAdmitted,
+        cross_topic: admissionCrossTopic,
+        cross_topic_rate:
+          admissionAdmitted === 0 ? 0 : Number((admissionCrossTopic / admissionAdmitted).toFixed(4)),
+        unjudged: admissionUnjudged,
+        judged_recall:
+          admissionRecallDenominator === 0
+            ? 0
+            : Number((admissionRecallNumerator / admissionRecallDenominator).toFixed(4)),
+        zero_floor_admitted: zeroFloorAdmitted,
+        zero_floor_cross_topic: zeroFloorCrossTopic,
+        zero_floor_cross_topic_rate:
+          zeroFloorAdmitted === 0 ? 0 : Number((zeroFloorCrossTopic / zeroFloorAdmitted).toFixed(4)),
+        zero_floor_recall:
+          zeroFloorRecallDenominator === 0
+            ? 0
+            : Number((zeroFloorRecallNumerator / zeroFloorRecallDenominator).toFixed(4)),
+        cross_topic_top_cases: crossTopicTopCases,
+        empty_cases: emptyCases,
+      };
+
       reports.push({
         scale,
         chunk_size: chunkSize,
         documents,
         stored_chunks: kbStats().chunk_count,
         cases: caseReports,
+        search_admission: searchAdmission,
         admitted_irrelevant_rate:
           admittedInstances === 0 ? 0 : Number((irrelevantInstances / admittedInstances).toFixed(4)),
         admitted_unjudged_rate:

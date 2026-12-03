@@ -27,6 +27,7 @@ import { assertPublicUrl, assertPublicUrlResolved, assertHttpUrlProtocol, fetchF
 import { isBotChallenge } from "./lib/bot-challenge.js";
 import { withGuardedTarget } from "./lib/fetch-target.js";
 import { initKb, isKbConfigured, kbSearch, publicSearchResults, kbIngest, kbStats, kbDelete, kbList, kbGet, kbGetReportSources, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, autoIndex, flushKbWrites, stopKbMaintenance, getKbLockError, getKbEncryptionState, sealReportBytes, generateKeyFile, verifyStoreKey, backupKeyFile, kbEncryptionStatus, rekeyStoreTo, resolveKeyFile, kbRecordClaims, kbClaims, kbPutReportReceipt, kbVerifyReport } from "./kb.js";
+import { KbStaleWriteError } from "./kb-store.js";
 import { partitionBySufficiency, sufficiencyThresholds } from "./kb-sufficiency.js";
 import { readKeyFile, type ResolvedKey } from "./kb-crypto.js";
 import { normalizeReceiptInput, RECEIPT_LIMITS } from "./kb-receipt.js";
@@ -3017,7 +3018,8 @@ instrumentTool(
             String(params.query ?? ""),
             Number(params.max_results),
             resolveCollection(params.collection as string | undefined),
-            params.source_type as string | undefined
+            params.source_type as string | undefined,
+            { admissionFloor: getConfig().kb?.search_min_relevance ?? 0.22 }
           )
         );
         return { content: [{ type: "text" as const, text: `[OK] ${json({ status: "ok", provider: "knowledge_base", results })}` }] };
@@ -3130,16 +3132,23 @@ instrumentTool(
         const existed = dest.kb && finalUrl ? kbGet(finalUrl) !== null : false;
         let count = 0;
         if (dest.kb) {
-          count = kbIngest(
-            content,
-            title,
-            finalUrl,
-            "explicit",
-            collection,
-            sourceType,
-            freshnessTier,
-            sourceUpdatedAt
-          );
+          try {
+            count = kbIngest(
+              content,
+              title,
+              finalUrl,
+              "explicit",
+              collection,
+              sourceType,
+              freshnessTier,
+              sourceUpdatedAt
+            );
+          } catch (error) {
+            if (error instanceof KbStaleWriteError) {
+              return { content: [{ type: "text" as const, text: `[ERROR] ${json(err("knowledge_base", "kb_stale_write", error.message, "Another process wrote the knowledge base; reload the store and retry the ingest"))}` }] };
+            }
+            throw error;
+          }
         }
         const snippet = dest.disk && !dest.kb
           ? `saved to disk${diskPath ? `: ${diskPath}` : ""}`

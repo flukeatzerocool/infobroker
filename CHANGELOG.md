@@ -2,6 +2,24 @@
 
 ## 2026.12.2 — Licence compliance, provider cleanup, and resilient dispatch
 
+### Knowledge base integrity
+
+- `manage_kb search` now admits a chunk only when its relevance clears the
+  configured `kb.search_min_relevance` floor (0.22, measured), so a query no
+  longer returns chunks that share a single word. The floor is caller-scoped:
+  KB-first recall and sufficiency keep their existing zero floor. (REQ-060a)
+- `verify_claims` caps knowledge-base recall sources at
+  `corroboration.max_kb_recall_sources` (default 3) before reconciliation, so
+  cached recall cannot crowd out live evidence. (REQ-026e)
+- Knowledge-base deduplication now treats the URL-derived origin identity as
+  the primary signal: different URL paths on one publisher stay distinct, while
+  tracking and feed variants of the same path still update in place. Documents
+  without a URL identity keep meaning-based recognition. (REQ-072)
+- A store write from a handle that fell behind another instance is refused with
+  a typed `kb_stale_write` conflict instead of silently overwriting metadata;
+  writes run under `BEGIN IMMEDIATE` with a busy timeout, and a re-opened handle
+  writes normally. (REQ-085)
+
 ### Providers and attribution
 
 - Results now carry optional attribution, licence, and licence-URL fields, and

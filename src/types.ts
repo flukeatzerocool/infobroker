@@ -201,6 +201,7 @@ export interface Config {
     authority_weights?: Record<string, number>;
     authority?: AuthorityConfig;
     kb_recall?: boolean;
+    max_kb_recall_sources?: number;
     family_similarity_threshold?: number;
     calibration?: {
       enabled?: boolean;
@@ -734,6 +735,7 @@ export interface KbConfig {
   auto_index: boolean;
   default_collection: string;
   max_results: number;
+  search_min_relevance?: number;
   expiry?: Record<string, number>;
   reports_dir?: string;
   default_save_destination?: "kb" | "disk" | "both";

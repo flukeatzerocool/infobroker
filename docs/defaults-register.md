@@ -105,6 +105,7 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | `corroboration.first_pass_max_providers` | `5` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `corroboration.similarity_threshold` | `0.3` | Fact-checker | Raise to require closer wording before sources agree. |
 | `corroboration.kb_recall` | `true` | Fact-checker | Set `false` when cached material must not influence a verdict. |
+| `corroboration.max_kb_recall_sources` | `3` | Fact-checker | Lower to keep cached recall from crowding out live evidence; raise to show more cached sources. |
 | `corroboration.family_similarity_threshold` | `0.9` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `corroboration.calibration` | object | Fact-checker | Leave enabled; it caps secondary-only confidence. |
 | `corroboration.support_judge` | object (`enabled: false`) | Operator | Leave off; enabling forwards the claim and span to the configured endpoint and never changes the verdict. |
@@ -178,6 +179,7 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | `kb.auto_index` | `true` | Reader | Set `false` when only explicit ingests should populate the KB. |
 | `kb.default_collection` | `default` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `kb.max_results` | `50` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
+| `kb.search_min_relevance` | `0.22` | Reader | Lower to return more marginal chunks; raise to filter more cross-topic noise from `manage_kb search`. |
 | `kb.reports_dir` | `~/.local/share/infobroker/reports` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `kb.default_save_destination` | `kb` | Reader | `kb`, `file`, or both where the handler supports it. |
 | `kb.freshness` | object | Operator | Per-tier decay and expiry; reports ignore expiry and decay in confidence. |

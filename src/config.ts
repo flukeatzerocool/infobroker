@@ -821,6 +821,14 @@ export function validateConfig(config: Config): void {
         errors.push(`corroboration.${key} must be a positive integer`);
       }
     }
+    if (
+      corr.max_kb_recall_sources !== undefined &&
+      (!isFiniteNumber(corr.max_kb_recall_sources) ||
+        !Number.isInteger(corr.max_kb_recall_sources) ||
+        corr.max_kb_recall_sources < 1)
+    ) {
+      errors.push("corroboration.max_kb_recall_sources must be a positive integer");
+    }
     for (const key of ["confidence_threshold", "similarity_threshold"] as const) {
       const value = corr[key];
       if (!isFiniteNumber(value) || value < 0 || value > 1) {
@@ -1294,6 +1302,12 @@ export function validateConfig(config: Config): void {
     }
     if (!isFiniteNumber(kb.max_results) || kb.max_results < 1) {
       errors.push("kb.max_results must be a positive number");
+    }
+    if (
+      kb.search_min_relevance !== undefined &&
+      (!isFiniteNumber(kb.search_min_relevance) || kb.search_min_relevance < 0 || kb.search_min_relevance > 1)
+    ) {
+      errors.push("kb.search_min_relevance must be a number between 0 and 1");
     }
     if (!isFiniteNumber(kb.maintenance_interval_minutes) || kb.maintenance_interval_minutes < 0 || kb.maintenance_interval_minutes > MAX_MAINTENANCE_MINUTES) {
       errors.push(`kb.maintenance_interval_minutes must be a non-negative number no greater than ${MAX_MAINTENANCE_MINUTES}`);

@@ -47,6 +47,16 @@ describe("KB-first sufficiency measurement", () => {
     expect(page.stored_chunks).toBeGreaterThanOrEqual(page.documents - 5);
   });
 
+  it("pins the caller-scoped search admission floor (REQ-060a)", () => {
+    const snippet = main.find((report) => report.scale === "snippet")!;
+    const admission = snippet.search_admission;
+    expect(admission.floor).toBe(0.22);
+    expect(admission.zero_floor_cross_topic_rate).toBeGreaterThan(0.5);
+    expect(admission.cross_topic_rate).toBeLessThan(admission.zero_floor_cross_topic_rate);
+    expect(admission.judged_recall).toBeGreaterThanOrEqual(0.9 * admission.zero_floor_recall);
+    expect(admission.cross_topic_top_cases).toBeLessThanOrEqual(2);
+  });
+
   it("is falsifiable: the corpus can admit a cross-topic chunk", () => {
     // The measured rate must be able to move: at snippet scale the corpus does
     // admit a cross-topic chunk, so a zero at page scale is a real zero.

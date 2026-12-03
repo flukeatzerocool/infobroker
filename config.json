@@ -470,6 +470,7 @@
     "first_pass_max_providers": 5,
     "similarity_threshold": 0.3,
     "kb_recall": true,
+    "max_kb_recall_sources": 3,
     "family_similarity_threshold": 0.9,
     "calibration": {
       "enabled": true,
@@ -590,6 +591,7 @@
     "auto_index": true,
     "default_collection": "default",
     "max_results": 50,
+    "search_min_relevance": 0.22,
     "reports_dir": "~/.local/share/infobroker/reports",
     "default_save_destination": "kb",
     "freshness": {

@@ -152,15 +152,13 @@ describe("dedup false-positive bound (REQ-072)", () => {
     expect(kbList(collection, "web_search")).toHaveLength(200);
   });
 
-  it("records, without bounding, the rate on common-word slots", () => {
+  it("keeps common-word-slot documents distinct under URL identity", () => {
     const collection = "bound-common";
     for (let group = 0; group < 20; group++) {
       for (let variant = 0; variant < 2; variant++) ingest(commonWordDoc(group, variant), collection);
     }
-    // Recorded rate, pinned for determinism: the guard abstains when neither
-    // body carries identity, and similarity alone decides. This is the
-    // documented residual of REQ-072's bound, not a target.
-    expect(kbList(collection, "web_search")).toHaveLength(20);
+    // URL identity separates the two variants of each group: 20 groups x 2.
+    expect(kbList(collection, "web_search")).toHaveLength(40);
   });
 
   it("merges an identical body under a different title", () => {
@@ -168,12 +166,19 @@ describe("dedup false-positive bound (REQ-072)", () => {
       const collection = `bound-positive-${i}`;
       const body = `${subject(i)} ${LONG_BODY}`;
       kbIngest(body, `Quay budget note ${i}`, `https://example.com/pos-a-${i}`, "test", collection, "web_search");
-      kbIngest(body, `Quay budget summary ${i}`, `https://example.com/pos-b-${i}`, "test", collection, "web_search");
-      expect(kbGet(`https://example.com/pos-b-${i}`)).toBeNull();
+      kbIngest(
+        body,
+        `Quay budget summary ${i}`,
+        `https://example.com/pos-a-${i}?utm=b`,
+        "test",
+        collection,
+        "web_search"
+      );
+      expect(kbGet(`https://example.com/pos-a-${i}?utm=b`)).toBeNull();
       expect(kbGet(`https://example.com/pos-a-${i}`)).not.toBeNull();
     }
-    const events = kbStats().events.filter((e) => e.includes("Dedup at") && e.includes("pos-b-0"));
-    expect(events.some((e) => e.includes("basis similarity-only"))).toBe(true);
+    const events = kbStats().events.filter((e) => e.includes("Dedup at") && e.includes("pos-a-0?utm=b"));
+    expect(events.some((e) => e.includes("basis identity"))).toBe(true);
   });
 
   it("merges a long body that gained a sentence, including one with shared identity", () => {
@@ -189,15 +194,15 @@ describe("dedup false-positive bound (REQ-072)", () => {
       kbIngest(
         `${body} An appendix records the vote by division.`,
         `Quay budget update ${i} revised`,
-        `https://example.com/up-b-${i}`,
+        `https://example.com/up-a-${i}?rev=b`,
         "test",
         collection,
         "web_search"
       );
-      expect(kbGet(`https://example.com/up-b-${i}`)).toBeNull();
+      expect(kbGet(`https://example.com/up-a-${i}?rev=b`)).toBeNull();
       expect(kbGet(`https://example.com/up-a-${i}`)).not.toBeNull();
     }
-    const events = kbStats().events.filter((e) => e.includes("Dedup at") && e.includes("up-b-4"));
+    const events = kbStats().events.filter((e) => e.includes("Dedup at") && e.includes("up-a-4?rev=b"));
     expect(events.some((e) => e.includes("basis identity"))).toBe(true);
   });
 
@@ -206,10 +211,10 @@ describe("dedup false-positive bound (REQ-072)", () => {
       const collection = `bound-negative-${i}`;
       const first = `${subject(300 + i)} The ${NAMES[i]} ${MONTHS[i]} ${YEARS[i]} review under case ${6000 + i} was completed. ${LONG_BODY}`;
       const second = `${subject(300 + i)} The ${NAMES[i + 1]} ${MONTHS[i + 1]} ${YEARS[i + 1]} review under case ${6100 + i} was completed. ${LONG_BODY}`;
-      kbIngest(first, `Regional review ${i} first`, `https://example.com/neg-a-${i}`, "test", collection, "web_search");
-      kbIngest(second, `Regional review ${i} second`, `https://example.com/neg-b-${i}`, "test", collection, "web_search");
-      expect(kbGet(`https://example.com/neg-a-${i}`)).not.toBeNull();
-      expect(kbGet(`https://example.com/neg-b-${i}`)).not.toBeNull();
+      kbIngest(first, `Regional review ${i} first`, `text://neg-a-${i}`, "test", collection, "web_search");
+      kbIngest(second, `Regional review ${i} second`, `text://neg-b-${i}`, "test", collection, "web_search");
+      expect(kbGet(`text://neg-a-${i}`)).not.toBeNull();
+      expect(kbGet(`text://neg-b-${i}`)).not.toBeNull();
     }
   });
 });

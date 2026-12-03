@@ -62,6 +62,7 @@ import {
 import { KbStoreCorruptError, KbStoreFormatError, SqliteStore, sqliteStoreFormat } from "./kb-sqlite.js";
 import { migrateLegacyJson } from "./kb-migrate.js";
 import { SNIPPET_SOURCE_TYPE } from "./kb-store.js";
+import { originIdentity } from "./origin-identity.js";
 import { KbPrefilter } from "./kb-prefilter.js";
 import { BoundedRank } from "./lib/bounded-rank.js";
 
@@ -589,11 +590,17 @@ export function resolveCollection(explicit?: string): string {
  */
 const RECALL_SNIFF_CHARS = 512;
 
+/** REQ-060a: caller-scoped options for a `manage_kb search` query. */
+export interface KbSearchOptions {
+  admissionFloor?: number;
+}
+
 function sqliteSearch(
   query: string,
   maxResults: number,
   collection?: string,
-  sourceType?: string
+  sourceType?: string,
+  admissionFloor = 0
 ): KbSearchResult[] {
   if (!sqliteStore) return [];
   syncModelState();
@@ -625,7 +632,7 @@ function sqliteSearch(
     // stand in for the chunk when the admission floor asks what was matched.
     const evidence = keywordEvidence(kwRegexes, chunk.text);
     const combinedScore = vecSimilarity * 0.7 + evidence.score * 0.3;
-    if (combinedScore <= 0) return;
+    if (combinedScore <= 0 || combinedScore < admissionFloor) return;
     ranker.offer({
       score: combinedScore,
       matched_tokens: evidence.matched,
@@ -716,6 +723,10 @@ function resolveMeaningIdentity(
   // Identity is read from the same window the similarity comparison uses, on
   // both sides, so the two sets describe the same span of text.
   const incomingIdentity = identityTokens(text.slice(0, 500));
+  // REQ-072: the URL-derived origin identity is the primary signal. Two paths
+  // on one publisher are different documents; the same path with a tracking or
+  // feed variant is the same document.
+  const incomingOrigin = originIdentity(incomingId);
   const documents = new Map<string, { title: string; text: string }>();
   for (const chunk of sqliteStore.iterateChunks()) {
     if (!chunk.source_url || chunk.source_url === incomingId) continue;
@@ -724,6 +735,12 @@ function resolveMeaningIdentity(
   }
   let best: { id: string; similarity: number; basis: "identity" | "similarity-only" } | undefined;
   for (const [id, document] of documents) {
+    const candidateOrigin = originIdentity(id);
+    if (incomingOrigin !== null && candidateOrigin !== null) {
+      if (incomingOrigin !== candidateOrigin) continue;
+      best = { id, similarity: 1, basis: "identity" };
+      continue;
+    }
     const candidate = document.text.slice(0, 500);
     if (jaccard(incomingTerms, new Set(tokenize(candidate))) < MEANING_LEXICAL_GATE) continue;
     const similarity = pairwiseSimilarity([incoming, candidate], "lsa")[0]?.[1] ?? 0;
@@ -748,6 +765,9 @@ function sqliteIngest(
   sourceUpdatedAt?: string
 ): number {
   if (!sqliteStore) return 0;
+  // REQ-085: fail a stale handle before any write, so the common conflict is
+  // reported instead of silently overwriting another instance's metadata.
+  sqliteStore.assertFreshWrite();
   const resolvedCollection = resolveCollection(collection);
   const resolvedSourceType = sourceType || "web_search";
   // REQ-074: an explicit caller tier is stored verbatim; only an absent one
@@ -942,11 +962,12 @@ export function kbSearch(
   query: string,
   maxResults: number = 10,
   collection?: string,
-  sourceType?: string
+  sourceType?: string,
+  options: KbSearchOptions = {}
 ): KbSearchResult[] {
   if (!kbConfig) throw new Error(CONFIG_ERROR_CODE);
   if (!sqliteStore) return [];
-  return sqliteSearch(query, maxResults, collection, sourceType);
+  return sqliteSearch(query, maxResults, collection, sourceType, options.admissionFloor ?? 0);
 }
 
 /**
