@@ -745,6 +745,7 @@ const NUMERIC_BRANCHES = [
   "expand.max_expansions",
   "research.max_variants",
   "research.max_pages_per_variant",
+  "research.concurrency",
   "deep.max_pages",
   "deep.max_total_pages",
   "deep.concurrency",

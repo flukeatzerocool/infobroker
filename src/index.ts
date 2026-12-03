@@ -48,7 +48,7 @@ import { createLatencyTracker } from "./latency.js";
 import { newsRecencyMultipliers, DEFAULT_NEWS_HALF_LIFE_HOURS } from "./recency.js";
 import { compactMode, compactResults, CITATION_REQUIRED_META_KEYS, pickRequiredMeta } from "./verbosity.js";
 import { requestLimit } from "./normalizer.js";
-import { deriveResearchVariants, compileResearchGroups, resolveResearchBudget } from "./research.js";
+import { deriveResearchVariants, compileResearchGroups, resolveResearchBudget, resolveResearchConcurrency } from "./research.js";
 import { hasUsableKey, keyPoolStatus } from "./key-pool.js";
 import { matchQuality, rankPassages } from "./rerank.js";
 import { envelopeOutputSchema } from "./output-schema.js";
@@ -576,19 +576,20 @@ async function doWebSearch(
     const perVariantPages = researchBudget.pagesPerVariant;
     const suggestions = await collectSuggestions(query);
     const variants = deriveResearchVariants(query, maxVariants, suggestions);
-    const groups = await compileResearchGroups(variants, (variant) => {
+    const researchConcurrency = resolveResearchConcurrency(resolvedEffort.concurrency, config.research?.concurrency);
+    const { groups, wall_ms, max_in_flight } = await compileResearchGroups(variants, (variant) => {
       const budget = { remaining: perVariantPages };
       return doWebSearch(
         variant, preferredProvider, maxResults, safeSearch, timeRange, page,
         priority, false, contentType, region, language, false, true, false, false, false, budget,
         taskTypeOverride, collection, undefined, domainPolicy, effort
       );
-    });
+    }, { concurrency: researchConcurrency });
     const finalized = await finalizeResults("research", [], { policy: false, reorder: false, kb: false });
     return finalizeResponse({
       slug: "research",
       results: [],
-      elapsed: 0,
+      elapsed: wall_ms,
       finalized,
       directionBlock: direction(getDispatchChain(taskType)),
       processing: processingForUrls([], 0),
@@ -603,6 +604,8 @@ async function doWebSearch(
         research: true,
         kb_recall: "not_applicable",
         variants: groups.length,
+        wall_ms,
+        max_in_flight,
         ...(analyze && groups.some((group) => group.results.length > 0)
           ? { analysis: analyzeResults(groups.flatMap((group) => group.results), config.analysis) }
           : {}),

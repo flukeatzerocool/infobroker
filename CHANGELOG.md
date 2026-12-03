@@ -28,6 +28,11 @@
   sets the provider fan-out, research variant count, deep-read page count, read
   concurrency, and verification pass budget; `standard` keeps the previous
   effective budgets, and `priority` routing is unchanged. (REQ-020, REQ-020l)
+- `search_web` research now searches its derived variants concurrently,
+  bounded by the resolved effort tier's read concurrency (falling back to
+  `research.concurrency`); the response reports `wall_ms` and
+  `max_in_flight`, and each provider's rate limit still serializes its calls.
+  (REQ-020f)
 - Requesting the `quality` priority now fuses the leading providers' rankings,
   so a page several sources agree on outranks one only a single source
   returned. (REQ-020c, REQ-139)

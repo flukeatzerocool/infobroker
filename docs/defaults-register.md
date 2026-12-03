@@ -55,6 +55,7 @@ with `deep`.
 |---|---|---|---|
 | `research.max_variants` | `5` | Researcher | Raise for broader coverage; each variant is a search. The `standard` tier uses 3. |
 | `research.max_pages_per_variant` | `2` | Researcher | Raise to read more per angle; watch latency. |
+| `research.concurrency` | `4` | Researcher | Fallback cap when no effort tier is resolved; the tier's read concurrency wins in `search_web`. |
 
 ## Deep route
 

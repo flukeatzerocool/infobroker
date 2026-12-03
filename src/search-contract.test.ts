@@ -134,6 +134,10 @@ describe("search response contract (REQ-131, REQ-133)", () => {
       const payload = await search(call, { query: "research contract probe", research: true });
       expectContract(payload);
       expect(payload.meta?.research).toBe(true);
+      expect(Number(payload.meta?.variants)).toBeGreaterThanOrEqual(1);
+      expect(typeof payload.meta?.wall_ms).toBe("number");
+      expect(Number(payload.meta?.max_in_flight)).toBeGreaterThanOrEqual(1);
+      expect(payload.meta?.query_time_ms).toBe(payload.meta?.wall_ms);
     });
   });
 

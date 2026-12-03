@@ -403,7 +403,8 @@
   },
   "research": {
     "max_variants": 5,
-    "max_pages_per_variant": 2
+    "max_pages_per_variant": 2,
+    "concurrency": 4
   },
   "deep": {
     "max_pages": 5,

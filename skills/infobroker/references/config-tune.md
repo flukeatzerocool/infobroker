@@ -35,6 +35,7 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 |-----|---------|--------|
 | `max_variants` | 3 | Query variants fanned out. |
 | `max_pages_per_variant` | 2 | Pages deep-read per variant. `max_variants × max_pages_per_variant` is the compile's page cost. |
+| `concurrency` | 4 | Concurrent variant searches; the resolved tier's read concurrency wins in `search_web`. |
 
 ## Fetch (`fetch`)
 

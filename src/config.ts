@@ -1104,6 +1104,9 @@ export function validateConfig(config: Config): void {
     if (config.research.max_pages_per_variant !== undefined && (!isFiniteNumber(config.research.max_pages_per_variant) || config.research.max_pages_per_variant < 1)) {
       errors.push("research.max_pages_per_variant must be a positive number");
     }
+    if (config.research.concurrency !== undefined && (!isFiniteNumber(config.research.concurrency) || config.research.concurrency < 1)) {
+      errors.push("research.concurrency must be a positive number");
+    }
   }
 
   if (config.deep) {

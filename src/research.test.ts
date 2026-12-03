@@ -1,6 +1,32 @@
 // @implements REQ-020f REQ-020f variant-no-page
 import { describe, it, expect } from "vitest";
-import { deriveResearchVariants, parseEnvelope, compileResearchGroups } from "./research.js";
+import { deriveResearchVariants, parseEnvelope, compileResearchGroups, resolveResearchConcurrency } from "./research.js";
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+const flush = () => new Promise<void>((r) => setImmediate(r));
+
+const okEnvelope = (variant: string) =>
+  `[OK] ${JSON.stringify({
+    status: "ok",
+    provider: "stub",
+    results: [{ title: variant, url: `https://example.com/${variant}`, snippet: variant }],
+  })}`;
+
+describe("resolveResearchConcurrency (REQ-020f)", () => {
+  it("prefers the tier, falls back to config, then 4, and floors at 1", () => {
+    expect(resolveResearchConcurrency(undefined, 7)).toBe(7);
+    expect(resolveResearchConcurrency(3, 7)).toBe(3);
+    expect(resolveResearchConcurrency(undefined, undefined)).toBe(4);
+    expect(resolveResearchConcurrency(0, 7)).toBe(1);
+  });
+});
 
 describe("deriveResearchVariants (REQ-020f)", () => {
   it("includes the original query and caps the variant count", () => {
@@ -42,7 +68,7 @@ describe("parseEnvelope (REQ-020f)", () => {
 
 describe("compileResearchGroups (REQ-020f)", () => {
   it("groups a served variant with its results and pages_read", async () => {
-    const groups = await compileResearchGroups(["v1"], async () =>
+    const { groups } = await compileResearchGroups(["v1"], async () =>
       '[OK] {"status":"ok","provider":"duckduckgo","results":[{"title":"t","url":"u","snippet":"s"}],"meta":{"pages_read":2}}'
     );
     expect(groups).toHaveLength(1);
@@ -51,7 +77,7 @@ describe("compileResearchGroups (REQ-020f)", () => {
   });
 
   it("reports a variant with no fetchable page as its search results, not a failure", async () => {
-    const groups = await compileResearchGroups(["v1"], async () =>
+    const { groups } = await compileResearchGroups(["v1"], async () =>
       '[OK] {"status":"ok","provider":"wiby","results":[{"title":"t","url":"u","snippet":"s"}]}'
     );
     expect(groups[0].status).toBe("ok");
@@ -60,10 +86,137 @@ describe("compileResearchGroups (REQ-020f)", () => {
   });
 
   it("keeps a failed variant in the output rather than throwing", async () => {
-    const groups = await compileResearchGroups(["v1", "v2"], async (variant) =>
+    const { groups } = await compileResearchGroups(["v1", "v2"], async (variant) =>
       variant === "v1" ? '[ERROR] {"status":"error","provider":"x"}' : "garbage"
     );
     expect(groups.map((g) => g.status)).toEqual(["error", "error"]);
     expect(groups.every((g) => g.results.length === 0)).toBe(true);
+  });
+
+  it("preserves input variant order under out-of-order completion", async () => {
+    const variants = ["v0", "v1", "v2", "v3"];
+    const gates = new Map(variants.map((variant) => [variant, deferred<void>()]));
+    const pending = compileResearchGroups(
+      variants,
+      async (variant) => {
+        await gates.get(variant)!.promise;
+        return okEnvelope(variant);
+      },
+      { concurrency: 4 }
+    );
+    gates.get("v3")!.resolve();
+    await flush();
+    gates.get("v1")!.resolve();
+    await flush();
+    gates.get("v0")!.resolve();
+    await flush();
+    gates.get("v2")!.resolve();
+    const { groups } = await pending;
+    expect(groups.map((g) => g.variant)).toEqual(variants);
+    expect(groups).toHaveLength(4);
+    expect(groups.every((g) => g.status === "ok")).toBe(true);
+  });
+
+  // @implements REQ-020f variant-search-failed
+  it("reports a variant search failed outcome without failing the compile", async () => {
+    const { groups } = await compileResearchGroups(
+      ["v0", "v1", "v2"],
+      async (variant) => {
+        if (variant === "v1") throw new Error("boom");
+        return okEnvelope(variant);
+      },
+      { concurrency: 2 }
+    );
+    expect(groups.map((g) => g.status)).toEqual(["ok", "error", "ok"]);
+    expect(groups).toHaveLength(3);
+    expect(groups[1].variant).toBe("v1");
+    expect(groups[1].results).toEqual([]);
+  });
+
+  it("runs every variant under a cap of 2", async () => {
+    const variants = ["v0", "v1", "v2", "v3", "v4", "v5"];
+    const gate = deferred<void>();
+    let started = 0;
+    let inFlight = 0;
+    let maxObserved = 0;
+    const pending = compileResearchGroups(
+      variants,
+      async (variant) => {
+        started += 1;
+        inFlight += 1;
+        maxObserved = Math.max(maxObserved, inFlight);
+        try {
+          await gate.promise;
+          return okEnvelope(variant);
+        } finally {
+          inFlight -= 1;
+        }
+      },
+      { concurrency: 2 }
+    );
+    await flush();
+    const startedBeforeRelease = started;
+    gate.resolve();
+    const result = await pending;
+    expect(startedBeforeRelease).toBe(2);
+    expect(started).toBe(6);
+    expect(result.groups).toHaveLength(6);
+    expect(result.groups.map((g) => g.variant)).toEqual(variants);
+    expect(result.groups.every((g) => g.status === "ok")).toBe(true);
+    expect(maxObserved).toBe(2);
+    expect(result.max_in_flight).toBe(2);
+    expect(result.max_in_flight).toBeGreaterThan(1);
+  });
+
+  it("overlaps two variant searches", async () => {
+    const gates = [deferred<void>(), deferred<void>()];
+    let started = 0;
+    const pending = compileResearchGroups(
+      ["v0", "v1"],
+      async (variant) => {
+        const index = variant === "v0" ? 0 : 1;
+        started += 1;
+        await gates[index]!.promise;
+        return okEnvelope(variant);
+      },
+      { concurrency: 2 }
+    );
+    await flush();
+    expect(started).toBe(2);
+    gates[0]!.resolve();
+    gates[1]!.resolve();
+    const result = await pending;
+    expect(result.max_in_flight).toBe(2);
+  });
+
+  it("serializes at a cap of 1", async () => {
+    const variants = ["v0", "v1", "v2"];
+    const gates = new Map(variants.map((variant) => [variant, deferred<void>()]));
+    let started = 0;
+    const pending = compileResearchGroups(
+      variants,
+      async (variant) => {
+        started += 1;
+        await gates.get(variant)!.promise;
+        return okEnvelope(variant);
+      },
+      { concurrency: 1 }
+    );
+    await flush();
+    expect(started).toBe(1);
+    gates.get("v0")!.resolve();
+    await flush();
+    gates.get("v1")!.resolve();
+    await flush();
+    gates.get("v2")!.resolve();
+    const result = await pending;
+    expect(result.groups).toHaveLength(3);
+    expect(result.max_in_flight).toBe(1);
+  });
+
+  it("returns a non-negative integer wall_ms", async () => {
+    const result = await compileResearchGroups(["v0"], async () => okEnvelope("v0"), { concurrency: 1 });
+    expect(Number.isInteger(result.wall_ms)).toBe(true);
+    expect(result.wall_ms).toBeGreaterThanOrEqual(0);
   });
 });

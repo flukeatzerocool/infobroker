@@ -227,9 +227,9 @@ gate column matches its requirements' declared gates.
 > "Find scholarly papers on hyperspace travel theories."
 > "Search the latest astromech specs and show me the passages that answer: does the R2 unit pre-date the Clone Wars?"
 
-`search_web` sends one query to every provider that can answer it. Search
-across DuckDuckGo, Wikipedia, academic databases, news, code repositories —
-or describe your task and the server picks the best source. Ask for
+`search_web` sends a query to the providers that can answer it — DuckDuckGo,
+Wikipedia, academic databases, news, code repositories — or picks the best
+source from your task description. Ask for
 `priority: quality` and the leading providers' rankings are fused, so a page
 several sources agree on ranks first. Common operators
 (`site:`, `filetype:`, quoted phrases) reach the engines whose dialect supports
@@ -237,10 +237,10 @@ them, date, domain and file-type constraints are translated into a provider's
 native parameters where one exists, a preferred language is honored where a
 provider allows it, and anything the serving provider drops — or the server
 applies itself, like a content-type filter — is reported rather than hidden.
-Pass an array of
-queries to batch several searches in one call. Ask for a deep read and it
-fetches the top results, then ranks each page's passages against your query,
-so you get the specific text that answers the question instead of links. Pass
+Pass an array of queries to batch several searches. A deep read or a research
+compile fetches the top results, ranks each page's passages against your query,
+searches query variants concurrently under a configured cap, and returns the
+answering text instead of links. Pass
 `analyze: true` and the same response carries topic terms, entity mentions,
 semantic clusters, and a dated timeline derived from those results — computed
 in-process, with no extra request. A query that names a measurable attribute —
@@ -253,11 +253,10 @@ reports the matched and excluded counts. When two task types are equally
 supported and would reach different providers, the tool offers both instead of
 guessing: you get the candidates and an empty result list, then re-issue with
 `task_type`.
-Failed providers fall back silently through a configurable chain so you get
-results, not error messages. Other search tools lock you to one engine;
-Infobroker routes every query to the right provider and keeps going when one
-fails. Every tool also returns the same envelope as a machine-readable
-object, so programmatic clients read fields instead of parsing text.
+Failed providers fall back silently through a configurable chain, so you get
+results, not errors. Other tools lock you to one engine; Infobroker routes
+each query to the right provider and keeps going when one fails. Every tool
+returns the same machine-readable envelope, so clients read fields, not text.
 
 ### Content Extraction
 

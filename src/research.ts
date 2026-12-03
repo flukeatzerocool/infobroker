@@ -62,23 +62,60 @@ export interface ResearchGroup {
   pages_read?: number;
 }
 
-// Group each variant's search outcome. A variant that yields no fetchable page
-// is reported with its search results and status rather than failing the whole
-// compile (REQ-020f).
+export interface ResearchCompileResult {
+  groups: ResearchGroup[];
+  wall_ms: number;
+  max_in_flight: number;
+}
+
+// REQ-020f: the resolved effort tier's read concurrency wins; otherwise the
+// configured research cap applies, then the default of 4.
+export function resolveResearchConcurrency(tierConcurrency?: number, configConcurrency?: number): number {
+  const resolved = tierConcurrency ?? configConcurrency ?? 4;
+  return Number.isFinite(resolved) ? Math.max(1, Math.floor(resolved)) : 4;
+}
+
+// Group each variant's search outcome. Variants run in a bounded worker pool so
+// the compile overlaps its searches while no more than the cap are in flight;
+// groups keep input order. A thrown variant search becomes that variant's
+// failure and does not reject the compile (REQ-020f).
 export async function compileResearchGroups(
   variants: string[],
   fetchVariant: (variant: string) => Promise<string>,
-): Promise<ResearchGroup[]> {
-  const groups: ResearchGroup[] = [];
-  for (const variant of variants) {
-    const parsed = parseEnvelope(await fetchVariant(variant));
-    groups.push({
-      variant,
-      status: parsed.status ?? "error",
-      provider: parsed.provider,
-      results: parsed.results ?? [],
-      ...(parsed.meta?.pages_read !== undefined ? { pages_read: parsed.meta.pages_read } : {}),
-    });
-  }
-  return groups;
+  options: { concurrency?: number } = {},
+): Promise<ResearchCompileResult> {
+  const cap = Math.min(resolveResearchConcurrency(options.concurrency), variants.length);
+  const groups = new Array<ResearchGroup>(variants.length);
+  const started = Date.now();
+  let next = 0;
+  let inFlight = 0;
+  let maxInFlight = 0;
+
+  const worker = async (): Promise<void> => {
+    while (next < variants.length) {
+      const index = next++;
+      const variant = variants[index]!;
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      try {
+        const parsed = parseEnvelope(await fetchVariant(variant));
+        groups[index] = {
+          variant,
+          status: parsed.status ?? "error",
+          provider: parsed.provider,
+          results: parsed.results ?? [],
+          ...(parsed.meta?.pages_read !== undefined ? { pages_read: parsed.meta.pages_read } : {}),
+        };
+      } catch {
+        // A thrown variant search is reported as that variant's failure;
+        // every other group still returns (REQ-020f).
+        groups[index] = { variant, status: "error", results: [] };
+      } finally {
+        inFlight -= 1;
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: cap }, () => worker()));
+  return { groups, wall_ms: Date.now() - started, max_in_flight: maxInFlight };
 }

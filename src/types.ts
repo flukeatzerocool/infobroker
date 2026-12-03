@@ -267,6 +267,7 @@ export interface Config {
   research?: {
     max_variants?: number;
     max_pages_per_variant?: number;
+    concurrency?: number;
   };
   deep?: DeepConfig;
   /** REQ-020l: search budget tiers for `search_web`. */
