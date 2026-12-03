@@ -28,6 +28,9 @@ rather than restating them.
   Add `search_web (analyze)` when you want topic terms, entity mentions,
   result clusters, and a dated timeline computed from the results already
   returned (no extra outbound request).
+  Pass `search_web (effort: quick)` for a cheap pass and
+  `search_web (effort: deep)` for the widest fan-out; `standard` is the
+  default, and the tier's pass count maps to `verify_claims` `max_iterations`.
   Use `search_web (research)` (multi-variant fan-out with deep reads) only for the
   Deep-Dive, Competitive Evaluation, and Gated Analysis shapes — it is
   token-expensive, and simple lookups never escalate to it.

@@ -48,13 +48,14 @@ import { createLatencyTracker } from "./latency.js";
 import { newsRecencyMultipliers, DEFAULT_NEWS_HALF_LIFE_HOURS } from "./recency.js";
 import { compactMode, compactResults, CITATION_REQUIRED_META_KEYS, pickRequiredMeta } from "./verbosity.js";
 import { requestLimit } from "./normalizer.js";
-import { deriveResearchVariants, compileResearchGroups } from "./research.js";
+import { deriveResearchVariants, compileResearchGroups, resolveResearchBudget } from "./research.js";
 import { hasUsableKey, keyPoolStatus } from "./key-pool.js";
 import { matchQuality, rankPassages } from "./rerank.js";
 import { envelopeOutputSchema } from "./output-schema.js";
 import { finalizeToolResult, mergeIgnoredParams, parseEnvelopeObject, rawRequestError, rawTextFromEnvelope } from "./structured-output.js";
 import { deepRead } from "./deep-search.js";
 import type { DeepFetchResult } from "./deep-search.js";
+import { effortMeta, resolveDeepBudget, resolveEffort, resolveProviderFanout, selectSearchShape } from "./effort.js";
 import { analyzeResults } from "./analysis.js";
 import { derivePrivacy } from "./privacy.js";
 import { detectDocumentDate } from "./datetime.js";
@@ -277,7 +278,8 @@ async function doWebSearch(
   taskTypeOverride?: string,
   collection?: string,
   audience?: string,
-  domainPolicy?: DomainPolicy
+  domainPolicy?: DomainPolicy,
+  effort?: string
 ): Promise<string> {
   // REQ-020: a union-typed input can arrive as a JSON-encoded array string.
   // Coerce before dispatch so a stringified batch is searched as a batch
@@ -301,7 +303,7 @@ async function doWebSearch(
     const envelopes = await settleBatch(
       queries,
       (q) =>
-        doWebSearch(q, preferredProvider, maxResults, safeSearch, timeRange, page, priority, suggest, contentType, region, language, expand, deep, research, fresh, analyze, deepBudget, taskTypeOverride, collection, undefined, domainPolicy),
+        doWebSearch(q, preferredProvider, maxResults, safeSearch, timeRange, page, priority, suggest, contentType, region, language, expand, deep, research, fresh, analyze, deepBudget, taskTypeOverride, collection, undefined, domainPolicy, effort),
       (_q, e) =>
         `[ERROR] ${json(err("none", "internal_error", sanitizeErrorMessage(e instanceof Error ? e.message : String(e)), providerRemediation("Retry the query individually to isolate the failure")))}`,
     );
@@ -310,10 +312,19 @@ async function doWebSearch(
     if (analyze && merged.status === "ok" && (merged.results?.length ?? 0) > 0) {
       merged.meta = { ...(merged.meta ?? {}), analysis: analyzeResults(merged.results as unknown as SearchResult[], getConfig().analysis) };
     }
+    // REQ-020l: a batch echoes the same resolved tier as a single request.
+    const batchEffort = effortMeta(resolveEffort(selectSearchShape({ effort, deep, research }).tier, getConfig()));
+    if (merged.status === "ok") {
+      merged.meta = { ...(merged.meta ?? {}), effort: batchEffort };
+    }
     return merged.status === "ok" ? `[OK] ${json(merged)}` : `[ERROR] ${json(merged)}`;
   }
 
   const config = getConfig();
+  // REQ-020l: `effort` sets the budget tier; `deep`/`research` select the
+  // shape and never override an explicit tier.
+  const selection = selectSearchShape({ effort, deep, research });
+  const resolvedEffort = resolveEffort(selection.tier, config);
 
   // Task-type resolution and query parsing run before the mode branches and KB
   // recall so every successful path reports the same request metadata
@@ -471,6 +482,7 @@ async function doWebSearch(
       fallback_used: args.fallbackUsed ?? args.slug !== primarySlug,
       direction: args.directionBlock,
       processing,
+      effort: effortMeta(resolvedEffort),
       // REQ-020d: a filter the server applied itself is reported as applied,
       // not as a provider-ignored parameter.
       ...(contentType && contentType !== "all" ? { server_filters: { content_type: contentType } } : {}),
@@ -559,8 +571,9 @@ async function doWebSearch(
   // the ranked passages grouped by variant with provenance. Opt-in and
   // token-bounded; report synthesis stays in the client skills.
   if (research) {
-    const maxVariants = config.research?.max_variants ?? 3;
-    const perVariantPages = config.research?.max_pages_per_variant ?? 2;
+    const researchBudget = resolveResearchBudget(resolvedEffort, config.research ?? {});
+    const maxVariants = researchBudget.variants;
+    const perVariantPages = researchBudget.pagesPerVariant;
     const suggestions = await collectSuggestions(query);
     const variants = deriveResearchVariants(query, maxVariants, suggestions);
     const groups = await compileResearchGroups(variants, (variant) => {
@@ -568,7 +581,7 @@ async function doWebSearch(
       return doWebSearch(
         variant, preferredProvider, maxResults, safeSearch, timeRange, page,
         priority, false, contentType, region, language, false, true, false, false, false, budget,
-        taskTypeOverride, collection, undefined, domainPolicy
+        taskTypeOverride, collection, undefined, domainPolicy, effort
       );
     });
     const finalized = await finalizeResults("research", [], { policy: false, reorder: false, kb: false });
@@ -973,7 +986,7 @@ async function doWebSearch(
   if (priority === "quality" && !preferredProvider && config.quality?.enabled !== false) {
     const started = Date.now();
     const maxLatency = config.quality?.max_latency_ms ?? 4000;
-    const fanout = chain.slice(0, config.quality?.fuse_providers ?? 3);
+    const fanout = chain.slice(0, resolveProviderFanout(resolvedEffort, config.quality?.fuse_providers));
     // REQ-139: the ceiling is enforced, not just reported. A deadline race
     // releases the response even when a provider ignores the abort signal, and
     // groups are collected as they settle so a partial fused answer is usable.
@@ -1054,7 +1067,8 @@ async function doWebSearch(
 
     if (deep) {
       const deepConf = config.deep ?? { max_pages: 3, max_total_pages: 8, concurrency: 4, early_exit_score: 0.3, max_ms: 8000, detect_date: false };
-      const maxPages = Math.min(deepConf.max_pages ?? 3, deepBudget ? deepBudget.remaining : (deepConf.max_pages ?? 3));
+      const resolvedDeep = resolveDeepBudget(resolvedEffort, deepConf);
+      const maxPages = Math.min(resolvedDeep.pages, deepBudget ? deepBudget.remaining : resolvedDeep.pages);
       const allowPrivateDeep = config.fetch?.allow_private_urls === true;
       const renderers = getDispatchChain("content_fetch");
       const deepMeta = await deepRead(
@@ -1111,7 +1125,8 @@ async function doWebSearch(
             if (!shouldAutoIndex(content)) return;
             autoIndex([{ title: r.title, url: r.url, snippet: content, ...(r.last_updated ? { source_updated_at: r.last_updated } : {}) }], provider, undefined, "deep");
           },
-        }
+        },
+        { concurrency: resolvedDeep.concurrency }
       );
       if (deepBudget) deepBudget.remaining -= deepMeta.pages_read;
       return finalizeResponse({
@@ -2511,6 +2526,7 @@ const SEARCH_WEB_INPUT = z.object({
       time_range: z.enum(["day", "week", "month", "year"]).optional().describe("Restrict results to day, week, month, or year"),
       page: z.number().min(1).optional().default(1).describe("Results page number (default 1)"),
       priority: z.enum(["speed", "quality", "privacy", "free_only"]).optional().describe("Route by intent: speed, quality, privacy, or free_only"),
+      effort: z.enum(["quick", "standard", "deep"]).optional().default("standard").describe("Search budget tier (quick, standard, or deep; default standard). It sets provider fan-out, research variant count, deep-read page count, read concurrency, and verification pass count: quick minimizes cost and deep raises every bound. An explicit tier sets the budget for the deep or research shape; those flags select the shape and priority stays independent."),
       suggest: z.boolean().optional().default(false).describe("Return query-autocomplete strings instead of results (default false)"),
       expand: z.boolean().optional().default(false).describe("Return query-expansion strings instead of search results"),
       deep: z.boolean().optional().default(false).describe("Read the top results and return each page's ranked passages against the query"),
@@ -2530,7 +2546,7 @@ instrumentTool(
   "infobroker_search_web",
   {
     title: "Web Search",
-    description: "Search the web, encyclopedia, academic, and code sources through one interface with automatic provider selection and a fallback chain. Use when you need broad or batched search, query autocomplete (suggest), query expansion (expand), ranked passages from the top pages (deep), or a multi-variant research compile that deep-reads each variant (research), and optional in-process analysis of the returned results (analyze: topics, entities, clusters, timeline). Do NOT use for a URL you already have (use infobroker_fetch_page), for high-stakes claim verification (use infobroker_verify_claims), for stored-report recall (use infobroker_manage_kb search), or for academic citations (use infobroker_get_citations). Caches results in the local knowledge base, enforces per-provider rate limits, and needs no API key for the free providers. `task_type` forces a dispatch chain (for example academic) when the automatic classification picks the wrong one. `fresh: false` keeps KB-first sufficiency, `fresh: true` skips KB recall and searches external providers, and `fresh: 'blend'` keeps cached KB results alongside fresh external results. `collection` scopes KB recall to a named collection. `audience` records who will read the result and is echoed in `meta.direction` with the executed task type, reading depth, result bound and provider pool. When two task types are equally supported and would reach different providers, the tool returns both candidate requirements with an empty result list (`meta.direction.ambiguous`) instead of searching, so the caller can re-issue with `task_type`. `include_domains` restricts results to or prefers listed domains (`include_domains_mode`: restrict filters, prefer ranks them ahead), on top of the configured blocklist; the response reports the matched and excluded counts. An array `query` is searched in parallel and merged, and a failed element is reported in `meta.per_query` without failing the batch. A measurable attribute (attendance, population, area, elevation, percentage, date) returns a sourced `facts` entry before prose, with `meta.fact_status`. Returns a JSON envelope prefixed `[OK]` or `[ERROR]` with status, provider, results, and meta.",
+    description: "Search the web, encyclopedia, academic, and code sources through one interface with automatic provider selection and a fallback chain. Use when you need broad or batched search, query autocomplete (suggest), query expansion (expand), ranked passages from the top pages (deep), or a multi-variant research compile that deep-reads each variant (research), and optional in-process analysis of the returned results (analyze: topics, entities, clusters, timeline). Do NOT use for a URL you already have (use infobroker_fetch_page), for high-stakes claim verification (use infobroker_verify_claims), for stored-report recall (use infobroker_manage_kb search), or for academic citations (use infobroker_get_citations). Caches results in the local knowledge base, enforces per-provider rate limits, and needs no API key for the free providers. `task_type` forces a dispatch chain (for example academic) when the automatic classification picks the wrong one. `fresh: false` keeps KB-first sufficiency, `fresh: true` skips KB recall and searches external providers, and `fresh: 'blend'` keeps cached KB results alongside fresh external results. `collection` scopes KB recall to a named collection. `audience` records who will read the result and is echoed in `meta.direction` with the executed task type, reading depth, result bound and provider pool. When two task types are equally supported and would reach different providers, the tool returns both candidate requirements with an empty result list (`meta.direction.ambiguous`) instead of searching, so the caller can re-issue with `task_type`. `include_domains` restricts results to or prefers listed domains (`include_domains_mode`: restrict filters, prefer ranks them ahead), on top of the configured blocklist; the response reports the matched and excluded counts. An array `query` is searched in parallel and merged, and a failed element is reported in `meta.per_query` without failing the batch. A measurable attribute (attendance, population, area, elevation, percentage, date) returns a sourced `facts` entry before prose, with `meta.fact_status`. Returns a JSON envelope prefixed `[OK]` or `[ERROR]` with status, provider, results, and meta. `effort` selects the budget tier (quick, standard, or deep; standard by default) that sets provider fan-out, research variant count, deep-read page count, read concurrency, and verification pass count; it applies to the deep or research shape, which the flags select. `priority` is orthogonal: `quality` still triggers fusion and `speed` does not.",
     inputSchema: SEARCH_WEB_INPUT,
     annotations: {
       readOnlyHint: true,
@@ -2569,7 +2585,8 @@ instrumentTool(
             include: params.include_domains as string[],
             mode: (params.include_domains_mode as "restrict" | "prefer" | undefined) ?? "restrict",
           }
-        : undefined
+        : undefined,
+      params.effort as string | undefined
     );
     // REQ-021i: a structured-fact query gets a sourced fact before prose.
     const text = mergeIgnoredParams(await withStructuredFacts(content, params.query), extras);

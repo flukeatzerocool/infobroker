@@ -89,6 +89,7 @@ export const REGISTER_SECTIONS = [
   "expand",
   "research",
   "deep",
+  "search",
   "analysis",
   "corroboration",
   "output",

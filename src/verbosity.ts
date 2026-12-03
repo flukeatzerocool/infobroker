@@ -23,7 +23,7 @@ export function compactResults(results: SearchResult[]): SearchResult[] {
 /** Meta fields that another REQ makes required even under compact verbosity. */
 // REQ-131/REQ-133: a successful response reports direction and processing even
 // when the caller asked for compact output.
-export const REQUIRED_META_KEYS = ["per_query", "fact_status", "language_unsupported", "processing", "direction"] as const;
+export const REQUIRED_META_KEYS = ["per_query", "fact_status", "language_unsupported", "processing", "direction", "effort"] as const;
 
 /**
  * REQ-027a: `get_citations` must report each attempted provider's status and,

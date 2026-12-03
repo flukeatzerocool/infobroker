@@ -104,7 +104,7 @@ describe("config behavior", () => {
       expect(Object.keys(result).sort()).toEqual(["snippet", "title", "url"]);
     }
     const meta = (body.meta ?? {}) as Record<string, unknown>;
-    expect(Object.keys(meta).every((key) => ["per_query", "fact_status", "language_unsupported", "processing", "direction"].includes(key))).toBe(true);
+    expect(Object.keys(meta).every((key) => ["per_query", "fact_status", "language_unsupported", "processing", "direction", "effort"].includes(key))).toBe(true);
   }, 60000);
 
   // REQ-031: `output.fallback_depth` bounds how much of the chain a search may

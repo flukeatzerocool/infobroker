@@ -574,6 +574,11 @@ The layer is preserved across updates. Values in the user layer take
 precedence over the shipped defaults; anything left out falls back to
 `config.json`.
 
+`search_web`'s `effort` dial (`quick`, `standard`, `deep`) selects the
+provider fan-out, research variant count, deep-read page count, read
+concurrency, and verification pass budget from the `search.effort` block;
+`standard` is the default and reproduces the previous effective budgets.
+
 `config.json` carries a schema stamp (`config_version`). If your user layer
 was written for an older schema, or holds a key the current schema no longer
 recognizes, the server reports the drift at startup and in every

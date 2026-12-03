@@ -1130,6 +1130,48 @@ export function validateConfig(config: Config): void {
     }
   }
 
+  if (config.search !== undefined) {
+    if (typeof config.search !== "object" || config.search === null || Array.isArray(config.search)) {
+      errors.push("search must be an object");
+    } else {
+      const effort = config.search.effort;
+      if (effort !== undefined && (typeof effort !== "object" || effort === null || Array.isArray(effort))) {
+        errors.push("search.effort must be an object");
+      } else if (effort !== undefined) {
+        const tiers = ["quick", "standard", "deep"] as const;
+        const fields = ["providers", "variants", "pages", "concurrency", "passes"] as const;
+        for (const tier of tiers) {
+          const budget = effort[tier];
+          if (budget === undefined) continue;
+          if (typeof budget !== "object" || budget === null || Array.isArray(budget)) {
+            errors.push(`search.effort.${tier} must be an object`);
+            continue;
+          }
+          for (const field of fields) {
+            const value = budget[field];
+            if (value === undefined) continue;
+            if (!isFiniteNumber(value) || !Number.isInteger(value) || value < 1) {
+              errors.push(`search.effort.${tier}.${field} must be a positive integer`);
+            }
+          }
+        }
+        for (let i = 1; i < tiers.length; i++) {
+          const lowerTier = tiers[i - 1];
+          const upperTier = tiers[i];
+          for (const field of fields) {
+            const lower = effort[lowerTier]?.[field];
+            const upper = effort[upperTier]?.[field];
+            if (lower !== undefined && upper !== undefined && upper < lower) {
+              errors.push(
+                `search.effort.${upperTier}.${field} must be greater than or equal to search.effort.${lowerTier}.${field}`
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
   if (config.analysis) {
     const analysis = config.analysis;
     for (const key of ["max_topics", "max_entities"] as const) {

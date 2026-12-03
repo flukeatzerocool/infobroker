@@ -14,6 +14,22 @@ Audience key: **Reader** (uses the server through a client), **Researcher**
 (deploys and tunes), **Developer** (integrates or extends).
 
 
+## Search effort
+
+Each row lists the tier's five budgets in order: provider fan-out, research
+variants, deep-read pages, read concurrency, and verification passes. The
+`effort` parameter selects the tier per call, and `deep`/`research` select the
+shape without changing it; `priority` is independent. `standard` reproduces
+the previous effective budgets (`3/3/3/4/5`), and `research.max_pages_per_variant`
+stays a per-variant ceiling of `2`, so the default research depth does not grow
+with `deep`.
+
+| Path | Default | Audience | Change when / evidence |
+|---|---|---|---|
+| `search.effort.quick` | `1/1/1/1/1` | Caller | Cheapest pass: one provider, one variant, one page, one pass. |
+| `search.effort.standard` | `3/3/3/4/5` | Caller | The default tier; reproduces the previous effective budgets. |
+| `search.effort.deep` | `5/5/5/6/8` | Caller | Widest fan-out; every bound is clamped by the configured ceiling for the shape. |
+
 ## Fetch and extraction
 
 | Path | Default | Audience | Change when / evidence |
@@ -37,16 +53,16 @@ Audience key: **Reader** (uses the server through a client), **Researcher**
 
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
-| `research.max_variants` | `3` | Researcher | Raise for broader coverage; each variant is a search. |
+| `research.max_variants` | `5` | Researcher | Raise for broader coverage; each variant is a search. The `standard` tier uses 3. |
 | `research.max_pages_per_variant` | `2` | Researcher | Raise to read more per angle; watch latency. |
 
 ## Deep route
 
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
-| `deep.max_pages` | `3` | Researcher | Raise for depth; bounded by `max_total_pages`. |
+| `deep.max_pages` | `5` | Researcher | Raise for depth; bounded by `max_total_pages`. The `standard` tier uses 3. |
 | `deep.max_total_pages` | `8` | Researcher | The hard ceiling for a deep route; raise with a latency budget. |
-| `deep.concurrency` | `4` | Operator | Raise on a fast link; lower on a metered or rate-limited link. |
+| `deep.concurrency` | `6` | Operator | Raise on a fast link; lower on a metered or rate-limited link. The `standard` tier uses 4. |
 | `deep.early_exit_score` | `0.3` | Researcher | Lower to stop earlier; raise to keep collecting. |
 | `deep.max_ms` | `8000` | Operator | The wall-clock budget; raise for thorough runs. |
 | `deep.detect_date` | `false` | Researcher | Enable when dates matter more than latency. |
@@ -105,7 +121,7 @@ Audience key: **Reader** (uses the server through a client), **Researcher**
 | `reserve` | `["searxng"]` | Operator | Ordered backstop tried when the primary provider is unhealthy; remove an entry to drop that tier. |
 | `output.circuit` | ladder object | Operator | Escalating benches for rate-limit, auth, timeout, and parse failures; raise on a metered provider, lower to recover faster. |
 | `quality.enabled` | `true` | Operator | `false` disables the opt-in quality fusion path without changing fast search. |
-| `quality.fuse_providers` | `3` | Operator | Number of independent providers fanned out for fusion; lower to bound spend. |
+| `quality.fuse_providers` | `5` | Operator | Number of independent providers fanned out for fusion; lower to bound spend. The `standard` tier uses 3. |
 | `quality.rrf_k` | `60` | Operator | Advanced tuning for reciprocal-rank fusion; leave at the shipped value. |
 | `quality.max_latency_ms` | `4000` | Operator | Latency ceiling enforced for a fused response: the remaining fan-out is cancelled and a partial answer is returned; lower on a slow link. |
 | `ranking.news_recency_half_life_hours` | `72` | Operator | How fast the news recency weight halves with age; the multiplier floors at 0.75, so it reorders but never removes a result. |

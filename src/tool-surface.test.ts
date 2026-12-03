@@ -131,6 +131,7 @@ test("search_web advertises the REQ-020 parameter contract and defaults", async 
     fresh: false,
     deep: false,
     analyze: false,
+    effort: "standard",
     include_domains_mode: "restrict",
   };
   for (const [param, expected] of Object.entries(declaredDefaults)) {

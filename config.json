@@ -402,16 +402,23 @@
     "max_expansions": 5
   },
   "research": {
-    "max_variants": 3,
+    "max_variants": 5,
     "max_pages_per_variant": 2
   },
   "deep": {
-    "max_pages": 3,
+    "max_pages": 5,
     "max_total_pages": 8,
-    "concurrency": 4,
+    "concurrency": 6,
     "early_exit_score": 0.3,
     "max_ms": 8000,
     "detect_date": false
+  },
+  "search": {
+    "effort": {
+      "quick": { "providers": 1, "variants": 1, "pages": 1, "concurrency": 1, "passes": 1 },
+      "standard": { "providers": 3, "variants": 3, "pages": 3, "concurrency": 4, "passes": 5 },
+      "deep": { "providers": 5, "variants": 5, "pages": 5, "concurrency": 6, "passes": 8 }
+    }
   },
   "analysis": {
     "enabled": true,
@@ -612,7 +619,7 @@
   },
   "quality": {
     "enabled": true,
-    "fuse_providers": 3,
+    "fuse_providers": 5,
     "rrf_k": 60,
     "max_latency_ms": 4000
   },

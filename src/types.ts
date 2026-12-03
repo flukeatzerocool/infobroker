@@ -121,6 +121,21 @@ export interface ProviderConfig {
   };
 }
 
+/** REQ-020l: one search budget tier. */
+export type EffortTier = "quick" | "standard" | "deep";
+
+/** REQ-020l: the five bounds one effort tier sets. */
+export interface EffortBudget {
+  providers: number;
+  variants: number;
+  pages: number;
+  concurrency: number;
+  passes: number;
+}
+
+/** REQ-020l: per-tier budget overrides layered over the shipped block. */
+export type EffortConfig = Partial<Record<EffortTier, Partial<EffortBudget>>>;
+
 export interface Config {
   // Schema version of the shipped configuration layer (REQ-105). The user
   // configuration layer may carry its own copy to declare which schema version
@@ -211,7 +226,7 @@ export interface Config {
   /** REQ-139: opt-in quality fusion over several provider lists. */
   quality?: {
     enabled?: boolean;
-    /** Independent providers fanned out for fusion (2–3). */
+    /** Independent providers fanned out for fusion (2–5). */
     fuse_providers?: number;
     rrf_k?: number;
     /** Latency ceiling for a fused response. */
@@ -254,6 +269,10 @@ export interface Config {
     max_pages_per_variant?: number;
   };
   deep?: DeepConfig;
+  /** REQ-020l: search budget tiers for `search_web`. */
+  search?: {
+    effort?: EffortConfig;
+  };
   analysis?: AnalysisConfig;
   kb?: KbConfig;
   state?: {

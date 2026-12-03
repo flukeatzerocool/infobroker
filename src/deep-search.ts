@@ -1,4 +1,4 @@
-// @implements REQ-028 REQ-122
+// @implements REQ-028 REQ-122 REQ-020l
 import type { SearchResult, DeepConfig } from "./types.js";
 import type { RankedPassage } from "./rerank.js";
 import { sha256Text } from "./preservation.js";
@@ -57,8 +57,9 @@ export function deepRead(
   maxPages: number,
   fetchPage: (url: string) => Promise<DeepFetchResult | null>,
   deps: DeepDeps = {},
+  budget: { concurrency?: number } = {},
 ): Promise<{ results: DeepEnrichedResult[]; pages_read: number }> {
-  const concurrency = deep.concurrency ?? 4;
+  const concurrency = budget.concurrency ?? deep.concurrency ?? 4;
   const earlyExitScore = deep.early_exit_score ?? 0.3;
   const maxMs = deep.max_ms ?? 8000;
   const detectDate = deep.detect_date ?? false;

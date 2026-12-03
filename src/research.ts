@@ -1,11 +1,11 @@
-// @implements REQ-020f
+// @implements REQ-020f REQ-020l
 // Research-compile assembly for `search_web` (REQ-020f): one call derives
 // multiple search variants, searches each, and groups the ranked results by
 // originating variant with provenance. The per-variant search is injected so
 // the variant derivation, envelope parsing, and grouping are unit-testable
 // without network access. Bounded variant/page counts come from config.
 import { deriveExpansions } from "./expand.js";
-import type { SearchResult } from "./types.js";
+import type { EffortBudget, SearchResult } from "./types.js";
 
 export interface ParsedSearchEnvelope {
   status?: string;
@@ -41,6 +41,17 @@ export function deriveResearchVariants(query: string, maxVariants: number, sugge
     if (!variants.some((variant) => variant.toLowerCase() === keyword)) variants.push(keyword);
   }
   return variants;
+}
+
+/** REQ-020l: the tier's variant and per-variant page counts, bounded by config. */
+export function resolveResearchBudget(
+  budget: EffortBudget,
+  caps: { max_variants?: number; max_pages_per_variant?: number }
+): { variants: number; pagesPerVariant: number } {
+  return {
+    variants: Math.min(budget.variants, caps.max_variants ?? budget.variants),
+    pagesPerVariant: Math.min(budget.pages, caps.max_pages_per_variant ?? budget.pages),
+  };
 }
 
 export interface ResearchGroup {
