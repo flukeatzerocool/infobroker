@@ -231,7 +231,7 @@ gate column matches its requirements' declared gates.
 Wikipedia, academic databases, news, code repositories — or picks the best
 source from your task description. Ask for
 `priority: quality` and the leading providers' rankings are fused, so a page
-several sources agree on ranks first. Common operators
+several sources agree on ranks first; an opt-in rerank step can reorder that fused head. Common operators
 (`site:`, `filetype:`, quoted phrases) reach the engines whose dialect supports
 them, date, domain and file-type constraints are translated into a provider's
 native parameters where one exists, a preferred language is honored where a
@@ -254,8 +254,7 @@ supported and would reach different providers, the tool offers both instead of
 guessing: you get the candidates and an empty result list, then re-issue with
 `task_type`.
 Failed providers fall back silently through a configurable chain, so you get
-results, not errors. Other tools lock you to one engine; Infobroker routes
-each query to the right provider and keeps going when one fails. Every tool
+results, not errors. Other tools lock you to one engine; Infobroker routes around failure. Every tool
 returns the same machine-readable envelope, so clients read fields, not text.
 
 ### Content Extraction
@@ -577,6 +576,10 @@ precedence over the shipped defaults; anything left out falls back to
 provider fan-out, research variant count, deep-read page count, read
 concurrency, and verification pass budget from the `search.effort` block;
 `standard` is the default and reproduces the previous effective budgets.
+
+`search.rerank` is opt-in: set its `enabled` flag to reorder the fused top
+results with the in-process relevance model, and tune `top_n` and `mode`
+there.
 
 `config.json` carries a schema stamp (`config_version`). If your user layer
 was written for an older schema, or holds a key the current schema no longer

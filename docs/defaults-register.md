@@ -30,6 +30,19 @@ with `deep`.
 | `search.effort.standard` | `3/3/3/4/5` | Caller | The default tier; reproduces the previous effective budgets. |
 | `search.effort.deep` | `5/5/5/6/8` | Caller | Widest fan-out; every bound is clamped by the configured ceiling for the shape. |
 
+## Search reranking
+
+The stage is opt-in and off by default. When enabled it reorders only the fused
+top-N results of the `priority: quality` path; the tail keeps its fused order
+and the default fast path is untouched. The measured fusion-fixture delta and
+the decision are recorded in `DECISIONS.md` (D-154).
+
+| Path | Default | Audience | Change when / evidence |
+|---|---|---|---|
+| `search.rerank.enabled` | `false` | Operator | Turn on to reorder the fused top results; the measured fusion-fixture delta is recorded in DECISIONS.md. |
+| `search.rerank.top_n` | `10` | Operator | How many fused results the stage reorders; the tail keeps its fused order. |
+| `search.rerank.mode` | `lexical` | Operator | `lexical` measured the higher nDCG@10; `embedding` is the semantic alternative. |
+
 ## Fetch and extraction
 
 | Path | Default | Audience | Change when / evidence |

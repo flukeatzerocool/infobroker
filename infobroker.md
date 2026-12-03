@@ -204,7 +204,7 @@ route to Infobroker first, falling back to built-ins only on error.
 
 ---
 
-REQ IDs use block reservations: 001–004, 073, 079, 133 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020m`, `021a`–`021k`, `024a`–`024c`, `026a`–`026i`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
+REQ IDs use block reservations: 001–004, 073, 079, 133 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026i`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
 
 **Out of scope.** §4 defines functional requirements and tool contracts. Output format catalogs, file format specifications, and code-level interfaces are defined in `src/types.ts`. Worked examples and tutorials belong in the README.
 
@@ -301,6 +301,9 @@ Parameters: `effort` selects a search budget tier (quick, standard, or deep), de
 
 **REQ-020m — Query plan decomposition**
 A research request SHALL derive a query plan from the question: one variant per sub-question or compared option, classified as definition, comparison, causal, enumeration, or temporal, with entity and alias variants drawn from the query text. The plan SHALL carry the original query, the classified shape, the entities, and the origin of every variant. The number of variants SHALL be bounded by the resolved effort tier, and a caller-supplied list of sub-questions SHALL replace the derived variants. A comparison SHALL yield one variant per compared option. The plan SHALL be returned in `meta.plan`. No plan step SHALL perform a network call or invoke a model. A question with no shape signal SHALL use keyword expansion. _Check:_ G0, G1.
+
+**REQ-020n — Second-stage relevance reranking**
+WHEN the quality intent fuses provider lists and second-stage reranking is enabled, the tool SHALL reorder only the fused top-N results before returning them and SHALL preserve every result outside that window in its existing order. The stage SHALL be opt-in and default off and SHALL NOT run on the default fast path. Its window size and scoring mode SHALL come from configuration, and a mode that is unavailable SHALL leave the fused order unchanged rather than fail the request. The response SHALL report the applied mode and the count of results reordered. _Check:_ G0, G1.
 
 **REQ-021 — `fetch_page`**
 Fetch and extract the content of a URL. Parameters: `url` (required) which SHALL accept a single value or an array of up to five; plus optional `renderer` (`jina` primary, `native_fetch`, `wikipedia`, `internet_archive`, `arxiv`, `stack_exchange`), `max_length` (default 50000), `question`, `passage_size`, `max_passages`, `detect_date`, `crawl`, `extract`, and `raw`. When the primary renderer is slow, the tool SHALL race a fallback renderer, returning the first successful render, preferring the primary within a configurable grace window and cancelling losing renderers; it SHALL also fall back when the renderer is throttled or errors. Array inputs SHALL be processed concurrently and merged into one response where each result names its serving provider and per-input provenance is retained. _Check:_ G0, G1.
@@ -1377,6 +1380,7 @@ verdict is preserved (REQ-026f).
 | REQ-020k | Document-origin identity | 4.3 | G1 |
 | REQ-020l | Search effort tiers | 4.3 | G0, G1 |
 | REQ-020m | Query plan decomposition | 4.3 | G0, G1 |
+| REQ-020n | Second-stage relevance reranking | 4.3 | G0, G1 |
 | REQ-021 | `fetch_page` | 4.3 | G0, G1 |
 | REQ-021a | `fetch_page` network-target safety | 4.3 | G1 |
 | REQ-021b | `fetch_page` question-grounded extraction | 4.3 | G1 |
@@ -2002,7 +2006,7 @@ the table.
 
 | # | Feature area | Tools | Primary REQs | Gate |
 |---|--------------|-------|--------------|------|
-| 1 | Direction & Retrieval | `search_web`, `fetch_page`, `get_citations` | REQ-020, REQ-020a, REQ-020b, REQ-020c, REQ-020d, REQ-020e, REQ-020g, REQ-020h, REQ-020i, REQ-020j, REQ-020k, REQ-020l, REQ-020m, REQ-124, REQ-131, REQ-131a, REQ-128, REQ-021, REQ-021a, REQ-021b, REQ-021d, REQ-021e, REQ-021f, REQ-021g, REQ-021h, REQ-021i, REQ-021j, REQ-021k, REQ-027, REQ-027a, REQ-028, REQ-073, REQ-095, REQ-130, REQ-130a, REQ-135, REQ-137, REQ-139, REQ-140 | G0, G1 |
+| 1 | Direction & Retrieval | `search_web`, `fetch_page`, `get_citations` | REQ-020, REQ-020a, REQ-020b, REQ-020c, REQ-020d, REQ-020e, REQ-020g, REQ-020h, REQ-020i, REQ-020j, REQ-020k, REQ-020l, REQ-020m, REQ-020n, REQ-124, REQ-131, REQ-131a, REQ-128, REQ-021, REQ-021a, REQ-021b, REQ-021d, REQ-021e, REQ-021f, REQ-021g, REQ-021h, REQ-021i, REQ-021j, REQ-021k, REQ-027, REQ-027a, REQ-028, REQ-073, REQ-095, REQ-130, REQ-130a, REQ-135, REQ-137, REQ-139, REQ-140 | G0, G1 |
 | 2 | Provider Intelligence | `inspect_providers` | REQ-010, REQ-011, REQ-013, REQ-014, REQ-015, REQ-129, REQ-024, REQ-024a, REQ-024b, REQ-024c, REQ-070, REQ-071, REQ-104, REQ-111b | G0, G1, G3 |
 | 3 | Corroboration & Analysis | `verify_claims` | REQ-026, REQ-026a, REQ-026b, REQ-026c, REQ-026d, REQ-026e, REQ-026f, REQ-026g, REQ-026h, REQ-026i, REQ-123, REQ-020f, REQ-127, REQ-088, REQ-132 | G0, G1, G3 |
 | 4 | Knowledge Base | `manage_kb` | REQ-060, REQ-060a, REQ-060b, REQ-060c, REQ-060d, REQ-060e, REQ-060f, REQ-060g, REQ-060h, REQ-060i, REQ-064, REQ-065, REQ-066, REQ-067, REQ-072, REQ-074, REQ-075, REQ-076, REQ-076a, REQ-076b, REQ-082, REQ-083, REQ-084, REQ-085, REQ-086, REQ-087, REQ-103, REQ-108, REQ-109, REQ-110 | G0, G1 |

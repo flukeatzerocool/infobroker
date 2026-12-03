@@ -2,6 +2,41 @@
 
 ## Active Decisions
 
+### D-154: The Second-Stage Reranker Ships, Off by Default (2026.12.02)
+
+Increment 5 of the search-accuracy programme asked whether a second-stage
+reranker earns its latency. Two candidates were timeboxed. Candidate A is a
+local model: the shipped in-process relevance ranker (`rankDocs`, REQ-103)
+over `title + snippet` of the fused top-N, which adds no dependency and sends
+nothing off the machine. Candidate B is an optional API judge; it was rejected
+before adoption because it forwards the query and result snippets to a third
+party, needs a new credential and a terms review, and adds a per-call cost the
+repository does not bound. Candidate A was measured with
+`npm run benchmark-rerank` on the 9 committed fusion fixtures and the 50
+Increment 1 answer cases.
+
+Control: nDCG@10 0.552, precision@5 0.289. `lexical` mode: nDCG@10 0.934
+(+0.383), precision@5 0.311 (+0.022), p95 0.388 ms. `embedding` mode: nDCG@10
+0.891 (+0.340), precision@5 0.333 (+0.044), p95 0.341 ms. Both modes are far
+inside the 4000 ms quality budget. The answer lane is saturated before and
+after every mode (recall 1.000, extractive accuracy 1.000, citation support
+1.000, abstention recall 1.000, false abstention 0.000), so it neither
+confirms nor contradicts the ranking gain. The programme gate is nDCG@10
++0.03 absolute, precision@5 non-negative, and p95 inside the tier budget;
+`lexical` passes all three and ships.
+
+Decision: `search.rerank` ships with `enabled: false`, `top_n: 10`, and `mode:
+"lexical"`; it runs only inside the opt-in `priority: quality` fusion branch,
+reorders the fused top-N, and reports `meta.rerank` only when enabled, so the
+default fast path and its response are unchanged. Packaging: no new runtime
+dependency; a fresh build packs at 587.1 kB (2.4 MB unpacked, 469 files) against
+570.5 kB before the increment series, and the source addition is the only
+growth. Limitation: the fusion fixtures are lexically aligned, so the +0.383
+nDCG@10 may not generalize to live queries; the stage stays default-off and the
+next live-query measurement is the gate before anyone enables it. Reversal: set
+`search.rerank.enabled` to `false`, or revert the commit; no stored state,
+schema, or migration is involved.
+
 ### D-153: Abstracts Stay, With Attribution (2026.12.02)
 
 Scholarly results keep returning `abstract` by default. The field is optional

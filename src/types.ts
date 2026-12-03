@@ -136,6 +136,16 @@ export interface EffortBudget {
 /** REQ-020l: per-tier budget overrides layered over the shipped block. */
 export type EffortConfig = Partial<Record<EffortTier, Partial<EffortBudget>>>;
 
+/** REQ-020n: the in-process relevance model a rerank pass scores with. */
+export type RerankMode = "lexical" | "embedding";
+
+/** REQ-020n: opt-in second-stage reranking of the fused top-N. */
+export interface RerankConfig {
+  enabled?: boolean;
+  top_n?: number;
+  mode?: RerankMode;
+}
+
 export interface Config {
   // Schema version of the shipped configuration layer (REQ-105). The user
   // configuration layer may carry its own copy to declare which schema version
@@ -273,6 +283,8 @@ export interface Config {
   /** REQ-020l: search budget tiers for `search_web`. */
   search?: {
     effort?: EffortConfig;
+    /** REQ-020n: opt-in second-stage reranking of the fused top-N. */
+    rerank?: RerankConfig;
   };
   analysis?: AnalysisConfig;
   kb?: KbConfig;

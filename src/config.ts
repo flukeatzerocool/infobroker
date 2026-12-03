@@ -1172,6 +1172,23 @@ export function validateConfig(config: Config): void {
           }
         }
       }
+      const rerank = config.search.rerank;
+      if (rerank !== undefined && (typeof rerank !== "object" || rerank === null || Array.isArray(rerank))) {
+        errors.push("search.rerank must be an object");
+      } else if (rerank !== undefined) {
+        if (rerank.enabled !== undefined && typeof rerank.enabled !== "boolean") {
+          errors.push("search.rerank.enabled must be a boolean");
+        }
+        if (
+          rerank.top_n !== undefined &&
+          (!isFiniteNumber(rerank.top_n) || !Number.isInteger(rerank.top_n) || rerank.top_n < 1 || rerank.top_n > 30)
+        ) {
+          errors.push("search.rerank.top_n must be an integer between 1 and 30");
+        }
+        if (rerank.mode !== undefined && rerank.mode !== "lexical" && rerank.mode !== "embedding") {
+          errors.push("search.rerank.mode must be lexical or embedding");
+        }
+      }
     }
   }
 

@@ -24,6 +24,16 @@
 
 ### Search behaviour
 
+- `search_web` gains an opt-in second-stage reranker on the `priority: quality`
+  fusion path. With `search.rerank.enabled` set, it reorders only the fused
+  top-`top_n` results (default 10) with the in-process relevance model and
+  leaves the tail in fused order; `mode` selects `lexical` or `embedding`. The
+  stage is off by default, so the default response is unchanged. On the 9
+  fusion fixtures `lexical` moved nDCG@10 from 0.552 to 0.934 (+0.383) and
+  precision@5 from 0.289 to 0.311 (+0.022) at 0.388 ms p95, while the 50-case
+  answer lane stayed neutral at 1.000/1.000/1.000/1.000/0.000, which clears the
+  programme's ship gate. (REQ-020n)
+
 - `search_web` research now decomposes the question into an explicit query plan:
   it classifies the shape (definition, comparison, causal, enumeration, or
   temporal), emits one variant per sub-question or compared option, expands

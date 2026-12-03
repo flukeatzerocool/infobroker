@@ -419,7 +419,8 @@
       "quick": { "providers": 1, "variants": 1, "pages": 1, "concurrency": 1, "passes": 1 },
       "standard": { "providers": 3, "variants": 3, "pages": 3, "concurrency": 4, "passes": 5 },
       "deep": { "providers": 5, "variants": 5, "pages": 5, "concurrency": 6, "passes": 8 }
-    }
+    },
+    "rerank": { "enabled": false, "top_n": 10, "mode": "lexical" }
   },
   "analysis": {
     "enabled": true,

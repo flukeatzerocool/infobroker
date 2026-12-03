@@ -52,6 +52,7 @@ import { compileResearchGroups, resolveResearchBudget, resolveResearchConcurrenc
 import { planQuery } from "./query-plan.js";
 import { hasUsableKey, keyPoolStatus } from "./key-pool.js";
 import { matchQuality, rankPassages } from "./rerank.js";
+import { rerankResults } from "./rerank-stage.js";
 import { envelopeOutputSchema } from "./output-schema.js";
 import { finalizeToolResult, mergeIgnoredParams, parseEnvelopeObject, rawRequestError, rawTextFromEnvelope } from "./structured-output.js";
 import { deepRead } from "./deep-search.js";
@@ -1030,12 +1031,21 @@ async function doWebSearch(
         k: config.quality?.rrf_k ?? 60,
         maxResults,
       });
+      // REQ-020n: opt-in second-stage reranking reorders only the fused top-N;
+      // the tail keeps its fused order and the default response is unchanged.
+      const rerankConfig = config.search?.rerank;
+      const reranked = rerankConfig?.enabled
+        ? rerankResults(String(query), fused, {
+            top_n: rerankConfig.top_n ?? 10,
+            mode: rerankConfig.mode ?? "lexical",
+          })
+        : fused;
       const elapsed = Date.now() - started;
-      for (const result of fused) result.provider = result.provider ?? "fusion";
+      for (const result of reranked) result.provider = result.provider ?? "fusion";
       // REQ-020g/REQ-020h/REQ-097: quality keeps RRF order and `found_by`, but
       // still runs the filter and report stages (policy, blocklist, domain
       // policy, auto-index) without reordering.
-      const finalized = await finalizeResults("fusion", fused, { reorder: false, blend: false, kb: false });
+      const finalized = await finalizeResults("fusion", reranked, { reorder: false, blend: false, kb: false });
       return finalizeResponse({
         slug: "fusion",
         results: finalized.results,
@@ -1056,6 +1066,15 @@ async function doWebSearch(
             // never reports a met ceiling.
             within_latency: aborted ? false : elapsed <= maxLatency,
           },
+          ...(rerankConfig?.enabled
+            ? {
+                rerank: {
+                  enabled: true,
+                  mode: rerankConfig.mode ?? "lexical",
+                  window: Math.min(rerankConfig.top_n ?? 10, fused.length),
+                },
+              }
+            : {}),
         },
       });
     }
