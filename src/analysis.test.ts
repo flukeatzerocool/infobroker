@@ -14,6 +14,7 @@ function finding(overrides: Partial<CorroborationFinding>): CorroborationFinding
     claim: "c",
     confidence: 0.9,
     verdict: "confirmed",
+    verdict_reason: "pending reconciliation",
     sources: [{ title: "s", url: "https://a.example/x", snippet: "s" }],
     family_count: 2,
     ...overrides,

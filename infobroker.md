@@ -360,7 +360,7 @@ Multi-pass truth-finding search. Parameters: `query` or `claims` (exactly one is
 When `verify_claims` computes a finding's confidence, the confidence SHALL reflect the authority of the corroborating sources in addition to their independence. A source's authority SHALL reflect its `source_type`: scholarly, encyclopedia, and primary sources SHALL contribute more weight than generic web pages. A source with no recognized type, or a type absent from the table, SHALL take an explicit `unknown` weight below generic web rather than full authority. A source family holding any unrecognized member SHALL take that `unknown` weight rather than the maximum of its members' weights. A small per-domain override table SHALL take precedence over the source-type weight. The table and overrides SHALL be configurable, and a finding SHALL report the weight applied to each source family. _Check:_ G1.
 
 **REQ-026b — corroboration claim attribution**
-Each finding returned by `verify_claims` SHALL associate every corroborating source with the specific claim that source supports. A finding SHALL report, alongside its verdict and confidence, the per-source claim text. A source SHALL be attributed to a claim only when the source text overlaps that claim's content; unrelated results SHALL NOT be attributed. _Check:_ G1.
+Each finding returned by `verify_claims` SHALL associate every corroborating source with the specific claim that source supports. A finding SHALL report, alongside its verdict and confidence, the per-source claim text. A source SHALL be attributed to a claim only when its text overlaps that claim's content by a minimum substantive margin and carries a minimum supporting length; unrelated or fragmentary results SHALL NOT be attributed. _Check:_ G1.
 
 **REQ-026c — corroboration source preservation**
 WHEN source preservation is enabled in the configuration, `verify_claims` SHALL attempt to capture a durable archive reference for each corroborating source URL and SHALL report that reference alongside the live URL in the finding when the attempt completes within the preservation budget. Preservation SHALL be bounded in time and concurrency, SHALL run concurrently with snapshot storage, and SHALL NOT affect confidence, verdict, or the response on archive failure. Archiving SHALL be disableable without disabling source snapshots. _Check:_ G1.
@@ -372,7 +372,7 @@ The `verify_claims` response SHALL include a provenance record naming the server
 WHEN the knowledge base is configured and recall is enabled, `verify_claims` SHALL query the knowledge base for prior findings before external search and SHALL reconcile any returned results as corroborating sources alongside fresh external results. Knowledge-base results SHALL be capped in number and SHALL carry their original source URLs. A knowledge base that is uninitialized, disabled, or failing SHALL NOT prevent external search, and a corroboration SHALL NOT be served from the knowledge base alone. _Check:_ G1.
 
 **REQ-026f — Semantic claim reconciliation**
-WHEN `verify_claims` reconciles claims, sources whose claims express the same proposition SHALL be grouped even when paraphrased, and sources whose claims conflict SHALL be reported as contested with their perspectives. Reconciliation SHALL distinguish agreement from contradiction rather than relying on textual overlap alone. A finding SHALL NOT be marked confirmed from sources that express conflicting propositions. _Check:_ G1.
+WHEN `verify_claims` reconciles claims, sources whose claims express the same proposition SHALL be grouped even when paraphrased, and sources whose claims conflict SHALL be reported as contested with their perspectives. Reconciliation SHALL distinguish agreement from contradiction rather than relying on textual overlap alone. A finding SHALL NOT be marked confirmed from sources that express conflicting propositions. A finding without a conflicting source SHALL NOT be reported as contested, and every finding SHALL report a `verdict_reason` naming why its verdict was chosen. _Check:_ G1.
 
 **REQ-026g — Batch claim verification**
 WHEN `verify_claims` receives a claim list, it SHALL verify each distinct claim and return one finding per distinct claim in the caller's order, each carrying the claim, its verdict, its confidence, and its corroborating sources. Identical claims SHALL be collapsed, and a collapsed finding SHALL report every input index it covers alongside the collapsed count. A claim with no attributed source SHALL be returned unverified rather than dropped. A claim that cannot be verified SHALL NOT fail the batch. The batch SHALL be bounded by configuration and SHALL share one iteration limit and one HTTP-call budget; every dispatched attempt consumes one budget unit, successful or not. Supplying both a single query and a claim list SHALL be rejected as invalid input. _Check:_ G1.
@@ -384,7 +384,7 @@ Every corroborating source returned by `verify_claims` SHALL report the modality
 WHEN a `priority` is supplied, the tool SHALL route its corroboration pool by that intent within the caller's provider list. A caller-supplied list SHALL bound the pool and SHALL NOT be replaced by a dispatch chain. `privacy` SHALL restrict the pool to providers that do not forward queries to third parties. `quality` SHALL order the pool by configured provider priority. `speed` SHALL order the pool by recorded response latency, placing a provider with no recorded latency after those with a measurement and keeping their existing order. `free_only` SHALL exclude keyed and self-hosted tiers. WHEN no provider in the list satisfies the intent, the list SHALL be used unchanged. _Check:_ G1.
 
 **REQ-026j — Support verification**
-Every corroborating source returned by `verify_claims` SHALL report whether its span entails the claim, is insufficient, or contradicts it. A span SHALL entail the claim only when its numbers agree, its named entities overlap, and its negation polarity matches. A source whose span contradicts or is insufficient SHALL NOT count as corroboration, and a contradiction SHALL be surfaced as a perspective. The span SHALL be retained beside the label. The label SHALL be deterministic by default; an opt-in judge SHALL be off by default and SHALL NOT change confidence or verdict. _Check:_ G1.
+Every corroborating source returned by `verify_claims` SHALL report whether its span entails the claim, is insufficient, or contradicts it. A span SHALL entail the claim only when its numbers agree, its named entities overlap, its negation polarity matches, and it meets a minimum evidence length; a span below that length is labelled insufficient. A source whose span contradicts or is insufficient SHALL NOT count as corroboration, and a contradiction SHALL be surfaced as a perspective. The span SHALL be retained beside the label. The label SHALL be deterministic by default; an opt-in judge SHALL be off by default and SHALL NOT change confidence or verdict. _Check:_ G1.
 
 **REQ-026k — Freshness in corroboration**
 WHEN a `verify_claims` request is recency-sensitive, confidence SHALL apply a bounded freshness multiplier to each source family's authority weight, floored so staleness can lower but never remove a source. A request SHALL be recency-sensitive when its task type is news or it names a recent time window. The finding SHALL report whether freshness was applied and the age in days of each dated source. WHEN the request is not recency-sensitive, confidence SHALL NOT change with source age, so a historical source keeps its confidence. _Check:_ G1.
@@ -1051,7 +1051,8 @@ function corroborate(query=None, claims=None, max_iterations=5, confidence_thres
       continue
     findings[claim] = { claim, topic: claim, claim_index: i,
                         claim_indices: [i], confidence: 0.1,
-                        verdict: "unverified", sources: [] }
+                        verdict: "unverified", verdict_reason: "pending reconciliation",
+                        sources: [] }
   distinct_claims = unique(caller_claims)  // a collapsed claim is searched once
   iteration = 0
 
@@ -1082,7 +1083,8 @@ function corroborate(query=None, claims=None, max_iterations=5, confidence_thres
         findings[topic] = {
           confidence: compute_confidence(agree),
           sources: agree.slice(0, 3).map(source_info),  // REQ-026: report at most three
-          verdict: "confirmed"
+          verdict: "confirmed",
+          verdict_reason: "agreeing sources meet the confidence threshold"
         }
       else if disagree.length > 0:
         findings[topic] = {
@@ -1091,6 +1093,7 @@ function corroborate(query=None, claims=None, max_iterations=5, confidence_thres
           confidence: max(compute_confidence(dominant_cluster), 0.1),
           sources: disagree.slice(0, 3).map(source_info),
           verdict: "contested",
+          verdict_reason: "sources express conflicting propositions",
           perspectives: map_variants(disagree)
         }
       else:
@@ -1108,7 +1111,7 @@ function corroborate(query=None, claims=None, max_iterations=5, confidence_thres
     iteration++
 
   return {
-    findings: [{topic, claim, confidence, verdict, sources, perspectives?}],
+    findings: [{topic, claim, confidence, verdict, verdict_reason, sources, perspectives?}],
     // green: sourced findings at or above the effective threshold;
     // yellow: sourced findings in [0.5, threshold);
     // red: sourced findings below 0.5. A finding with no attributed source is
@@ -1265,7 +1268,7 @@ verdict is preserved (REQ-026f).
 - Batch claim verification: pass two independent claims → verify two findings in caller order with `claim_index`; pass a claim containing "and" → verify it is seeded verbatim; make one claim unsourced → verify it is returned `unverified` rather than dropped; pass duplicate claims at non-adjacent positions → verify the collapsed finding reports every input index; run a 10-claim batch against five failing providers → verify the dispatch count never exceeds `max_http_calls` (REQ-026g)
 - Support span and modality: make a source snippet hedge ("reportedly") → verify the source reports `reported` with the marker, the span slices back to its text, and the verdict is unchanged (REQ-026h)
 - Routing intent: pass a caller list with `priority:"privacy"` → verify only private providers from that list are called and the list is not replaced; pass `priority:"quality"` → verify the pool is ordered by provider priority (REQ-026i)
-- Semantic claim reconciliation: mock two providers with paraphrased agreeing claims → verify one confirmed finding; mock a claim with opposed polarity or a conflicting value → verify the `contested` verdict with perspectives is preserved (REQ-026f)
+- Semantic claim reconciliation: mock two providers with paraphrased agreeing claims → verify one confirmed finding with a `verdict_reason`; mock a claim with opposed polarity or a conflicting value → verify the `contested` verdict with perspectives is preserved; mock a non-conflicting split → verify `unverified` with a `verdict_reason` and no perspectives; treat a directional word as an assertion unless a true opposite pair conflicts (REQ-026f)
 - Cross-provider reconciliation: mock results where two providers return the same page at different URLs → verify the results collapse to one representative with provenance retained and distinct results preserved (REQ-020g)
 - Snippet-based reconciliation: mock a reheadlined syndication carrying an identical body → verify it collapses; mock a pair whose bodies differ in an identifying figure → verify both survive; mock an identical snippet below eight tokens → verify both survive (REQ-020j)
 - Rate-limit error code: mock an explicitly requested provider returning HTTP 429 → verify the error code is `rate_limited`, not `provider_unavailable` (REQ-002)

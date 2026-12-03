@@ -2,6 +2,28 @@
 
 ## Active Decisions
 
+### D-159: Corroboration Floors, Reserved Contest, and Verdict Reasons (2026-12-03)
+
+Card 61 audited the four roadmap corroboration defects (R1–R4) against the
+base tree. Measurement over the committed answer corpus
+(`test-fixtures/answers/queries.json`: 50 cases, 40 answerable, each with one
+`/primary` page and four `/alt-` distractors) gave: primaries n=40, claim-token
+coverage min=1 max=1, supporting-span content tokens 4–9; distractors n=160,
+coverage 0–0.25. Decision: a source is attributed to a claim only when
+`claimCoverage` reaches `CLAIM_MIN_COVERAGE = 0.34` (above every distractor,
+below every primary, and equal to the span locator's existing
+`SPAN_MIN_OVERLAP`). A located span shorter than
+`MIN_SPAN_CONTENT_TOKENS = 3` content words is labelled `insufficient` and
+cannot corroborate, leaving a one-word margin under every primary span.
+`contested` is reserved for sources that actually conflict: a non-conflicting
+multi-cluster split is `unverified`, and `NEGATION_RE` now lists true negation
+markers only — directional, antonym, and value words conflict through
+`OPPOSITE_PAIRS` instead (with `increase`/`reduction` added). Every
+`CorroborationFinding` carries a required `verdict_reason` (REQ-026f), so the
+type system prevents an unexplained verdict. Rollback: revert the single
+commit; the thresholds are module constants with no schema, migration, stored
+state, or config key.
+
 ### D-158: The Description A/B Holds, the Harness Ships (2026.12.03)
 
 Increment 8 of the search-accuracy programme measured whether hoisting each

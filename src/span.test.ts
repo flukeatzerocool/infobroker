@@ -2,7 +2,7 @@
 // @implements REQ-026h span-unavailable
 // @implements REQ-026h span-decimals
 import { describe, it, expect } from "vitest";
-import { locateSupport, splitSentences, supportVerdict, MAX_SPAN_TEXT } from "./span.js";
+import { locateSupport, splitSentences, supportVerdict, claimsConflict, MAX_SPAN_TEXT } from "./span.js";
 
 describe("splitSentences", () => {
   it("splits on sentence punctuation and keeps offsets", () => {
@@ -136,5 +136,24 @@ describe("supportVerdict (REQ-026j)", () => {
     );
     expect(supportVerdict(span, "the bridge inspection found the structure sound")).toBe("entails");
     expect(supportVerdict(null, "the bridge inspection found the structure sound")).toBe("insufficient");
+  });
+});
+
+describe("claimsConflict (REQ-026f)", () => {
+  it("treats a directional word as assertion, not negation", () => {
+    expect(
+      claimsConflict("coffee reduces the risk of heart disease", "coffee affects heart disease risk"),
+    ).toBe(false);
+
+    const span = locateSupport(
+      "coffee reduces the risk of heart disease in many adults",
+      "coffee reduces the risk of heart disease",
+    );
+    expect(span).not.toBeNull();
+    expect(supportVerdict(span, "coffee reduces the risk of heart disease")).toBe("entails");
+  });
+
+  it("keeps a true opposite pair in conflict", () => {
+    expect(claimsConflict("coffee reduces risk", "coffee increases risk")).toBe(true);
   });
 });

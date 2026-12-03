@@ -437,6 +437,8 @@ export interface CorroborationFinding {
   claim_indices?: number[];
   confidence: number;
   verdict: "confirmed" | "contested" | "unverified";
+  /** REQ-026f: a human-readable explanation of why this verdict was chosen. */
+  verdict_reason: string;
   sources: CorroborationSource[];
   perspectives?: string[];
   source_types?: Record<string, number>;

@@ -23,7 +23,7 @@ export const MAX_SPAN_TEXT = 200;
 /** The deterministic support verdict carried beside a span (REQ-026j). */
 export type SupportVerdict = "entails" | "insufficient" | "contradicts";
 
-const NEGATION_RE = /\b(not|no|never|none|without|cannot|can't|won't|doesn't|don't|isn't|aren't|wasn't|weren't|nor|neither|false|denies|denied|refutes|refuted|debunked|debunks|rises?|increases?|reduces?|reduction|growth|decline|higher|lower|more|less|benefit|harm|safe|unsafe|effective|ineffective|positive|negative|supports?|contradicts?|causes?|prevents?)\b/g;
+const NEGATION_RE = /\b(not|no|never|none|without|cannot|can't|won't|doesn't|don't|isn't|aren't|wasn't|weren't|nor|neither|false|denies|denied|refutes|refuted|debunked|debunks)\b/g;
 
 // Directional/antonym pairs. Embeddings place a claim and its opposite close
 // together (they share topic), so agreement clustering alone would merge them
@@ -31,7 +31,7 @@ const NEGATION_RE = /\b(not|no|never|none|without|cannot|can't|won't|doesn't|don
 // polarity, antonym, and value checks keep contradiction visible (REQ-026f).
 const OPPOSITE_PAIRS: Array<[string, string]> = [
   ["increase", "decrease"], ["increases", "decreases"], ["increase", "reduce"],
-  ["increases", "reduces"], ["rise", "fall"], ["rises", "falls"],
+  ["increases", "reduces"], ["increase", "reduction"], ["rise", "fall"], ["rises", "falls"],
   ["higher", "lower"], ["high", "low"], ["more", "less"], ["grow", "shrink"],
   ["improve", "worsen"], ["improves", "worsens"], ["benefit", "harm"],
   ["beneficial", "harmful"], ["safe", "unsafe"], ["effective", "ineffective"],

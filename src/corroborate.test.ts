@@ -418,6 +418,7 @@ describe("reconcileClaims", () => {
       claim: "the Amazon river discharge increased by 10 percent",
       confidence: 0.1,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [],
     });
     reconcileClaims(
@@ -445,6 +446,7 @@ describe("reconcileClaims", () => {
       claim: "the Amazon river discharge increased by 10 percent",
       confidence: 0.1,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [],
     });
     reconcileClaims(
@@ -491,14 +493,13 @@ describe("reconcileClaims", () => {
   it("populates perspectives for contested findings", () => {
     const findings = new Map<string, CF>();
     reconcileClaims(findings, [
-      makeResult("Climate Policy", "https://a.com/1", "carbon taxes are the most effective policy tool"),
-      makeResult("Climate Policy", "https://b.com/2", "renewable subsidies outperform carbon taxes"),
-      makeResult("Climate Policy", "https://c.com/3", "regulation mandates drive faster change than taxes"),
+      makeResult("Climate Policy", "https://a.com/1", "carbon taxes reduce emissions"),
+      makeResult("Climate Policy", "https://b.com/2", "carbon taxes increase emissions"),
+      makeResult("Climate Policy", "https://c.com/3", "carbon taxes lower emissions"),
     ]);
     const f = [...findings.values()][0];
-    if (f.verdict === "contested") {
-      expect(f.perspectives!.length).toBeGreaterThanOrEqual(2);
-    }
+    expect(f.verdict).toBe("contested");
+    expect(f.perspectives!.length).toBeGreaterThanOrEqual(2);
   });
 
   it("associates each source with its own claim text (REQ-026b)", () => {
@@ -561,6 +562,7 @@ describe("reconcileClaims", () => {
       claim: "red teaming reduces model risk",
       confidence: 0.3,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [],
     });
     reconcileClaims(
@@ -596,6 +598,7 @@ describe("reconcileClaims", () => {
       claim: "the committee approved the budget",
       confidence: 0.1,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [],
     });
     reconcileClaims(
@@ -609,13 +612,14 @@ describe("reconcileClaims", () => {
   });
 
   // @implements REQ-026b unrelated-result
-  it("attributes a shared content token to a seeded claim", () => {
+  it("attributes a source that covers enough of the claim", () => {
     const findings = new Map<string, CF>();
     findings.set("claim", {
       topic: "claim",
       claim: "the committee approved the budget",
       confidence: 0.1,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [],
     });
     reconcileClaims(
@@ -626,6 +630,72 @@ describe("reconcileClaims", () => {
       true,
     );
     expect([...findings.values()][0].sources).toHaveLength(1);
+  });
+
+  // @implements REQ-026b unrelated-result
+  it("does not attribute a source that covers too little of the claim", () => {
+    const findings = new Map<string, CF>();
+    findings.set("claim", {
+      topic: "claim",
+      claim: "the committee approved the annual budget",
+      confidence: 0.1,
+      verdict: "unverified",
+      verdict_reason: "pending reconciliation",
+      sources: [],
+    });
+    reconcileClaims(
+      findings,
+      [makeResult("Budget office", "https://a.com/1", "budget office report")],
+      0.3,
+      undefined,
+      true,
+    );
+    expect([...findings.values()][0].sources).toHaveLength(0);
+  });
+
+  // @implements REQ-026j support-insufficient
+  it("labels a span below the minimum evidence length insufficient", () => {
+    const findings = new Map<string, CF>();
+    findings.set("claim", {
+      topic: "claim",
+      claim: "quarterly revenue grew strongly",
+      confidence: 0.1,
+      verdict: "unverified",
+      verdict_reason: "pending reconciliation",
+      sources: [],
+    });
+    reconcileClaims(
+      findings,
+      [makeResult("Quarterly results", "https://a.com/1", "revenue grew")],
+      0.3,
+      undefined,
+      true,
+    );
+    const f = [...findings.values()][0];
+    expect(f.sources[0].support).toBe("insufficient");
+    expect(f.verdict).toBe("unverified");
+    expect(f.verdict_reason).toBe("no source provides sufficient supporting evidence");
+  });
+
+  // @implements REQ-026f contested-reserved
+  it("does not mark a non-conflicting split contested", () => {
+    const findings = new Map<string, CF>();
+    findings.set("claim", {
+      topic: "claim",
+      claim: "coffee has many uses",
+      confidence: 0.1,
+      verdict: "unverified",
+      verdict_reason: "pending reconciliation",
+      sources: [
+        { title: "a", url: "https://a.com/1", snippet: "coffee beans contain antioxidants" },
+        { title: "b", url: "https://b.com/2", snippet: "coffee grounds fertilize garden soil" },
+      ],
+    });
+    reconcileClaims(findings, [], 0.3, undefined, false, undefined, 0.9, undefined, 0.5);
+    const f = [...findings.values()][0];
+    expect(f.verdict).toBe("unverified");
+    expect(f.perspectives).toBeUndefined();
+    expect(f.verdict_reason).toBe("sources split without a conflicting proposition");
   });
 
   // @implements REQ-026 confirmed-threshold
@@ -652,6 +722,7 @@ describe("reconcileClaims", () => {
       claim: "quantum error correction advances",
       confidence: 0.1,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [
         { title: "a", url: "https://a.com/1", snippet: "quantum error correction progresses rapidly" },
         { title: "b", url: "https://b.com/2", snippet: "quantum error correction shows rapid progress" },
@@ -673,6 +744,7 @@ describe("reconcileClaims", () => {
       claim: "quantum error correction advances",
       confidence: 0.1,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [
         { title: "a", url: "https://kb-a.example/1", snippet: "quantum error correction advances with surface codes", retrieval_origin: "knowledge_base" },
         { title: "b", url: "https://kb-b.example/2", snippet: "quantum error correction advances using surface codes", retrieval_origin: "knowledge_base" },
@@ -691,6 +763,7 @@ describe("reconcileClaims", () => {
       claim: "quantum error correction advances",
       confidence: 0.1,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [],
     });
     const kb = makeResult("Recalled", "https://a.com/1", "quantum error correction advances");
@@ -700,6 +773,51 @@ describe("reconcileClaims", () => {
     const f = [...findings.values()][0];
     expect(f.sources).toHaveLength(1);
     expect(f.sources[0].retrieval_origin).toBeUndefined();
+  });
+
+  // @implements REQ-026f verdict-reason
+  it("reports a verdict_reason for confirmed, contested, and unverified findings", () => {
+    const findings = new Map<string, CF>();
+    findings.set("confirmed", {
+      topic: "confirmed",
+      claim: "quantum error correction advances",
+      confidence: 0.1,
+      verdict: "unverified",
+      verdict_reason: "pending reconciliation",
+      sources: [
+        { title: "a", url: "https://a.com/1", snippet: "quantum error correction advances with surface codes" },
+        { title: "b", url: "https://b.com/2", snippet: "quantum error correction advances using surface codes" },
+      ],
+    });
+    findings.set("contested", {
+      topic: "contested",
+      claim: "carbon taxes reduce emissions",
+      confidence: 0.1,
+      verdict: "unverified",
+      verdict_reason: "pending reconciliation",
+      sources: [
+        { title: "a", url: "https://a.com/1", snippet: "carbon taxes reduce emissions" },
+        { title: "b", url: "https://b.com/2", snippet: "carbon taxes increase emissions" },
+      ],
+    });
+    findings.set("unverified", {
+      topic: "unverified",
+      claim: "retrieval augments generation",
+      confidence: 0.1,
+      verdict: "unverified",
+      verdict_reason: "pending reconciliation",
+      sources: [
+        { title: "a", url: "https://a.com/1", snippet: "retrieval augments generation" },
+      ],
+    });
+
+    reconcileClaims(findings, [], 0.3, undefined, false, undefined, 0.9, undefined, 0.5);
+
+    expect([...findings.values()].map((f) => [f.verdict, f.verdict_reason])).toEqual([
+      ["confirmed", "agreeing sources meet the confidence threshold"],
+      ["contested", "sources express conflicting propositions"],
+      ["unverified", "fewer than two agreeing sources"],
+    ]);
   });
 });
 
@@ -1665,7 +1783,7 @@ describe("corroborate", () => {
     const calls: string[] = [];
     const searcherFor = (slug: string) => async () => {
       calls.push(slug);
-      return [makeResult("Common Topic", `https://${slug}.example/1`, "shared claim")];
+      return [makeResult("Common Topic", `https://${slug}.example/1`, "shared claim evidence text")];
     };
 
     await corroborate("shared claim", {
@@ -1957,6 +2075,8 @@ describe("batch claim verification (REQ-026g, REQ-026h)", () => {
     expect(supported.sources.length).toBeGreaterThan(0);
     expect(unsourced.sources).toEqual([]);
     expect(unsourced.verdict).toBe("unverified");
+    expect(unsourced.verdict_reason).toBe("no attributed source");
+    expect(supported.verdict_reason).toBeTruthy();
     // The unattributed claim is not a red corroboration result.
     expect(result.agreement_map.red).not.toContain(unsourced.topic);
   });
@@ -2263,6 +2383,7 @@ describe("authority adjustment at the reconciliation layer (REQ-026a)", () => {
       claim: "quantum error correction advances",
       confidence: 0.1,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [{ title: "a", url: "https://a.example/1", snippet: "quantum error correction advances", source_type: "web_search" }],
     });
     reconcileClaims(findings, [], 0.3, weights, false, undefined, 0.9, undefined, 0.8);
@@ -2278,6 +2399,7 @@ describe("authority adjustment at the reconciliation layer (REQ-026a)", () => {
       claim: "quantum error correction advances",
       confidence: 0.1,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [],
     });
     reconcileClaims(findings, [], 0.3, weights, false, undefined, 0.9, undefined, 0.8);
@@ -2294,6 +2416,7 @@ describe("authority adjustment at the reconciliation layer (REQ-026a)", () => {
       claim: "quantum error correction advances",
       confidence: 0.1,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [{ title: "a", url: "https://a.example/1", snippet: "quantum error correction advances" }],
     });
     reconcileClaims(findings, [], 0.3, weights, false, undefined, 0.9, undefined, 0.8, { authority: {} });

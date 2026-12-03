@@ -70,8 +70,11 @@ verdict, and the response's `agreement_map` buckets topics three ways:
 | `red` | confidence < 0.5 | Unverified, contested, or single-source |
 
 A finding whose sources split into competing clusters is reported `contested`
-with both perspectives, never silently merged. `corroboration` is
-`"complete"` when every finding clears the threshold, else `"partial"`.
+with both perspectives, never silently merged. `contested` is reserved for
+genuine conflict: a split whose clusters do not express contradictory
+propositions is `unverified`, not `contested`. Every finding carries a
+`verdict_reason` naming why its verdict was chosen (REQ-026f). `corroboration`
+is `"complete"` when every finding clears the threshold, else `"partial"`.
 
 ## Reading a result in prose
 
@@ -83,7 +86,10 @@ with both perspectives, never silently merged. `corroboration` is
   found," never as fact.
 
 Every finding carries up to three sources; each source binds to the specific
-claim it supports (REQ-026b). The response's `provenance` block names the
+claim it supports (REQ-026b). A source joins that claim only when it covers at
+least a third of the claim's content words (the measured 0.34 floor), so an
+unrelated page or a one-word coincidence is not attributed (REQ-026b). The
+response's `provenance` block names the
 server version, iteration limit, threshold, and per-source-type contribution,
 so a downstream citation can document the analytic tooling used.
 
@@ -138,9 +144,11 @@ Each source carries:
   always holds. The span is omitted when no sentence matches, so a missing
   span means "not located", never "no evidence".
 - `support` — `entails`, `insufficient`, or `contradicts`. A span entails the
-  claim only when its numbers agree, its named entities overlap, and its
-  negation polarity matches; a source labelled `insufficient` does not count
-  toward confirmation, and a `contradicts` source is surfaced as a perspective.
+  claim only when its numbers agree, its named entities overlap, its negation
+  polarity matches, and it carries at least three content words; a span below
+  that length is labelled `insufficient`. A source labelled `insufficient` does
+  not count toward confirmation, and a `contradicts` source is surfaced as a
+  perspective.
   The label is deterministic by default. The optional
   `corroboration.support_judge` pass is advisory: off by default, it sends
   only the claim and span to the configured endpoint, can relabel a source,

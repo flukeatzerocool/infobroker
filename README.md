@@ -330,9 +330,8 @@ search across your highest-authority providers — search engines,
 encyclopedias, and scholarly indexes — then claim extraction,
 cross-source reconciliation, and targeted follow-up for gaps, dispatched
 in parallel and stopping early once the truth is pinned down. Hand it a draft
-and it takes a claim list, returning one finding per distinct claim in your
-order — with every input index for a repeated claim — and an explicit
-`unverified` row for a claim nothing supports, rather than dropping it. Claims
+and it returns one finding per distinct claim in your order, with every input
+index for a repeat and an explicit `unverified` row for an unsupported claim. Claims
 corroborated across independent sources score high
 confidence, weighted
 by each source's authority — an unrecognized source type scores below
@@ -340,7 +339,7 @@ generic web, and recency lowers confidence only for current-events
 queries; every source is bound to the claim it
 supports, with a span locating the supporting sentence and the claim's
 modality (`asserted`, `reported`, `speculative`) so a hedged source is never
-rendered as flat fact. A source's span is checked against the claim: a sentence whose numbers, named entities, or negation disagree is labeled insufficient or contradicting and cannot count toward confirmation; a report claim can carry that sentence as `support_span`. A report that repeats a hedged claim must carry that
+rendered as flat fact. A source's span is checked against the claim: a sentence whose numbers, named entities, or negation disagree is labeled insufficient or contradicting and cannot count toward confirmation; a report claim can carry that sentence as `support_span`. A source sharing too little with the claim is not attributed, and a fragment too short to support it cannot count. A report that repeats a hedged claim must carry that
 attribution in its body. Republished wire copy and mirrors are collapsed into one source
 family, so confidence counts origins, not hosts, and a secondary-only
 finding is capped rather than overstated. Contradictions are surfaced with
@@ -350,7 +349,7 @@ participate as corroborating sources before it queries the network, but a
 finding is marked `confirmed` only when its confidence clears the threshold and
 at least one agreeing source comes from outside your knowledge base. You get a
 structured report — confirmed, contested, and unverified findings — with
-source provenance, per-source claims and spans, and confidence scores. Every
+source provenance, per-source claims and spans, and confidence scores, and every finding names its verdict in `verdict_reason`. Every
 other search tool returns a list of links; Infobroker finds the truth and
 tells you how sure it is.
 

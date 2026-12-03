@@ -129,6 +129,69 @@ export function jaccardSimilarity(a: string, b: string): number {
   return intersection / (ta.size + tb.size - intersection);
 }
 
+/** REQ-026b: minimum share of the claim's content words a source must cover. */
+export const CLAIM_MIN_COVERAGE = 0.34;
+
+/** REQ-026j: minimum content words a supporting span must carry. */
+export const MIN_SPAN_CONTENT_TOKENS = 3;
+
+function contentTokens(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .split(/\W+/)
+      .filter((token) => token.length > 2 && !STOPWORDS.has(token)),
+  );
+}
+
+/**
+ * REQ-026b: coverage of a claim by a source — shared claim content words over
+ * claim content words. Directional, not symmetric: a long source sentence that
+ * carries the claim's words is not penalised the way Jaccard would be.
+ */
+export function claimCoverage(sourceText: string, claim: string): number {
+  const claimTokens = contentTokens(claim);
+  if (claimTokens.size === 0) return 0;
+  const sourceTokens = contentTokens(sourceText);
+  let shared = 0;
+  for (const token of claimTokens) {
+    if (sourceTokens.has(token)) shared++;
+  }
+  return shared / claimTokens.size;
+}
+
+/**
+ * REQ-026f: every finding explains its verdict. The strings are part of the
+ * response contract; tests assert them verbatim.
+ */
+export const VERDICT_REASON = {
+  confirmed: "agreeing sources meet the confidence threshold",
+  contested: "sources express conflicting propositions",
+  noSource: "no attributed source",
+  noSufficientEvidence: "no source provides sufficient supporting evidence",
+  tooFewSources: "fewer than two agreeing sources",
+  belowThreshold: "confidence below the confirmation threshold",
+  kbOnly: "knowledge-base recall alone cannot confirm",
+  nonConflictingSplit: "sources split without a conflicting proposition",
+} as const;
+
+/**
+ * REQ-026f: the single reason predicate. Returns why a finding is or is not
+ * confirmation-eligible, so the verdict and its explanation cannot diverge.
+ */
+export function confirmationReason(
+  members: Source[],
+  confidence: number,
+  threshold: number,
+): string {
+  if (members.length < 2) return VERDICT_REASON.tooFewSources;
+  if (confidence < threshold) return VERDICT_REASON.belowThreshold;
+  if (!members.some((member) => member.retrieval_origin !== "knowledge_base")) {
+    return VERDICT_REASON.kbOnly;
+  }
+  return VERDICT_REASON.confirmed;
+}
+
 /**
  * REQ-026 / REQ-026e: the single confirmation predicate. A finding is
  * confirmed only when its agreeing cluster holds at least two members, its
@@ -140,9 +203,7 @@ export function confirmationEligible(
   confidence: number,
   threshold: number,
 ): boolean {
-  if (members.length < 2) return false;
-  if (confidence < threshold) return false;
-  return members.some((member) => member.retrieval_origin !== "knowledge_base");
+  return confirmationReason(members, confidence, threshold) === VERDICT_REASON.confirmed;
 }
 
 type Source = CorroborationSource;
@@ -162,7 +223,10 @@ function attributeSource(
   const config = getConfig() as ReturnType<typeof getConfig> | undefined;
   const reading = readModality(snippet || r.title, config?.corroboration?.modality_markers);
   const span = supportClaim ? locateSupport(snippet, supportClaim) : null;
-  const support = supportVerdict(span, supportClaim ?? "");
+  // REQ-026j: a span too short to carry evidence cannot entail the claim.
+  const shortSpan =
+    span !== null && contentTokens(span.text).size < MIN_SPAN_CONTENT_TOKENS;
+  const support = shortSpan ? "insufficient" : supportVerdict(span, supportClaim ?? "");
   return {
     title: r.title,
     url: r.url,
@@ -206,16 +270,17 @@ export function reconcileClaims(
       let best: CorroborationFinding | undefined;
       let bestScore = -1;
       for (const finding of findings.values()) {
-        const score = jaccardSimilarity(text, finding.claim ?? finding.topic);
+        const score = claimCoverage(text, finding.claim ?? finding.topic);
         if (score > bestScore) {
           bestScore = score;
           best = finding;
         }
       }
-      // REQ-026b: a source joins a finding only when its text overlaps that
-      // claim. The old lone-claim exception attributed every result to the only
-      // finding, so an unrelated page looked like support (CR-2).
-      if (!best || bestScore <= 0) continue;
+      // REQ-026b: a source joins a finding only when it covers at least
+      // CLAIM_MIN_COVERAGE of that claim's content words. The old lone-claim
+      // exception attributed every result to the only finding, so an unrelated
+      // page looked like support (CR-2); a one-word coincidence was enough.
+      if (!best || bestScore < CLAIM_MIN_COVERAGE) continue;
       const existingSource = best.sources.find((s) => s.url === r.url);
       if (!existingSource) {
         best.sources.push(attributeSource(r, retrievedAt, best.claim));
@@ -237,6 +302,7 @@ export function reconcileClaims(
         claim: r.snippet,
         confidence: 0.3,
         verdict: "unverified",
+        verdict_reason: "pending reconciliation",
         sources: [attributeSource(r, retrievedAt, r.snippet)],
       });
     } else {
@@ -280,6 +346,7 @@ export function reconcileClaims(
         );
         if (conflicting.length > 0) {
           finding.verdict = "contested";
+          finding.verdict_reason = VERDICT_REASON.contested;
           finding.perspectives = [
             finding.claim ?? finding.topic,
             ...conflicting.map((source) => source.snippet || source.claim || source.title),
@@ -288,6 +355,12 @@ export function reconcileClaims(
         }
       }
       finding.verdict = "unverified";
+      finding.verdict_reason =
+        sources.length === 0
+          ? VERDICT_REASON.noSource
+          : evidence.length === 0
+            ? VERDICT_REASON.noSufficientEvidence
+            : VERDICT_REASON.tooFewSources;
       continue;
     }
 
@@ -337,6 +410,7 @@ export function reconcileClaims(
       finding.confidence = capConfidence(Math.max(detail.confidence, 0.1), dominant.members, calibration);
       recordDetail(finding, detail);
       finding.verdict = "contested";
+      finding.verdict_reason = VERDICT_REASON.contested;
       finding.perspectives = clusters.map((c) => c.representative);
     } else if (clusters.length === 1) {
       const detail = computeConfidenceDetail(dominant.members, authorityWeights, evidenceOptions);
@@ -345,18 +419,18 @@ export function reconcileClaims(
       // REQ-026: the verdict follows the effective threshold, and REQ-026e
       // forbids confirming from knowledge-base recall alone (F-R5-A-2,
       // F-R5-D-1). A finding that misses either bar keeps its confidence.
-      finding.verdict = confirmationEligible(dominant.members, finding.confidence, confidenceThreshold)
-        ? "confirmed"
-        : "unverified";
+      const reason = confirmationReason(dominant.members, finding.confidence, confidenceThreshold);
+      finding.verdict = reason === VERDICT_REASON.confirmed ? "confirmed" : "unverified";
+      finding.verdict_reason = reason;
     } else if (dominant.members.length >= 2) {
       const detail = computeConfidenceDetail(dominant.members, authorityWeights, evidenceOptions);
       finding.confidence = capConfidence(detail.confidence, dominant.members, calibration);
       recordDetail(finding, detail);
       // The explicit fallback keeps a non-conflicting finding out of
       // `contested`, which REQ-026f reserves for contradictory propositions.
-      finding.verdict = confirmationEligible(dominant.members, finding.confidence, confidenceThreshold)
-        ? "confirmed"
-        : "unverified";
+      const reason = confirmationReason(dominant.members, finding.confidence, confidenceThreshold);
+      finding.verdict = reason === VERDICT_REASON.confirmed ? "confirmed" : "unverified";
+      finding.verdict_reason = reason;
     } else {
       const detail = computeConfidenceDetail(dominant.members, authorityWeights, evidenceOptions);
       finding.confidence = Math.max(
@@ -364,8 +438,10 @@ export function reconcileClaims(
         0.1
       );
       recordDetail(finding, detail);
-      finding.verdict = "contested";
-      finding.perspectives = clusters.map((c) => c.representative);
+      // REQ-026f: a split that does not express conflicting propositions is
+      // unverified, not contested. `contested` is reserved for real conflict.
+      finding.verdict = "unverified";
+      finding.verdict_reason = VERDICT_REASON.nonConflictingSplit;
     }
   }
 }
@@ -873,6 +949,7 @@ export async function corroborate(
       ...(isBatch ? { claim_index: index, claim_indices: [index] } : {}),
       confidence: 0.1,
       verdict: "unverified",
+      verdict_reason: "pending reconciliation",
       sources: [],
     });
   }
@@ -1239,6 +1316,9 @@ async function refineSupportLabels(
     const claim = finding.claim ?? finding.topic;
     for (const source of finding.sources) {
       if (!source.span?.text) continue;
+      // REQ-026j: a span below the evidence floor stays insufficient; an
+      // advisory judge must not relabel it upward.
+      if (contentTokens(source.span.text).size < MIN_SPAN_CONTENT_TOKENS) continue;
       tasks.push({ source, claim });
     }
   }

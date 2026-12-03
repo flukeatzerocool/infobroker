@@ -78,6 +78,12 @@
 
 ### Verification and reports
 
+- Corroboration now gates attribution and verdicts on measured evidence: a
+  source must cover at least a third of a claim's content words to be
+  attributed, a supporting span needs at least three content words to count,
+  `contested` is reserved for genuinely conflicting propositions, directional
+  words are no longer read as negation, and every finding carries a
+  `verdict_reason`. (REQ-026b, REQ-026f, REQ-026j)
 - Confidence now treats an unrecognized source type as unknown rather than
   fully authoritative: the `unknown` weight (0.6) sits below generic web (0.7),
   a family holding any unrecognized member keeps it, and a per-domain override
