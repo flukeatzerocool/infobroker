@@ -384,6 +384,59 @@ describe("reconcileClaims", () => {
     expect(f.perspectives!.length).toBe(2);
   });
 
+  // @implements REQ-026j support-insufficient
+  it("does not confirm a source whose named entity disagrees with the claim", () => {
+    const findings = new Map<string, CF>();
+    findings.set("claim", {
+      topic: "claim",
+      claim: "the Amazon river discharge increased by 10 percent",
+      confidence: 0.1,
+      verdict: "unverified",
+      sources: [],
+    });
+    reconcileClaims(
+      findings,
+      [
+        makeResult("Amazon", "https://a.example/1", "the Amazon river discharge increased by 10 percent"),
+        makeResult("Nile", "https://b.example/2", "the Nile river discharge increased by 10 percent"),
+      ],
+      0.3,
+      undefined,
+      true,
+    );
+    const f = [...findings.values()][0];
+    expect(f.verdict).toBe("unverified");
+    expect(f.verdict).not.toBe("confirmed");
+    expect(f.sources).toHaveLength(2);
+    expect(f.sources.map((source) => source.support).sort()).toEqual(["entails", "insufficient"]);
+  });
+
+  // @implements REQ-026j support-contradicts
+  it("reports a direction-contrast source as contested, not confirmed", () => {
+    const findings = new Map<string, CF>();
+    findings.set("claim", {
+      topic: "claim",
+      claim: "the Amazon river discharge increased by 10 percent",
+      confidence: 0.1,
+      verdict: "unverified",
+      sources: [],
+    });
+    reconcileClaims(
+      findings,
+      [
+        makeResult("Amazon", "https://a.example/1", "the Amazon river discharge increased by 10 percent"),
+        makeResult("Amazon", "https://b.example/2", "the Amazon river discharge reduced by 10 percent"),
+      ],
+      0.3,
+      undefined,
+      true,
+    );
+    const f = [...findings.values()][0];
+    expect(f.verdict).toBe("contested");
+    expect(f.perspectives?.length).toBeGreaterThanOrEqual(2);
+    expect(f.sources.map((source) => source.support)).toContain("contradicts");
+  });
+
   it("accumulates sources across multiple reconcile calls", () => {
     const findings = new Map<string, CF>();
     reconcileClaims(findings, [
@@ -1589,7 +1642,7 @@ describe("corroborate", () => {
       return [makeResult("Common Topic", `https://${slug}.example/1`, "shared claim")];
     };
 
-    await corroborate("topic", {
+    await corroborate("shared claim", {
       searchers: {
         wikipedia: searcherFor("wikipedia"),
         wikidata: searcherFor("wikidata"),

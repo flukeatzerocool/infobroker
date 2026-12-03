@@ -12,7 +12,7 @@ import { applyAuthorityWeight, capConfidence, type CalibrationOptions } from "./
 import { sha256Text, snapshotSource } from "./preservation.js";
 import { USER_AGENT } from "./lib/html.js";
 import { checkContent, disposition } from "./content-policy.js";
-import { locateSupport } from "./span.js";
+import { claimsConflict, locateSupport, supportVerdict } from "./span.js";
 import { readModality } from "./modality.js";
 import { withTimeout } from "./lib/timeout.js";
 import { getDomain } from "tldts";
@@ -116,8 +116,6 @@ export function jaccardSimilarity(a: string, b: string): number {
   return intersection / (ta.size + tb.size - intersection);
 }
 
-const NEGATION_RE = /\b(not|no|never|none|without|cannot|can't|won't|doesn't|don't|isn't|aren't|wasn't|weren't|nor|neither|false|denies|denied|refutes|refuted|debunked|debunks|rises?|increases?|reduces?|reduction|growth|decline|higher|lower|more|less|benefit|harm|safe|unsafe|effective|ineffective|positive|negative|supports?|contradicts?|causes?|prevents?)\b/g;
-
 /**
  * REQ-026 / REQ-026e: the single confirmation predicate. A finding is
  * confirmed only when its agreeing cluster holds at least two members, its
@@ -132,51 +130,6 @@ export function confirmationEligible(
   if (members.length < 2) return false;
   if (confidence < threshold) return false;
   return members.some((member) => member.retrieval_origin !== "knowledge_base");
-}
-
-// Directional/antonym pairs. Embeddings place a claim and its opposite close
-// together (they share topic), so agreement clustering alone would merge them
-// into one cluster and silently drop the `contested` verdict. Explicit
-// polarity, antonym, and value checks keep contradiction visible (REQ-026f).
-const OPPOSITE_PAIRS: Array<[string, string]> = [
-  ["increase", "decrease"], ["increases", "decreases"], ["increase", "reduce"],
-  ["increases", "reduces"], ["rise", "fall"], ["rises", "falls"],
-  ["higher", "lower"], ["high", "low"], ["more", "less"], ["grow", "shrink"],
-  ["improve", "worsen"], ["improves", "worsens"], ["benefit", "harm"],
-  ["beneficial", "harmful"], ["safe", "unsafe"], ["effective", "ineffective"],
-  ["confirm", "refute"], ["confirms", "refutes"], ["supports", "contradicts"],
-  ["cause", "prevent"], ["causes", "prevents"], ["good", "bad"],
-  ["positive", "negative"], ["growth", "decline"], ["gain", "loss"],
-];
-
-function negates(text: string): boolean {
-  NEGATION_RE.lastIndex = 0;
-  const matches = text.toLowerCase().match(NEGATION_RE) ?? [];
-  return matches.length % 2 === 1;
-}
-
-function numbersIn(text: string): Set<string> {
-  return new Set((text.match(/\d+(?:\.\d+)?%?/g) ?? []).map((n) => n.replace(/\.0+$/, "")));
-}
-
-export function claimsConflict(a: string, b: string): boolean {
-  if (negates(a) !== negates(b)) return true;
-
-  const lowerA = a.toLowerCase();
-  const lowerB = b.toLowerCase();
-  for (const [x, y] of OPPOSITE_PAIRS) {
-    if ((lowerA.includes(x) && lowerB.includes(y)) || (lowerA.includes(y) && lowerB.includes(x))) {
-      return true;
-    }
-  }
-
-  const na = numbersIn(a);
-  const nb = numbersIn(b);
-  if (na.size > 0 && nb.size > 0) {
-    const shared = [...na].some((n) => nb.has(n));
-    if (!shared) return true;
-  }
-  return false;
 }
 
 type Source = CorroborationSource;
@@ -196,12 +149,14 @@ function attributeSource(
   const config = getConfig() as ReturnType<typeof getConfig> | undefined;
   const reading = readModality(snippet || r.title, config?.corroboration?.modality_markers);
   const span = supportClaim ? locateSupport(snippet, supportClaim) : null;
+  const support = supportVerdict(span, supportClaim ?? "");
   return {
     title: r.title,
     url: r.url,
     snippet: r.snippet,
     claim: r.snippet || r.title,
     ...(span ? { span } : {}),
+    support,
     modality: reading.modality,
     ...(reading.marker ? { modality_marker: reading.marker } : {}),
     source_type: r.source_type,
@@ -280,43 +235,68 @@ export function reconcileClaims(
 
   for (const [, finding] of findings) {
     const sources = finding.sources;
-    if (sources.length > 0) {
-      const families = assignSourceFamilies(sources, familySimilarityThreshold);
-      sources.forEach((source, i) => {
+    // REQ-026j: a span judged insufficient cannot corroborate the claim. A
+    // contradicting span is still evidence of disagreement, so only
+    // `insufficient` is excluded from the agreeing evidence set.
+    const evidence = sources.filter((source) => source.support !== "insufficient");
+    if (evidence.length > 0) {
+      const families = assignSourceFamilies(evidence, familySimilarityThreshold);
+      evidence.forEach((source, i) => {
         source.source_family = families[i];
       });
       finding.family_count = familyCount(families);
+    } else {
+      finding.family_count = 0;
     }
-    if (sources.length < 2) {
+    if (evidence.length < 2) {
       // REQ-026a: the weighted path includes a lone source, and the ladder's
       // row 0 (no sources) is 0.0, not the 0.3 single-source rung.
       const familyWeights =
-        sources.length === 1 && authorityWeights
-          ? [authorityWeights[sources[0].source_type ?? ""] ?? 1.0]
-          : sources.length === 1
+        evidence.length === 1 && authorityWeights
+          ? [authorityWeights[evidence[0].source_type ?? ""] ?? 1.0]
+          : evidence.length === 1
             ? [1.0]
             : [];
-      const weighted = sources.length === 0 ? 0 : applyAuthorityWeight(0.3, familyWeights);
-      finding.confidence = capConfidence(weighted, sources, calibration);
+      const weighted = evidence.length === 0 ? 0 : applyAuthorityWeight(0.3, familyWeights);
+      finding.confidence = capConfidence(weighted, evidence, calibration);
+      // REQ-026f: a source whose snippet conflicts with the claim is surfaced
+      // even when its span could not be located, so an opposite claim is never
+      // quietly reduced to a lone unverified source.
+      if (sources.length >= 2) {
+        const conflicting = sources.filter((source) =>
+          claimsConflict(source.snippet || source.claim || source.title, finding.claim ?? finding.topic),
+        );
+        if (conflicting.length > 0) {
+          finding.verdict = "contested";
+          finding.perspectives = [
+            finding.claim ?? finding.topic,
+            ...conflicting.map((source) => source.snippet || source.claim || source.title),
+          ];
+          continue;
+        }
+      }
       finding.verdict = "unverified";
       continue;
     }
 
     interface Cluster { members: Source[]; representative: string; repIndex: number }
     const clusters: Cluster[] = [];
-    const snippets = sources.map((s) => s.snippet || s.claim || s.title);
+    const snippets = evidence.map((s) => s.snippet || s.claim || s.title);
     const sim = pairwiseSimilarity(snippets, "lsa");
 
-    for (let i = 0; i < sources.length; i++) {
-      const source = sources[i];
+    for (let i = 0; i < evidence.length; i++) {
+      const source = evidence[i];
       let placed = false;
-      for (const cluster of clusters) {
-        const similar = sim[i][cluster.repIndex] >= similarityThreshold;
-        const conflict = claimsConflict(snippets[i], cluster.representative);
-        if (similar && !conflict) {
-          cluster.members.push(source);
-          placed = true;
-          break;
+      // REQ-026j: a contradicting source never joins an agreeing cluster.
+      if (source.support !== "contradicts") {
+        for (const cluster of clusters) {
+          const similar = sim[i][cluster.repIndex] >= similarityThreshold;
+          const conflict = claimsConflict(snippets[i], cluster.representative);
+          if (similar && !conflict) {
+            cluster.members.push(source);
+            placed = true;
+            break;
+          }
         }
       }
       if (!placed) {
@@ -327,15 +307,18 @@ export function reconcileClaims(
     clusters.sort((a, b) => b.members.length - a.members.length);
     const dominant = clusters[0];
 
-    // REQ-026f: a claim and its opposite can be semantically similar (same
-    // topic) yet contradictory. If any two clusters express conflicting
-    // propositions, the finding is contested with perspectives — never
-    // confirmed — even when one cluster is corroborated.
+    // REQ-026f/REQ-026j: a claim and its opposite can be semantically similar
+    // (same topic) yet contradictory. A contradicting label, or any two
+    // clusters expressing conflicting propositions, makes the finding
+    // contested with perspectives — never confirmed.
     const crossClusterConflict =
       clusters.length > 1 &&
-      clusters.some((a, i) =>
-        clusters.some((b, j) => j > i && claimsConflict(a.representative, b.representative))
-      );
+      (clusters.some((cluster) =>
+        cluster.members.some((member) => member.support === "contradicts")
+      ) ||
+        clusters.some((a, i) =>
+          clusters.some((b, j) => j > i && claimsConflict(a.representative, b.representative))
+        ));
 
     if (crossClusterConflict) {
       finding.confidence = capConfidence(Math.max(computeConfidence(dominant.members, authorityWeights), 0.1), dominant.members, calibration);

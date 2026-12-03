@@ -204,7 +204,7 @@ route to Infobroker first, falling back to built-ins only on error.
 
 ---
 
-REQ IDs use block reservations: 001–004, 073, 079, 133 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026i`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
+REQ IDs use block reservations: 001–004, 073, 079, 133 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026j`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
 
 **Out of scope.** §4 defines functional requirements and tool contracts. Output format catalogs, file format specifications, and code-level interfaces are defined in `src/types.ts`. Worked examples and tutorials belong in the README.
 
@@ -382,6 +382,9 @@ Every corroborating source returned by `verify_claims` SHALL report the modality
 
 **REQ-026i — corroboration routing intent**
 WHEN a `priority` is supplied, the tool SHALL route its corroboration pool by that intent within the caller's provider list. A caller-supplied list SHALL bound the pool and SHALL NOT be replaced by a dispatch chain. `privacy` SHALL restrict the pool to providers that do not forward queries to third parties. `quality` SHALL order the pool by configured provider priority. `speed` SHALL order the pool by recorded response latency, placing a provider with no recorded latency after those with a measurement and keeping their existing order. `free_only` SHALL exclude keyed and self-hosted tiers. WHEN no provider in the list satisfies the intent, the list SHALL be used unchanged. _Check:_ G1.
+
+**REQ-026j — Support verification**
+Every corroborating source returned by `verify_claims` SHALL report whether its span entails the claim, is insufficient, or contradicts it. A span SHALL entail the claim only when its numbers agree, its named entities overlap, and its negation polarity matches. A source whose span contradicts or is insufficient SHALL NOT count as corroboration, and a contradiction SHALL be surfaced as a perspective. The span SHALL be retained beside the label. The label SHALL be deterministic by default; an opt-in judge SHALL be off by default and SHALL NOT change confidence or verdict. _Check:_ G1.
 
 **REQ-121 — Corroboration source families**
 Confidence counting for `verify_claims` SHALL count independent source families rather than registrable domains alone. Sources that share a canonical URL or republish substantially the same text SHALL be counted as one family, and sources on the same registrable domain SHALL remain one family. Each finding SHALL report its family count, and the family similarity threshold SHALL be configurable. _Check:_ G1.
@@ -1407,6 +1410,7 @@ verdict is preserved (REQ-026f).
 | REQ-026g | Batch claim verification | 4.3 | G1 |
 | REQ-026h | Support span and source modality | 4.3 | G1 |
 | REQ-026i | corroboration routing intent | 4.3 | G1 |
+| REQ-026j | Support verification | 4.3 | G1 |
 | REQ-121 | Corroboration source families | 4.3 | G1 |
 | REQ-122 | Citation-grade source snapshots | 4.3 | G1 |
 | REQ-123 | Confidence calibration | 4.3 | G1 |
@@ -2008,7 +2012,7 @@ the table.
 |---|--------------|-------|--------------|------|
 | 1 | Direction & Retrieval | `search_web`, `fetch_page`, `get_citations` | REQ-020, REQ-020a, REQ-020b, REQ-020c, REQ-020d, REQ-020e, REQ-020g, REQ-020h, REQ-020i, REQ-020j, REQ-020k, REQ-020l, REQ-020m, REQ-020n, REQ-124, REQ-131, REQ-131a, REQ-128, REQ-021, REQ-021a, REQ-021b, REQ-021d, REQ-021e, REQ-021f, REQ-021g, REQ-021h, REQ-021i, REQ-021j, REQ-021k, REQ-027, REQ-027a, REQ-028, REQ-073, REQ-095, REQ-130, REQ-130a, REQ-135, REQ-137, REQ-139, REQ-140 | G0, G1 |
 | 2 | Provider Intelligence | `inspect_providers` | REQ-010, REQ-011, REQ-013, REQ-014, REQ-015, REQ-129, REQ-024, REQ-024a, REQ-024b, REQ-024c, REQ-070, REQ-071, REQ-104, REQ-111b | G0, G1, G3 |
-| 3 | Corroboration & Analysis | `verify_claims` | REQ-026, REQ-026a, REQ-026b, REQ-026c, REQ-026d, REQ-026e, REQ-026f, REQ-026g, REQ-026h, REQ-026i, REQ-123, REQ-020f, REQ-127, REQ-088, REQ-132 | G0, G1, G3 |
+| 3 | Corroboration & Analysis | `verify_claims` | REQ-026, REQ-026a, REQ-026b, REQ-026c, REQ-026d, REQ-026e, REQ-026f, REQ-026g, REQ-026h, REQ-026i, REQ-026j, REQ-123, REQ-020f, REQ-127, REQ-088, REQ-132 | G0, G1, G3 |
 | 4 | Knowledge Base | `manage_kb` | REQ-060, REQ-060a, REQ-060b, REQ-060c, REQ-060d, REQ-060e, REQ-060f, REQ-060g, REQ-060h, REQ-060i, REQ-064, REQ-065, REQ-066, REQ-067, REQ-072, REQ-074, REQ-075, REQ-076, REQ-076a, REQ-076b, REQ-082, REQ-083, REQ-084, REQ-085, REQ-086, REQ-087, REQ-103, REQ-108, REQ-109, REQ-110 | G0, G1 |
 | 5 | State, Resilience & Operations | `reload_config` | REQ-030, REQ-031, REQ-031a, REQ-031b, REQ-032, REQ-033, REQ-034, REQ-035, REQ-036, REQ-037, REQ-040, REQ-042, REQ-043, REQ-081, REQ-091, REQ-105, REQ-111, REQ-111a, REQ-112, REQ-113 | G1, G3 |
 | 6 | Tool Surface & Contracts | (all 7 tools) | REQ-001, REQ-002, REQ-079, REQ-089, REQ-090, REQ-092, REQ-106 | G0, G1, G3 |

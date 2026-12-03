@@ -2,6 +2,38 @@
 
 ## Active Decisions
 
+### D-155: Support verification is deterministic and labels every source (2026.12.03)
+
+Increment 6 of the search-accuracy programme found that `locateSupport` scores
+lexical overlap only, so a source could be reported as corroborating while its
+located sentence disagreed on the number, the named entity, or the negation
+polarity. The server already attached the span; it did not judge it.
+
+Decision: `verify_claims` labels every corroborating source `support` as
+`entails`, `insufficient`, or `contradicts`. The label is deterministic — a
+span entails only when `claimsConflict` is false and the claim's named
+entities overlap the span's — so the default path adds no dependency and no
+network call. `insufficient` sources do not count toward confirmation or
+family count; `contradicts` sources are excluded from an agreeing cluster and
+surface the finding as `contested` with perspectives. The span is retained.
+A source whose snippet conflicts with the claim still surfaces that conflict
+even when its span could not be located, so a demonstrated contradiction is
+never reduced to a lone unverified source.
+
+### D-156: The optional support judge is advisory and off by default (2026.12.03)
+
+An NLI/API judge could sharpen the label, but it would send claim text off the
+machine and add a second error source. The programme rejected a model judge as
+the default gate. The deterministic check ships alone.
+
+Decision: `corroboration.support_judge` ships with `enabled: false`. When an
+operator enables it, the request carries only the claim and the located span
+(never the URL or the full snippet), the pass is bounded to four requests in
+flight, and any non-OK, timeout, or unparseable reply returns null so the
+deterministic label survives. A returned label may overwrite the reported
+`support` but never confidence or verdict; the gating decision has already
+been made from the deterministic labels.
+
 ### D-154: The Second-Stage Reranker Ships, Off by Default (2026.12.02)
 
 Increment 5 of the search-accuracy programme asked whether a second-stage

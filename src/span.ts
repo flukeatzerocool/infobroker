@@ -1,8 +1,9 @@
-// @implements REQ-026h
+// @implements REQ-026f REQ-026h REQ-026j
 // span.ts — pure helpers locating the sentence in a source snippet that
-// supports a claim (REQ-026h). Offsets index the original snippet string, so
+// supports a claim (REQ-026h) and judging whether that sentence entails the
+// claim (REQ-026j). Offsets index the original snippet string, so
 // `text.slice(span.start, span.end) === span.text` always holds. No network,
-// no clock: the same snippet and claim always produce the same span.
+// no clock: the same snippet and claim always produce the same span and label.
 
 export interface SupportSpan {
   /** Offset of the span's first character in the source text. */
@@ -18,6 +19,101 @@ export const SPAN_MIN_OVERLAP = 0.34;
 
 /** Cap on the returned span text; offsets still index the original string. */
 export const MAX_SPAN_TEXT = 200;
+
+/** The deterministic support verdict carried beside a span (REQ-026j). */
+export type SupportVerdict = "entails" | "insufficient" | "contradicts";
+
+const NEGATION_RE = /\b(not|no|never|none|without|cannot|can't|won't|doesn't|don't|isn't|aren't|wasn't|weren't|nor|neither|false|denies|denied|refutes|refuted|debunked|debunks|rises?|increases?|reduces?|reduction|growth|decline|higher|lower|more|less|benefit|harm|safe|unsafe|effective|ineffective|positive|negative|supports?|contradicts?|causes?|prevents?)\b/g;
+
+// Directional/antonym pairs. Embeddings place a claim and its opposite close
+// together (they share topic), so agreement clustering alone would merge them
+// into one cluster and silently drop the `contested` verdict. Explicit
+// polarity, antonym, and value checks keep contradiction visible (REQ-026f).
+const OPPOSITE_PAIRS: Array<[string, string]> = [
+  ["increase", "decrease"], ["increases", "decreases"], ["increase", "reduce"],
+  ["increases", "reduces"], ["rise", "fall"], ["rises", "falls"],
+  ["higher", "lower"], ["high", "low"], ["more", "less"], ["grow", "shrink"],
+  ["improve", "worsen"], ["improves", "worsens"], ["benefit", "harm"],
+  ["beneficial", "harmful"], ["safe", "unsafe"], ["effective", "ineffective"],
+  ["confirm", "refute"], ["confirms", "refutes"], ["supports", "contradicts"],
+  ["cause", "prevent"], ["causes", "prevents"], ["good", "bad"],
+  ["positive", "negative"], ["growth", "decline"], ["gain", "loss"],
+];
+
+export function negates(text: string): boolean {
+  NEGATION_RE.lastIndex = 0;
+  const matches = text.toLowerCase().match(NEGATION_RE) ?? [];
+  return matches.length % 2 === 1;
+}
+
+export function numbersIn(text: string): Set<string> {
+  return new Set((text.match(/\d+(?:\.\d+)?%?/g) ?? []).map((n) => n.replace(/\.0+$/, "")));
+}
+
+export function claimsConflict(a: string, b: string): boolean {
+  if (negates(a) !== negates(b)) return true;
+
+  const lowerA = a.toLowerCase();
+  const lowerB = b.toLowerCase();
+  for (const [x, y] of OPPOSITE_PAIRS) {
+    if ((lowerA.includes(x) && lowerB.includes(y)) || (lowerA.includes(y) && lowerB.includes(x))) {
+      return true;
+    }
+  }
+
+  const na = numbersIn(a);
+  const nb = numbersIn(b);
+  if (na.size > 0 && nb.size > 0) {
+    const shared = [...na].some((n) => nb.has(n));
+    if (!shared) return true;
+  }
+  return false;
+}
+
+/**
+ * Sentence-initial and common capitalized words are not named entities. The
+ * list is deliberately small: it removes the words that open a sentence or a
+ * attribution without hiding a genuine proper noun.
+ */
+const ENTITY_STOPLIST = new Set([
+  "the", "a", "an", "this", "that", "these", "those", "it", "in", "on", "at",
+  "for", "from", "by", "with", "as", "but", "and", "or", "if", "when", "while",
+  "after", "before", "however", "new", "according", "reportedly", "sources",
+  "officials", "critics",
+]);
+
+/** Capitalized tokens of length ≥2, lowercased, minus the common-word list. */
+export function namedEntities(text: string): Set<string> {
+  const entities = new Set<string>();
+  for (const match of text.match(/\b[A-Z][A-Za-z0-9]*\b/g) ?? []) {
+    const lower = match.toLowerCase();
+    if (lower.length >= 2 && !ENTITY_STOPLIST.has(lower)) entities.add(lower);
+  }
+  return entities;
+}
+
+/**
+ * REQ-026j: a located span entails the claim only when it does not contradict
+ * it (numbers, polarity, antonyms) and the claim's named entities overlap the
+ * span's. A missing span is `insufficient`, never `entails`.
+ */
+export function supportVerdict(span: SupportSpan | null, claim: string): SupportVerdict {
+  if (span === null) return "insufficient";
+  if (claimsConflict(span.text, claim)) return "contradicts";
+  const claimEntities = namedEntities(claim);
+  if (claimEntities.size > 0) {
+    const spanEntities = namedEntities(span.text);
+    let shared = false;
+    for (const entity of claimEntities) {
+      if (spanEntities.has(entity)) {
+        shared = true;
+        break;
+      }
+    }
+    if (!shared) return "insufficient";
+  }
+  return "entails";
+}
 
 function contentTokens(text: string): Set<string> {
   return new Set(

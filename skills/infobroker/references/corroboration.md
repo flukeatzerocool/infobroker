@@ -124,6 +124,14 @@ Each source carries:
   that supports the claim. `snippet.slice(span.start, span.end) === span.text`
   always holds. The span is omitted when no sentence matches, so a missing
   span means "not located", never "no evidence".
+- `support` — `entails`, `insufficient`, or `contradicts`. A span entails the
+  claim only when its numbers agree, its named entities overlap, and its
+  negation polarity matches; a source labelled `insufficient` does not count
+  toward confirmation, and a `contradicts` source is surfaced as a perspective.
+  The label is deterministic by default. The optional
+  `corroboration.support_judge` pass is advisory: off by default, it sends
+  only the claim and span to the configured endpoint, can relabel a source,
+  and never changes confidence or verdict (REQ-026j).
 - `modality` — `asserted`, `reported` (attribution or hedging: "reportedly",
   "according to"), or `speculative` (possibility: "may", "appears to"), with
   `modality_marker` naming the matched word. Modality is **advisory**: it never
