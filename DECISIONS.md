@@ -2,6 +2,30 @@
 
 ## Active Decisions
 
+### D-153: Abstracts Stay, With Attribution (2026.12.02)
+
+Scholarly results keep returning `abstract` by default. The field is optional
+and provider-supplied; every scholarly source is already covered by a register
+row that names its per-paper or API terms, and the shared attribution fields
+carry the credit where a provider supplies one. A config switch to suppress
+abstracts would add a knob without a demonstrated need, while the licence risk
+sits with the source, not with the transport. Decision: no default change and
+no new opt-in now; revisit only if the register review marks abstract
+reproduction as a live risk.
+
+### D-152: SearXNG Stays a Backstop, Not the Primary (2026.12.02)
+
+The SearXNG evaluation closed against promoting it to the primary general-web
+provider. Its deployment shape is documented (`provider-resilience.md` carries
+the compose example and the multi-instance URL convention), but it is an
+operator-run service whose upstream engine terms vary and whose results are
+resold from upstream engines. The shipped provider implements `web_search` and
+`privacy_critical` only; it does not implement suggestions, and the
+suggestion path is already covered without it. Decision: keep SearXNG disabled
+by default as the reserve and privacy backstop; general web stays DuckDuckGo
+with Wiby as the free second source. Revisit only if a user deploys it and asks
+for a measured promotion.
+
 ### D-151: Attribution Is a Field, Not a Footer (2026.12.02)
 
 Results gain optional `attribution`, `license`, and `license_url` fields so a
