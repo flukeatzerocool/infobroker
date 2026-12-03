@@ -24,6 +24,13 @@
 
 ### Search behaviour
 
+- A tool-description A/B harness (`npm run ab-descriptions`) now runs seven
+  fixed tool-selection tasks through the Lab with the shipped descriptions and
+  with a hoisted `USE WHEN:` / `DO NOT USE WHEN:` candidate, reporting
+  selection accuracy, turns, and completion. On the first run the baseline
+  selected the expected tool on 7/7 tasks and the candidate on 5/7, so the
+  candidate was held and no description changed (D-158). The harness is
+  advisory and outside every gate.
 - `search_web` gains an opt-in second-stage reranker on the `priority: quality`
   fusion path. With `search.rerank.enabled` set, it reorders only the fused
   top-`top_n` results (default 10) with the in-process relevance model and

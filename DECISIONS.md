@@ -2,6 +2,33 @@
 
 ## Active Decisions
 
+### D-158: The Description A/B Holds, the Harness Ships (2026.12.03)
+
+Increment 8 of the search-accuracy programme measured whether hoisting each
+tool description's existing "Use when" / "Do NOT use" sentences under explicit
+`USE WHEN:` / `DO NOT USE WHEN:` labels improves tool selection. Seven fixed
+tasks, one per tool, ran through the Lab once with the shipped descriptions and
+once with the hoisted candidate. Baseline selected the expected tool on 7/7
+tasks (accuracy 1.000); the candidate selected it on 5/7 (0.714). Turns were 1
+and completion was 7/7 in both variants. The ship rule required a strict
+selection-accuracy win with completion not lower, so the outcome is HOLD and no
+shipped description changed.
+
+The harness (`npm run ab-descriptions`) is advisory and out of every gate; its
+reports and run directories are written under `$TMPDIR`, outside the
+repository. `ab-tasks.json` declares no `tool_audit` key and is not registered
+with `check-harness-expectations`, which reads only the Lab and research-suite
+manifests. The measurement is one repeat over seven authored tasks, so it
+resolves coarse placement effects, not a rewritten description; a future
+candidate can reuse the same harness.
+
+OpenCode resolves the ambient `infobroker` MCP from the global config; a
+same-name server would shadow the repo-scoped preloaded one and make the
+variant invisible. When the harness preload is set, `lab.sh` starts the serve
+with a config directory that keeps every global setting but points
+`infobroker` at this repo's preloaded server for the profile layer. The branch
+is opt-in: unset leaves the existing Lab behavior unchanged.
+
 ### D-157: Unknown Authority and Recency-Gated Confidence (2026-12-03)
 
 REQ-026a's neutral 1.0 fallback for an absent or unrecognized `source_type`
