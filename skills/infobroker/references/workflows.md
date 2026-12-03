@@ -34,6 +34,9 @@ rather than restating them.
   Use `search_web (research)` (multi-variant fan-out with deep reads) only for the
   Deep-Dive, Competitive Evaluation, and Gated Analysis shapes — it is
   token-expensive, and simple lookups never escalate to it.
+  When you know the sub-questions, pass them explicitly:
+  `search_web (research, sub_questions: "quantum error correction")` replaces
+  the derived variants; the plan is echoed in `meta.plan`.
 - **EXTRACT** — `fetch_page` on promising URLs for full content; use
   `fetch_page (question)` on a page you are reading to answer a specific question, so only
   the ranked passages that address it are returned. For a one-call

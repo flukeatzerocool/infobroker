@@ -1,6 +1,8 @@
-// @implements REQ-020f REQ-020f variant-no-page
-import { describe, it, expect } from "vitest";
+// @implements REQ-020f REQ-020f variant-no-page REQ-020m
+import { afterAll, describe, it, expect } from "vitest";
 import { deriveResearchVariants, parseEnvelope, compileResearchGroups, resolveResearchConcurrency } from "./research.js";
+import { startStubProvider, writeHermeticConfig, type HermeticConfig, type HermeticProvider, type StubProvider } from "./lib/stub-provider.js";
+import { withServer, type RpcMessage } from "./lib/mcp-stdio.js";
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -218,5 +220,89 @@ describe("compileResearchGroups (REQ-020f)", () => {
     const result = await compileResearchGroups(["v0"], async () => okEnvelope("v0"), { concurrency: 1 });
     expect(Number.isInteger(result.wall_ms)).toBe(true);
     expect(result.wall_ms).toBeGreaterThanOrEqual(0);
+  });
+});
+
+interface SearchPayload {
+  status: string;
+  provider: string;
+  results: Array<Record<string, unknown>>;
+  meta?: Record<string, unknown>;
+}
+
+const cleanups: Array<() => Promise<void> | void> = [];
+
+afterAll(async () => {
+  for (const cleanup of cleanups.reverse()) await cleanup();
+});
+
+async function stub(options: Parameters<typeof startStubProvider>[0]): Promise<StubProvider> {
+  const server = await startStubProvider(options);
+  cleanups.push(() => server.close());
+  return server;
+}
+
+function provider(slug: string, url: string): HermeticProvider {
+  return { slug, authEnv: `INFOBROKER_${slug.toUpperCase()}_API_KEY`, authOptional: true, url };
+}
+
+function configWith(providers: HermeticProvider[]): HermeticConfig {
+  return writeHermeticConfig(providers[0]?.url ?? "http://127.0.0.1:1", {
+    providers,
+    chains: { general_web: providers.map((entry) => entry.slug), content_fetch: ["native_fetch"] },
+    output: { hedge_enabled: false },
+    fetch: { allow_private_urls: true },
+  });
+}
+
+async function search(call: (method: string, params: unknown) => Promise<RpcMessage>, args: Record<string, unknown>): Promise<SearchPayload> {
+  const msg = await call("tools/call", { name: "infobroker_search_web", arguments: args });
+  const text = (msg.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? "";
+  const prefix = text.startsWith("[OK] ") ? "[OK] " : text.startsWith("[ERROR] ") ? "[ERROR] " : "";
+  expect(prefix).not.toBe("");
+  return JSON.parse(text.slice(prefix.length)) as SearchPayload;
+}
+
+describe("search_web research plan (REQ-020m)", () => {
+  it("delegates the comparison to one variant per option", () => {
+    expect(deriveResearchVariants("postgres vs mysql for analytics", 3)).toEqual([
+      "postgres vs mysql for analytics",
+      "postgres analytics",
+      "mysql analytics",
+    ]);
+  });
+
+  it("returns meta.plan with per-variant origins and replaces it on caller sub_questions", async () => {
+    const a = await stub({ mode: "ok", servePages: true, results: 1 });
+    const cfg = configWith([provider("research_stub", a.url)]);
+    await withServer({ env: cfg.env }, async (call) => {
+      const payload = await search(call, {
+        query: "postgres vs mysql for analytics",
+        research: true,
+        effort: "standard",
+        task_type: "general_web",
+      });
+      const plan = payload.meta?.plan as {
+        shape: string;
+        variants: Array<{ query: string; origin: string }>;
+      };
+      expect(plan.shape).toBe("comparison");
+      expect(plan.variants.map((variant) => variant.origin)).toEqual(["original", "comparison", "comparison"]);
+      expect((payload.meta?.groups as unknown[]).length).toBe(3);
+
+      const overridden = await search(call, {
+        query: "postgres vs mysql for analytics",
+        research: true,
+        effort: "standard",
+        task_type: "general_web",
+        sub_questions: ["postgres analytics", "mysql analytics"],
+      });
+      const callerPlan = overridden.meta?.plan as { variants: Array<{ query: string; origin: string }> };
+      expect(callerPlan.variants).toEqual([
+        { query: "postgres analytics", origin: "caller" },
+        { query: "mysql analytics", origin: "caller" },
+      ]);
+      expect((overridden.meta?.groups as unknown[]).length).toBe(2);
+    });
   });
 });

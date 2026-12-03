@@ -237,10 +237,10 @@ them, date, domain and file-type constraints are translated into a provider's
 native parameters where one exists, a preferred language is honored where a
 provider allows it, and anything the serving provider drops — or the server
 applies itself, like a content-type filter — is reported rather than hidden.
-Pass an array of queries to batch several searches. A deep read or a research
+Pass an array to batch several searches. A deep read or a research
 compile fetches the top results, ranks each page's passages against your query,
 searches query variants concurrently under a configured cap, and returns the
-answering text instead of links. Pass
+answering text instead of links. Research decomposes the question into one query per sub-question or compared option. Pass
 `analyze: true` and the same response carries topic terms, entity mentions,
 semantic clusters, and a dated timeline derived from those results — computed
 in-process, with no extra request. A query that names a measurable attribute —

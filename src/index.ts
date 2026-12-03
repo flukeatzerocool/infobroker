@@ -1,4 +1,4 @@
-// @implements REQ-001 REQ-002 REQ-004 REQ-013 REQ-015 REQ-020 REQ-020a REQ-020b REQ-020c REQ-020d REQ-020e REQ-020f REQ-020h REQ-020i REQ-076a REQ-120a REQ-021 REQ-021a REQ-021b REQ-021c REQ-021d REQ-021e REQ-021f REQ-024 REQ-024a REQ-024b REQ-024c REQ-026 REQ-027 REQ-028 REQ-030 REQ-031 REQ-032 REQ-034 REQ-035 REQ-036 REQ-040 REQ-060 REQ-060a REQ-060b REQ-060c REQ-060d REQ-060e REQ-060f REQ-060g REQ-064 REQ-065 REQ-066 REQ-067 REQ-070 REQ-074 REQ-075 REQ-076 REQ-079 REQ-081 REQ-083 REQ-086 REQ-097 REQ-098 REQ-099 REQ-102 REQ-105 REQ-060i REQ-110 REQ-111 REQ-111a REQ-111b REQ-112 REQ-113
+// @implements REQ-001 REQ-002 REQ-004 REQ-013 REQ-015 REQ-020 REQ-020a REQ-020b REQ-020c REQ-020d REQ-020e REQ-020f REQ-020h REQ-020i REQ-020m REQ-076a REQ-120a REQ-021 REQ-021a REQ-021b REQ-021c REQ-021d REQ-021e REQ-021f REQ-024 REQ-024a REQ-024b REQ-024c REQ-026 REQ-027 REQ-028 REQ-030 REQ-031 REQ-032 REQ-034 REQ-035 REQ-036 REQ-040 REQ-060 REQ-060a REQ-060b REQ-060c REQ-060d REQ-060e REQ-060f REQ-060g REQ-064 REQ-065 REQ-066 REQ-067 REQ-070 REQ-074 REQ-075 REQ-076 REQ-079 REQ-081 REQ-083 REQ-086 REQ-097 REQ-098 REQ-099 REQ-102 REQ-105 REQ-060i REQ-110 REQ-111 REQ-111a REQ-111b REQ-112 REQ-113
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -48,7 +48,8 @@ import { createLatencyTracker } from "./latency.js";
 import { newsRecencyMultipliers, DEFAULT_NEWS_HALF_LIFE_HOURS } from "./recency.js";
 import { compactMode, compactResults, CITATION_REQUIRED_META_KEYS, pickRequiredMeta } from "./verbosity.js";
 import { requestLimit } from "./normalizer.js";
-import { deriveResearchVariants, compileResearchGroups, resolveResearchBudget, resolveResearchConcurrency } from "./research.js";
+import { compileResearchGroups, resolveResearchBudget, resolveResearchConcurrency } from "./research.js";
+import { planQuery } from "./query-plan.js";
 import { hasUsableKey, keyPoolStatus } from "./key-pool.js";
 import { matchQuality, rankPassages } from "./rerank.js";
 import { envelopeOutputSchema } from "./output-schema.js";
@@ -279,7 +280,8 @@ async function doWebSearch(
   collection?: string,
   audience?: string,
   domainPolicy?: DomainPolicy,
-  effort?: string
+  effort?: string,
+  subQuestions?: string[]
 ): Promise<string> {
   // REQ-020: a union-typed input can arrive as a JSON-encoded array string.
   // Coerce before dispatch so a stringified batch is searched as a batch
@@ -303,7 +305,7 @@ async function doWebSearch(
     const envelopes = await settleBatch(
       queries,
       (q) =>
-        doWebSearch(q, preferredProvider, maxResults, safeSearch, timeRange, page, priority, suggest, contentType, region, language, expand, deep, research, fresh, analyze, deepBudget, taskTypeOverride, collection, undefined, domainPolicy, effort),
+        doWebSearch(q, preferredProvider, maxResults, safeSearch, timeRange, page, priority, suggest, contentType, region, language, expand, deep, research, fresh, analyze, deepBudget, taskTypeOverride, collection, undefined, domainPolicy, effort, subQuestions),
       (_q, e) =>
         `[ERROR] ${json(err("none", "internal_error", sanitizeErrorMessage(e instanceof Error ? e.message : String(e)), providerRemediation("Retry the query individually to isolate the failure")))}`,
     );
@@ -575,14 +577,15 @@ async function doWebSearch(
     const maxVariants = researchBudget.variants;
     const perVariantPages = researchBudget.pagesPerVariant;
     const suggestions = await collectSuggestions(query);
-    const variants = deriveResearchVariants(query, maxVariants, suggestions);
+    const plan = planQuery(query, maxVariants, { suggestions, subQuestions });
+    const variants = plan.variants.map((variant) => variant.query);
     const researchConcurrency = resolveResearchConcurrency(resolvedEffort.concurrency, config.research?.concurrency);
     const { groups, wall_ms, max_in_flight } = await compileResearchGroups(variants, (variant) => {
       const budget = { remaining: perVariantPages };
       return doWebSearch(
         variant, preferredProvider, maxResults, safeSearch, timeRange, page,
         priority, false, contentType, region, language, false, true, false, false, false, budget,
-        taskTypeOverride, collection, undefined, domainPolicy, effort
+        taskTypeOverride, collection, undefined, domainPolicy, effort, undefined
       );
     }, { concurrency: researchConcurrency });
     const finalized = await finalizeResults("research", [], { policy: false, reorder: false, kb: false });
@@ -601,6 +604,7 @@ async function doWebSearch(
         // REQ-020i: a research envelope has no top-level results; the grouped
         // payload is `groups`. The empty array keeps a batch element mergeable.
         groups,
+        plan,
         research: true,
         kb_recall: "not_applicable",
         variants: groups.length,
@@ -2530,6 +2534,7 @@ const SEARCH_WEB_INPUT = z.object({
       page: z.number().min(1).optional().default(1).describe("Results page number (default 1)"),
       priority: z.enum(["speed", "quality", "privacy", "free_only"]).optional().describe("Route by intent: speed, quality, privacy, or free_only"),
       effort: z.enum(["quick", "standard", "deep"]).optional().default("standard").describe("Search budget tier (quick, standard, or deep; default standard). It sets provider fan-out, research variant count, deep-read page count, read concurrency, and verification pass count: quick minimizes cost and deep raises every bound. An explicit tier sets the budget for the deep or research shape; those flags select the shape and priority stays independent."),
+      sub_questions: z.array(z.string()).max(8).optional().describe("Caller-supplied sub-questions for a research compile (max 8); they replace the derived variants and are capped by the resolved effort tier. Include the original query in the list to search it too."),
       suggest: z.boolean().optional().default(false).describe("Return query-autocomplete strings instead of results (default false)"),
       expand: z.boolean().optional().default(false).describe("Return query-expansion strings instead of search results"),
       deep: z.boolean().optional().default(false).describe("Read the top results and return each page's ranked passages against the query"),
@@ -2549,7 +2554,7 @@ instrumentTool(
   "infobroker_search_web",
   {
     title: "Web Search",
-    description: "Search the web, encyclopedia, academic, and code sources through one interface with automatic provider selection and a fallback chain. Use when you need broad or batched search, query autocomplete (suggest), query expansion (expand), ranked passages from the top pages (deep), or a multi-variant research compile that deep-reads each variant (research), and optional in-process analysis of the returned results (analyze: topics, entities, clusters, timeline). Do NOT use for a URL you already have (use infobroker_fetch_page), for high-stakes claim verification (use infobroker_verify_claims), for stored-report recall (use infobroker_manage_kb search), or for academic citations (use infobroker_get_citations). Caches results in the local knowledge base, enforces per-provider rate limits, and needs no API key for the free providers. `task_type` forces a dispatch chain (for example academic) when the automatic classification picks the wrong one. `fresh: false` keeps KB-first sufficiency, `fresh: true` skips KB recall and searches external providers, and `fresh: 'blend'` keeps cached KB results alongside fresh external results. `collection` scopes KB recall to a named collection. `audience` records who will read the result and is echoed in `meta.direction` with the executed task type, reading depth, result bound and provider pool. When two task types are equally supported and would reach different providers, the tool returns both candidate requirements with an empty result list (`meta.direction.ambiguous`) instead of searching, so the caller can re-issue with `task_type`. `include_domains` restricts results to or prefers listed domains (`include_domains_mode`: restrict filters, prefer ranks them ahead), on top of the configured blocklist; the response reports the matched and excluded counts. An array `query` is searched in parallel and merged, and a failed element is reported in `meta.per_query` without failing the batch. A measurable attribute (attendance, population, area, elevation, percentage, date) returns a sourced `facts` entry before prose, with `meta.fact_status`. Returns a JSON envelope prefixed `[OK]` or `[ERROR]` with status, provider, results, and meta. `effort` selects the budget tier (quick, standard, or deep; standard by default) that sets provider fan-out, research variant count, deep-read page count, read concurrency, and verification pass count; it applies to the deep or research shape, which the flags select. `priority` is orthogonal: `quality` still triggers fusion and `speed` does not.",
+    description: "Search the web, encyclopedia, academic, and code sources through one interface with automatic provider selection and a fallback chain. Use when you need broad or batched search, query autocomplete (suggest), query expansion (expand), ranked passages from the top pages (deep), or a multi-variant research compile that deep-reads each variant (research), and optional in-process analysis of the returned results (analyze: topics, entities, clusters, timeline). Do NOT use for a URL you already have (use infobroker_fetch_page), for high-stakes claim verification (use infobroker_verify_claims), for stored-report recall (use infobroker_manage_kb search), or for academic citations (use infobroker_get_citations). Caches results in the local knowledge base, enforces per-provider rate limits, and needs no API key for the free providers. `task_type` forces a dispatch chain (for example academic) when the automatic classification picks the wrong one. `fresh: false` keeps KB-first sufficiency, `fresh: true` skips KB recall and searches external providers, and `fresh: 'blend'` keeps cached KB results alongside fresh external results. `collection` scopes KB recall to a named collection. `audience` records who will read the result and is echoed in `meta.direction` with the executed task type, reading depth, result bound and provider pool. When two task types are equally supported and would reach different providers, the tool returns both candidate requirements with an empty result list (`meta.direction.ambiguous`) instead of searching, so the caller can re-issue with `task_type`. `include_domains` restricts results to or prefers listed domains (`include_domains_mode`: restrict filters, prefer ranks them ahead), on top of the configured blocklist; the response reports the matched and excluded counts. An array `query` is searched in parallel and merged, and a failed element is reported in `meta.per_query` without failing the batch. A measurable attribute (attendance, population, area, elevation, percentage, date) returns a sourced `facts` entry before prose, with `meta.fact_status`. Returns a JSON envelope prefixed `[OK]` or `[ERROR]` with status, provider, results, and meta. `effort` selects the budget tier (quick, standard, or deep; standard by default) that sets provider fan-out, research variant count, deep-read page count, read concurrency, and verification pass count; it applies to the deep or research shape, which the flags select. `priority` is orthogonal: `quality` still triggers fusion and `speed` does not. For a research compile, `sub_questions` (max 8) replaces the derived variants and the plan is echoed in `meta.plan`.",
     inputSchema: SEARCH_WEB_INPUT,
     annotations: {
       readOnlyHint: true,
@@ -2589,7 +2594,8 @@ instrumentTool(
             mode: (params.include_domains_mode as "restrict" | "prefer" | undefined) ?? "restrict",
           }
         : undefined,
-      params.effort as string | undefined
+      params.effort as string | undefined,
+      params.sub_questions as string[] | undefined
     );
     // REQ-021i: a structured-fact query gets a sourced fact before prose.
     const text = mergeIgnoredParams(await withStructuredFacts(content, params.query), extras);

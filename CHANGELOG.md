@@ -24,6 +24,14 @@
 
 ### Search behaviour
 
+- `search_web` research now decomposes the question into an explicit query plan:
+  it classifies the shape (definition, comparison, causal, enumeration, or
+  temporal), emits one variant per sub-question or compared option, expands
+  entities and hyphen/space aliases from the query text, and caps the plan by
+  the `effort` tier. A caller list of `sub_questions` (max 8) replaces the
+  derived variants, and `meta.plan` echoes the shape, entities, and each
+  variant's origin. The answer lane measured a neutral 0.000 delta and
+  precision@5 held at 0.451. (REQ-020, REQ-020m)
 - `search_web` gains an `effort` dial — `quick`, `standard`, or `deep` — that
   sets the provider fan-out, research variant count, deep-read page count, read
   concurrency, and verification pass budget; `standard` keeps the previous
