@@ -335,7 +335,9 @@ order — with every input index for a repeated claim — and an explicit
 `unverified` row for a claim nothing supports, rather than dropping it. Claims
 corroborated across independent sources score high
 confidence, weighted
-by each source's authority; every source is bound to the claim it
+by each source's authority — an unrecognized source type scores below
+generic web, and recency lowers confidence only for current-events
+queries; every source is bound to the claim it
 supports, with a span locating the supporting sentence and the claim's
 modality (`asserted`, `reported`, `speculative`) so a hedged source is never
 rendered as flat fact. A source's span is checked against the claim: a sentence whose numbers, named entities, or negation disagree is labeled insufficient or contradicting and cannot count toward confirmation; a report claim can carry that sentence as `support_span`. A report that repeats a hedged claim must carry that

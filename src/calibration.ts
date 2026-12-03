@@ -1,10 +1,12 @@
-// @implements REQ-123 REQ-026a
+// @implements REQ-123 REQ-026a REQ-026k
 // Confidence calibration and authority adjustment. The shipped ladder is a
 // heuristic, not a calibrated probability. Two documented corrections apply:
 // (1) REQ-026a scales a finding's rung by the authority of its corroborating
 // source families, bounded so the scaling cannot drop a rung below the
 // confirmation threshold; (2) REQ-123 caps findings supported only by
 // secondary or aggregated sources.
+
+import type { AuthorityConfig } from "./types.js";
 
 export const SECONDARY_SOURCE_TYPES = new Set([
   "web_search",
@@ -23,6 +25,59 @@ export const SECONDARY_SOURCE_TYPES = new Set([
  * declaration, and a reconciliation pair for no operator demand.
  */
 export const AUTHORITY_DAMPING = 0.25;
+
+/**
+ * REQ-026a: the shipped weight for a missing or unrecognized source type. It
+ * sits below generic web (0.7) so "unknown" never scores as fully authoritative.
+ */
+export const DEFAULT_UNKNOWN_AUTHORITY = 0.6;
+
+/**
+ * REQ-026a: merge the canonical `corroboration.authority.source_type` table
+ * with the deprecated `corroboration.authority_weights` alias. The legacy key
+ * wins on a shared source type, so a user layer that still sets it keeps its
+ * value. Returns undefined when neither layer supplies weights, which preserves
+ * the unweighted ladder for callers with no authority configuration.
+ */
+export function mergeAuthorityWeights(
+  authority?: AuthorityConfig,
+  legacy?: Record<string, number>,
+): Record<string, number> | undefined {
+  if (!authority && !legacy) return undefined;
+  return { ...(authority?.source_type ?? {}), ...(legacy ?? {}) };
+}
+
+/** REQ-026a: per-request authority resolution inputs. */
+export interface AuthorityOptions {
+  unknown?: number;
+  domainOverrides?: Record<string, number>;
+}
+
+/** REQ-026k: recency-sensitivity and its reference clock. */
+export interface FreshnessOptions {
+  recencySensitive: boolean;
+  referenceTime?: string;
+  halfLifeHours?: number;
+}
+
+/** REQ-026a/REQ-026k: options carried from the tool call to the ladder. */
+export interface EvidenceOptions {
+  authority?: AuthorityOptions;
+  freshness?: FreshnessOptions;
+}
+
+export interface FamilyWeight {
+  family: string;
+  weight: number;
+}
+
+/** REQ-026a/REQ-026k: a confidence value with the weights and ages behind it. */
+export interface ConfidenceDetail {
+  confidence: number;
+  familyWeights: FamilyWeight[];
+  freshnessApplied: boolean;
+  sourceAges: Array<{ url: string; ageDays: number; multiplier: number }>;
+}
 
 function clampWeight(weight: number): number {
   // A configured weight is only meaningful on [0, 1]; above 1 it would amplify
@@ -153,10 +208,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *
  * The label is the truth of the stated `claim`, settled by `truth_sources`;
  * `confidence` must be the ladder rung implied by the family count, and every
- * source type must be a configured authority key. `weights` is the shipped
- * `corroboration.authority_weights` map, so an unknown (typically misspelled)
- * type fails here instead of silently taking the `?? 1.0` fallback and moving
- * the row's reliability band.
+ * source type must be a configured authority key. `weights` is the merged
+ * `corroboration.authority.source_type` map (including `unknown`), so an
+ * unknown (typically misspelled) type fails here instead of silently taking a
+ * fallback and moving the row's reliability band.
  */
 export function parseGoldSet(
   raw: unknown,
@@ -280,7 +335,9 @@ export function buildCalibrationReport(
 ): CalibrationReport {
   const rows: CalibrationRow[] = entries.map((entry) => {
     const sources: CalibrationSource[] = entry.sources.map((type) => ({ source_type: type }));
-    const familyWeights = entry.sources.map((type) => weights[type] ?? 1.0);
+    const familyWeights = entry.sources.map(
+      (type) => weights[type] ?? weights["unknown"] ?? DEFAULT_UNKNOWN_AUTHORITY,
+    );
     const adjusted = capConfidence(
       applyAuthorityWeight(entry.confidence, familyWeights),
       sources,

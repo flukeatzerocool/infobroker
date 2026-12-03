@@ -57,6 +57,7 @@ import {
   jaccardSimilarity,
   reconcileClaims,
   computeConfidence,
+  isRecencySensitive,
   corroborate,
   applyPriority,
   providerOperational,
@@ -329,10 +330,35 @@ describe("computeConfidence", () => {
     ], weights)).toBe(1.0);
   });
 
-  it("treats unknown source_type as neutral weight 1.0", () => {
+  // @implements REQ-026a unknown-authority
+  it("scores an unrecognized source type below generic web", () => {
     const weights = { academic: 1.0 };
     const s = (url: string) => ({ title: "a", url, snippet: "x" });
-    expect(computeConfidence([s("https://a.com/1"), s("https://b.com/2")], weights)).toBeCloseTo(0.7);
+    expect(computeConfidence([s("https://a.com/1"), s("https://b.com/2")], weights)).toBeCloseTo(0.63);
+  });
+
+  // @implements REQ-026a unknown-authority
+  it("keeps the unknown weight in a family holding an unrecognized member", () => {
+    const sources = [
+      { title: "a", url: "https://a.com/1", snippet: "x", source_type: "web_search", source_family: "f1" },
+      { title: "b", url: "https://b.com/2", snippet: "x", source_family: "f1" },
+    ];
+    expect(computeConfidence(sources, { web_search: 0.7 }, { authority: {} })).toBeCloseTo(0.27);
+  });
+
+  // @implements REQ-026k recency-sensitive
+  it("lowers a stale news pair only when recency applies", () => {
+    const referenceTime = "2026-02-01T00:00:00Z";
+    const published = "2026-01-02T00:00:00Z";
+    const sources = [
+      { title: "a", url: "https://a.example/1", snippet: "x", source_type: "news", published_date: published },
+      { title: "b", url: "https://b.example/2", snippet: "x", source_type: "news", published_date: published },
+    ];
+    expect(
+      computeConfidence(sources, { news: 0.8 }, {
+        freshness: { recencySensitive: true, referenceTime, halfLifeHours: 72 },
+      }),
+    ).toBeLessThan(0.64);
   });
 
   it("collapses subdomains to the registrable domain via tldts", () => {
@@ -2258,6 +2284,93 @@ describe("authority adjustment at the reconciliation layer (REQ-026a)", () => {
     const f = [...findings.values()][0];
     expect(f.confidence).toBe(0);
     expect(f.verdict).toBe("unverified");
+  });
+
+  // @implements REQ-026a unknown-authority
+  it("applies the unknown weight to a lone untyped source", () => {
+    const findings = new Map<string, CF>();
+    findings.set("claim", {
+      topic: "claim",
+      claim: "quantum error correction advances",
+      confidence: 0.1,
+      verdict: "unverified",
+      sources: [{ title: "a", url: "https://a.example/1", snippet: "quantum error correction advances" }],
+    });
+    reconcileClaims(findings, [], 0.3, weights, false, undefined, 0.9, undefined, 0.8, { authority: {} });
+    const f = [...findings.values()][0];
+    expect(f.confidence).toBeCloseTo(0.27);
+    expect(Object.values(f.authority_weights ?? {})).toHaveLength(1);
+    expect(Object.values(f.authority_weights ?? {})[0]).toBeCloseTo(0.6);
+  });
+
+  it("derives recency sensitivity from the claim text", () => {
+    expect(isRecencySensitive("latest news on the election")).toBe(true);
+    expect(isRecencySensitive("Apollo 11 landed in 1969")).toBe(false);
+    expect(isRecencySensitive("current inflation rate this month")).toBe(true);
+  });
+
+  // @implements REQ-026k recency-sensitive
+  it("lowers a stale news pair and reports its age and applied freshness", () => {
+    const referenceTime = "2026-02-01T00:00:00Z";
+    const published = "2026-01-02T00:00:00Z";
+    const stale = (title: string, url: string, snippet: string) => ({
+      ...makeResult(title, url, snippet),
+      source_type: "news",
+      published_date: published,
+    });
+    const findings = new Map<string, CF>();
+    reconcileClaims(
+      findings,
+      [
+        stale("Quantum", "https://a.example/1", "quantum error correction progresses rapidly"),
+        stale("Quantum", "https://b.example/2", "quantum error correction shows rapid progress"),
+      ],
+      0.3,
+      { news: 0.8 },
+      false,
+      undefined,
+      0.9,
+      undefined,
+      0.8,
+      { freshness: { recencySensitive: true, referenceTime, halfLifeHours: 72 } },
+    );
+    const f = [...findings.values()][0];
+    expect(f.freshness_applied).toBe(true);
+    expect(f.confidence).toBeLessThan(0.665);
+    expect(f.confidence).toBeGreaterThan(0.629);
+    expect(f.sources[0]!.source_age_days).toBeCloseTo(30, 5);
+    expect(f.sources[0]!.freshness_multiplier).toBeGreaterThanOrEqual(0.75);
+  });
+
+  // @implements REQ-026k not-recency-sensitive
+  it("leaves a historical news pair at its authority weight", () => {
+    const referenceTime = "2026-02-01T00:00:00Z";
+    const published = "2026-01-02T00:00:00Z";
+    const dated = (title: string, url: string, snippet: string) => ({
+      ...makeResult(title, url, snippet),
+      source_type: "news",
+      published_date: published,
+    });
+    const findings = new Map<string, CF>();
+    reconcileClaims(
+      findings,
+      [
+        dated("Quantum", "https://a.example/1", "quantum error correction progresses rapidly"),
+        dated("Quantum", "https://b.example/2", "quantum error correction shows rapid progress"),
+      ],
+      0.3,
+      { news: 0.8 },
+      false,
+      undefined,
+      0.9,
+      undefined,
+      0.8,
+      { freshness: { recencySensitive: false, referenceTime, halfLifeHours: 72 } },
+    );
+    const f = [...findings.values()][0];
+    expect(f.freshness_applied).toBe(false);
+    expect(f.confidence).toBeCloseTo(0.665);
+    expect(f.sources[0]!.source_age_days).toBeUndefined();
   });
 });
 

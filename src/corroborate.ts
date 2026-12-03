@@ -1,4 +1,4 @@
-// @implements REQ-026 REQ-026a REQ-026b REQ-026c REQ-026d REQ-026e REQ-026g REQ-026h REQ-121 REQ-122 REQ-123
+// @implements REQ-026 REQ-026a REQ-026b REQ-026c REQ-026d REQ-026e REQ-026g REQ-026h REQ-026k REQ-121 REQ-122 REQ-123
 import type { SearchResult, CorroborationResult, CorroborationFinding, CorroborationSource } from "./types.js";
 import { PROVIDERS, resolveProvider } from "./providers/index.js";
 import { getConfig, getActiveProviders, getDispatchChain, providerUsable } from "./config.js";
@@ -8,7 +8,19 @@ import { retryWithBackoff } from "./retry.js";
 import { isKbConfigured, kbSearch } from "./kb.js";
 import { pairwiseSimilarity } from "./embed.js";
 import { assignSourceFamilies, familyCount } from "./source-family.js";
-import { applyAuthorityWeight, capConfidence, type CalibrationOptions } from "./calibration.js";
+import {
+  applyAuthorityWeight,
+  capConfidence,
+  DEFAULT_UNKNOWN_AUTHORITY,
+  mergeAuthorityWeights,
+  type AuthorityOptions,
+  type CalibrationOptions,
+  type ConfidenceDetail,
+  type EvidenceOptions,
+  type FamilyWeight,
+} from "./calibration.js";
+import { DEFAULT_NEWS_HALF_LIFE_HOURS, recencyMultiplierForAgeHours } from "./recency.js";
+import { classifyTaskType } from "./task-type.js";
 import { sha256Text, snapshotSource } from "./preservation.js";
 import { USER_AGENT } from "./lib/html.js";
 import { checkContent, disposition } from "./content-policy.js";
@@ -161,6 +173,7 @@ function attributeSource(
     modality: reading.modality,
     ...(reading.marker ? { modality_marker: reading.marker } : {}),
     source_type: r.source_type,
+    ...(r.published_date ? { published_date: r.published_date } : {}),
     original_source: r.original_source,
     retrieved_at: retrievedAt ? retrievedAt() : new Date().toISOString(),
     source_family: r.source_family,
@@ -180,6 +193,8 @@ export function reconcileClaims(
   familySimilarityThreshold = 0.9,
   calibration?: CalibrationOptions,
   confidenceThreshold = 0.5,
+  /** REQ-026a/REQ-026k: authority and freshness context for this reconciliation. */
+  evidenceOptions?: EvidenceOptions,
 ): void {
   for (const r of results) {
     if (!r.title) continue;
@@ -251,15 +266,11 @@ export function reconcileClaims(
     }
     if (evidence.length < 2) {
       // REQ-026a: the weighted path includes a lone source, and the ladder's
-      // row 0 (no sources) is 0.0, not the 0.3 single-source rung.
-      const familyWeights =
-        evidence.length === 1 && authorityWeights
-          ? [authorityWeights[evidence[0].source_type ?? ""] ?? 1.0]
-          : evidence.length === 1
-            ? [1.0]
-            : [];
-      const weighted = evidence.length === 0 ? 0 : applyAuthorityWeight(0.3, familyWeights);
-      finding.confidence = capConfidence(weighted, evidence, calibration);
+      // row 0 (no sources) is 0.0, not the 0.3 single-source rung. The detail
+      // path applies the unknown weight to an untyped or unrecognized source.
+      const detail = computeConfidenceDetail(evidence, authorityWeights, evidenceOptions);
+      finding.confidence = capConfidence(detail.confidence, evidence, calibration);
+      recordDetail(finding, detail);
       // REQ-026f: a source whose snippet conflicts with the claim is surfaced
       // even when its span could not be located, so an opposite claim is never
       // quietly reduced to a lone unverified source.
@@ -322,11 +333,15 @@ export function reconcileClaims(
         ));
 
     if (crossClusterConflict) {
-      finding.confidence = capConfidence(Math.max(computeConfidence(dominant.members, authorityWeights), 0.1), dominant.members, calibration);
+      const detail = computeConfidenceDetail(dominant.members, authorityWeights, evidenceOptions);
+      finding.confidence = capConfidence(Math.max(detail.confidence, 0.1), dominant.members, calibration);
+      recordDetail(finding, detail);
       finding.verdict = "contested";
       finding.perspectives = clusters.map((c) => c.representative);
     } else if (clusters.length === 1) {
-      finding.confidence = capConfidence(computeConfidence(dominant.members, authorityWeights), dominant.members, calibration);
+      const detail = computeConfidenceDetail(dominant.members, authorityWeights, evidenceOptions);
+      finding.confidence = capConfidence(detail.confidence, dominant.members, calibration);
+      recordDetail(finding, detail);
       // REQ-026: the verdict follows the effective threshold, and REQ-026e
       // forbids confirming from knowledge-base recall alone (F-R5-A-2,
       // F-R5-D-1). A finding that misses either bar keeps its confidence.
@@ -334,17 +349,21 @@ export function reconcileClaims(
         ? "confirmed"
         : "unverified";
     } else if (dominant.members.length >= 2) {
-      finding.confidence = capConfidence(computeConfidence(dominant.members, authorityWeights), dominant.members, calibration);
+      const detail = computeConfidenceDetail(dominant.members, authorityWeights, evidenceOptions);
+      finding.confidence = capConfidence(detail.confidence, dominant.members, calibration);
+      recordDetail(finding, detail);
       // The explicit fallback keeps a non-conflicting finding out of
       // `contested`, which REQ-026f reserves for contradictory propositions.
       finding.verdict = confirmationEligible(dominant.members, finding.confidence, confidenceThreshold)
         ? "confirmed"
         : "unverified";
     } else {
+      const detail = computeConfidenceDetail(dominant.members, authorityWeights, evidenceOptions);
       finding.confidence = Math.max(
-        capConfidence(computeConfidence(dominant.members, authorityWeights), dominant.members, calibration),
+        capConfidence(detail.confidence, dominant.members, calibration),
         0.1
       );
+      recordDetail(finding, detail);
       finding.verdict = "contested";
       finding.perspectives = clusters.map((c) => c.representative);
     }
@@ -368,47 +387,196 @@ function registrableDomain(hostname: string): string {
   return lastTwo;
 }
 
+const DAY_MS = 86_400_000;
+
+/** REQ-121: a source's family, falling back to its registrable domain. */
+function familyKey(source: Source): string {
+  if (source.source_family) return source.source_family;
+  try {
+    return registrableDomain(new URL(source.url).hostname);
+  } catch {
+    return source.url;
+  }
+}
+
+function independenceRung(count: number): number {
+  if (count >= 5) return 1.0;
+  if (count >= 3) return 0.9;
+  if (count === 2) return 0.7;
+  if (count === 1) return 0.3;
+  return 0.0;
+}
+
+function roundTo(value: number, places: number): number {
+  const factor = 10 ** places;
+  return Math.round(value * factor) / factor;
+}
+
+function parsedMs(value: string | undefined): number | undefined {
+  if (!value) return undefined;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/**
+ * REQ-026a: resolve one source's authority weight. A domain override matches the
+ * URL hostname on equality or a dot-suffix and the longest key wins. Otherwise a
+ * recognized, non-`unknown` type takes its configured weight. A missing type or
+ * a type absent from the table takes the explicit unknown weight and reports
+ * `known: false`, so the family aggregation can keep that unknown weight.
+ */
+export function resolveSourceAuthority(
+  source: { source_type?: string; url: string },
+  weights: Record<string, number>,
+  options?: AuthorityOptions,
+): { weight: number; known: boolean } {
+  let host = "";
+  try {
+    host = new URL(source.url).hostname.toLowerCase();
+  } catch {
+    host = "";
+  }
+  let bestKey: string | undefined;
+  let bestValue: number | undefined;
+  for (const [key, value] of Object.entries(options?.domainOverrides ?? {})) {
+    const normalized = key.toLowerCase();
+    if (!normalized) continue;
+    if (host === normalized || host.endsWith(`.${normalized}`)) {
+      if (bestKey === undefined || normalized.length > bestKey.length) {
+        bestKey = normalized;
+        bestValue = value;
+      }
+    }
+  }
+  if (bestKey !== undefined && bestValue !== undefined) {
+    return { weight: bestValue, known: true };
+  }
+  const type = source.source_type;
+  if (
+    type !== undefined &&
+    type !== "unknown" &&
+    Object.prototype.hasOwnProperty.call(weights, type)
+  ) {
+    return { weight: weights[type] as number, known: true };
+  }
+  return {
+    weight: options?.unknown ?? weights["unknown"] ?? DEFAULT_UNKNOWN_AUTHORITY,
+    known: false,
+  };
+}
+
+const RECENT_WINDOW_RE =
+  /\b(?:today|tonight|current|currently|latest|breaking|this\s+(?:week|month|year)|last\s+(?:week|month|year)|past\s+(?:week|month|year)|as\s+of)\b/i;
+
+/**
+ * REQ-026k: whether a request is about the present rather than the past. The
+ * tool has no recency parameter, so this is derived from the claim text.
+ */
+export function isRecencySensitive(query: string): boolean {
+  return classifyTaskType(query) === "news" || RECENT_WINDOW_RE.test(query);
+}
+
+/**
+ * REQ-026a / REQ-026k: compute a finding's confidence plus the detail behind it.
+ * Families are grouped as the ladder always grouped them. A family holding any
+ * unrecognized member takes the unknown weight rather than its members'
+ * maximum. When the request is recency-sensitive, each family's weight is
+ * multiplied by the smallest bounded freshness factor among its dated members.
+ */
+export function computeConfidenceDetail(
+  sources: Source[],
+  authorityWeights?: Record<string, number>,
+  options?: EvidenceOptions,
+): ConfidenceDetail {
+  // REQ-121: count distinct source families, not distinct hosts. The map keeps
+  // every member and its type so a family holding an unrecognized member can
+  // take the unknown weight instead of the maximum of its members.
+  const membersByFamily = new Map<string, Source[]>();
+  for (const source of sources) {
+    const family = familyKey(source);
+    const members = membersByFamily.get(family);
+    if (members) members.push(source);
+    else membersByFamily.set(family, [source]);
+  }
+
+  const base = independenceRung(membersByFamily.size);
+  if (!authorityWeights) {
+    return { confidence: base, familyWeights: [], freshnessApplied: false, sourceAges: [] };
+  }
+
+  const authorityOptions = options?.authority;
+  const freshness = options?.freshness;
+  const referenceMs = parsedMs(freshness?.referenceTime);
+  const freshnessOn = freshness?.recencySensitive === true && referenceMs !== undefined;
+  const familyWeights: FamilyWeight[] = [];
+  const sourceAges: ConfidenceDetail["sourceAges"] = [];
+
+  for (const [family, members] of membersByFamily) {
+    const resolved = members.map((member) =>
+      resolveSourceAuthority(member, authorityWeights, authorityOptions),
+    );
+    const anyUnknown = resolved.some((entry) => !entry.known);
+    let weight = anyUnknown
+      ? authorityOptions?.unknown ?? authorityWeights["unknown"] ?? DEFAULT_UNKNOWN_AUTHORITY
+      : Math.max(...resolved.map((entry) => entry.weight));
+
+    if (freshnessOn) {
+      let multiplier = 1;
+      for (const member of members) {
+        const published = parsedMs(member.published_date);
+        if (published === undefined || referenceMs === undefined) continue;
+        const ageDays = Math.max(0, (referenceMs - published) / DAY_MS);
+        const memberMultiplier = recencyMultiplierForAgeHours(ageDays * 24, freshness.halfLifeHours);
+        multiplier = Math.min(multiplier, memberMultiplier);
+        sourceAges.push({
+          url: member.url,
+          ageDays: roundTo(ageDays, 2),
+          multiplier: roundTo(memberMultiplier, 4),
+        });
+      }
+      weight *= multiplier;
+    }
+
+    familyWeights.push({ family, weight });
+  }
+
+  return {
+    confidence: Math.min(1, applyAuthorityWeight(base, familyWeights.map((entry) => entry.weight))),
+    familyWeights,
+    freshnessApplied: freshnessOn,
+    sourceAges,
+  };
+}
+
 export function computeConfidence(
   sources: Source[],
   authorityWeights?: Record<string, number>,
+  options?: EvidenceOptions,
 ): number {
-  // REQ-121: count distinct source families, not distinct hosts. A caller that
-  // has not assigned families falls back to the registrable domain. The map
-  // keeps every member's type (including `undefined`) so a family holding
-  // mismatched types resolves by its maximum weight rather than by whichever
-  // provider settled first.
-  const familyTypes = new Map<string, Array<string | undefined>>();
-  for (const s of sources) {
-    let family: string;
-    if (s.source_family) {
-      family = s.source_family;
-    } else {
-      try {
-        family = registrableDomain(new URL(s.url).hostname);
-      } catch {
-        family = s.url;
-      }
+  return computeConfidenceDetail(sources, authorityWeights, options).confidence;
+}
+
+/**
+ * REQ-026a/REQ-026k: copy the computed detail onto a finding. Family weights are
+ * reported at four decimal places; a dated source carries its age and applied
+ * freshness multiplier.
+ */
+function recordDetail(finding: CorroborationFinding, detail: ConfidenceDetail): void {
+  if (detail.familyWeights.length > 0) {
+    const weights: Record<string, number> = {};
+    for (const entry of detail.familyWeights) {
+      weights[entry.family] = roundTo(entry.weight, 4);
     }
-    const types = familyTypes.get(family);
-    if (types) types.push(s.source_type);
-    else familyTypes.set(family, [s.source_type]);
+    finding.authority_weights = weights;
   }
-
-  const count = familyTypes.size;
-  let base: number;
-  if (count >= 5) base = 1.0;
-  else if (count >= 3) base = 0.9;
-  else if (count >= 2) base = 0.7;
-  else if (count === 1) base = 0.3;
-  else base = 0.0;
-
-  if (!authorityWeights) return base;
-  const familyWeights = [...familyTypes.values()].map((types) =>
-    Math.max(
-      ...types.map((type) => (type === undefined ? 1.0 : authorityWeights[type] ?? 1.0)),
-    ),
-  );
-  return Math.min(1.0, applyAuthorityWeight(base, familyWeights));
+  finding.freshness_applied = detail.freshnessApplied;
+  for (const age of detail.sourceAges) {
+    const source = finding.sources.find((candidate) => candidate.url === age.url);
+    if (source) {
+      source.source_age_days = age.ageDays;
+      source.freshness_multiplier = age.multiplier;
+    }
+  }
 }
 
 function getGaps(
@@ -610,7 +778,25 @@ export async function corroborate(
   const firstPassMaxResults = config.corroboration.first_pass_max_results;
   const firstPassMaxProviders = config.corroboration.first_pass_max_providers;
   const similarityThreshold = config.corroboration.similarity_threshold;
-  const authorityWeights = config.corroboration.authority_weights;
+  const authorityWeights = mergeAuthorityWeights(
+    config.corroboration.authority,
+    config.corroboration.authority_weights,
+  );
+  // REQ-026a/REQ-026k: authority options and derived recency sensitivity are
+  // assembled once per call and carried to every reconciliation pass.
+  const authorityOptions: AuthorityOptions = {
+    unknown: config.corroboration.authority?.source_type?.unknown,
+    domainOverrides: config.corroboration.authority?.domain_overrides,
+  };
+  const evidenceOptions: EvidenceOptions = {
+    authority: authorityOptions,
+    freshness: {
+      recencySensitive: isRecencySensitive(callerClaims.join(" ")),
+      referenceTime: new Date().toISOString(),
+      halfLifeHours:
+        config.ranking?.news_recency_half_life_hours ?? DEFAULT_NEWS_HALF_LIFE_HOURS,
+    },
+  };
   const kbRecall = config.corroboration.kb_recall !== false;
   const familySimilarityThreshold = config.corroboration.family_similarity_threshold ?? DEFAULT_FAMILY_SIMILARITY;
   const calibrationOptions: CalibrationOptions = {
@@ -713,7 +899,7 @@ export async function corroborate(
           provider: r.provider || undefined,
           retrieval_origin: "knowledge_base" as const,
         }));
-        reconcileClaims(findings, recalled, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold);
+        reconcileClaims(findings, recalled, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions);
       } catch {
         // KB unavailable for this claim — the external pass still runs.
       }
@@ -781,7 +967,7 @@ export async function corroborate(
             if (result.status === "fulfilled" && result.value) {
               providersUsed.add(result.value.slug);
               increment(result.value.slug, config.providers[result.value.slug]?.rate_limit);
-              reconcileClaims(findings, result.value.results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold);
+              reconcileClaims(findings, result.value.results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions);
             }
           }
 
@@ -832,7 +1018,7 @@ export async function corroborate(
           const { slug, results } = result.value;
           providersUsed.add(slug);
           increment(slug, config.providers[slug]?.rate_limit);
-          reconcileClaims(findings, results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold);
+          reconcileClaims(findings, results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions);
         }
       }
     }

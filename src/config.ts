@@ -754,6 +754,43 @@ export function validateConfig(config: Config): void {
       }
     }
   }
+  if (config.corroboration?.authority !== undefined) {
+    const authority = config.corroboration.authority;
+    if (!isPlainObject(authority)) {
+      errors.push("corroboration.authority must be an object");
+    } else {
+      const sourceType = authority.source_type;
+      if (sourceType !== undefined) {
+        if (!isPlainObject(sourceType)) {
+          errors.push("corroboration.authority.source_type must be an object");
+        } else {
+          if (!Object.prototype.hasOwnProperty.call(sourceType, "unknown")) {
+            errors.push("corroboration.authority.source_type must declare an 'unknown' weight");
+          }
+          for (const [type, weight] of Object.entries(sourceType)) {
+            if (!isFiniteNumber(weight) || weight < 0) {
+              errors.push(`corroboration.authority.source_type.${type} must be a non-negative number`);
+            }
+          }
+        }
+      }
+      const overrides = authority.domain_overrides;
+      if (overrides !== undefined) {
+        if (!isPlainObject(overrides)) {
+          errors.push("corroboration.authority.domain_overrides must be an object");
+        } else {
+          for (const [domain, weight] of Object.entries(overrides)) {
+            if (domain.trim().length === 0) {
+              errors.push("corroboration.authority.domain_overrides keys must be non-empty strings");
+            }
+            if (!isFiniteNumber(weight) || weight < 0) {
+              errors.push(`corroboration.authority.domain_overrides.${domain} must be a non-negative number`);
+            }
+          }
+        }
+      }
+    }
+  }
   if (config.corroboration?.kb_recall !== undefined && typeof config.corroboration.kb_recall !== "boolean") {
     errors.push("corroboration.kb_recall must be a boolean");
   }

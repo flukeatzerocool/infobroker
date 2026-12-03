@@ -23,7 +23,7 @@ Retrieval quality is measured separately by `test-fixtures/retrieval/`
 - `confidence` — the raw ladder rung, which must be the rung implied by the
   number of source families: 1 → `0.3`, 2 → `0.7`, 3–4 → `0.9`, 5+ → `1.0`.
 - `sources` — one source type per family, each a configured
-  `corroboration.authority_weights` key, with no repeated type.
+  `corroboration.authority.source_type` key, with no repeated type.
 - `label_basis` — `documented` (truth settled by `truth_sources`),
   `constructed` (a mechanics-only row with a stipulated outcome and a
   `truth_note`), or `observed` (a recorded verification run).

@@ -17,7 +17,7 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 | `modality_markers` | see `config.json` | Marker lexicon for `reported`/`speculative` attribution. Override either list; supplying an empty list disables that category (every source reads asserted). |
 | `similarity_threshold` | 0.3 | Claim-clustering threshold. Higher = stricter agreement (more contested findings); lower = looser grouping. |
 | `confidence_threshold` | 0.8 | Bar for `green`/confirmed. Lower = more findings confirmed earlier (earlier exit, fewer calls). |
-| `authority_weights` | — | Per-source-type weight (0.7–1.0). Affects confidence, not call count. |
+| `authority` | — | Per-source-type weights with an explicit `unknown` (0.6, below web at 0.7), plus a per-domain override table. Affects confidence, not call count. |
 | `kb_recall` | true | Whether prior KB findings reconcile first. Keep on — it is the cheapest corroboration source. |
 
 ## Deep read (`deep`)

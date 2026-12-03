@@ -478,18 +478,25 @@
     "support_judge": {
       "enabled": false
     },
-    "authority_weights": {
-      "academic": 1.0,
-      "encyclopedia": 1.0,
-      "archive": 1.0,
-      "structured_fact": 1.0,
-      "definition": 1.0,
-      "location": 1.0,
-      "code": 0.9,
-      "semantic": 0.9,
-      "synthesis": 0.9,
-      "news": 0.8,
-      "web_search": 0.7
+    "authority": {
+      "source_type": {
+        "academic": 1.0,
+        "encyclopedia": 1.0,
+        "archive": 1.0,
+        "structured_fact": 1.0,
+        "definition": 1.0,
+        "location": 1.0,
+        "code": 0.9,
+        "semantic": 0.9,
+        "synthesis": 0.9,
+        "news": 0.8,
+        "web_search": 0.7,
+        "unknown": 0.6
+      },
+      "domain_overrides": {
+        "nasa.gov": 1.0,
+        "who.int": 1.0
+      }
     }
   },
   "output": {

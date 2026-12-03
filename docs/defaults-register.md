@@ -108,7 +108,7 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | `corroboration.family_similarity_threshold` | `0.9` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `corroboration.calibration` | object | Fact-checker | Leave enabled; it caps secondary-only confidence. |
 | `corroboration.support_judge` | object (`enabled: false`) | Operator | Leave off; enabling forwards the claim and span to the configured endpoint and never changes the verdict. |
-| `corroboration.authority_weights` | object | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
+| `corroboration.authority` | object (`unknown: 0.6`, domain overrides) | Operator | Advanced tuning; the `unknown` weight sits below generic web and the domain-override table names primary-source hosts. Leave at the shipped values unless a run shows a need. |
 
 ## Output and dispatch
 

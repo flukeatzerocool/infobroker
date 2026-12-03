@@ -71,6 +71,13 @@
 
 ### Verification and reports
 
+- Confidence now treats an unrecognized source type as unknown rather than
+  fully authoritative: the `unknown` weight (0.6) sits below generic web (0.7),
+  a family holding any unrecognized member keeps it, and a per-domain override
+  table takes precedence. A recency-sensitive request applies a bounded
+  freshness multiplier (floor 0.75) and reports `freshness_applied` and each
+  dated source's `source_age_days`; a historical request is unchanged.
+  (REQ-026a, REQ-026k)
 - `verify_claims` now labels every corroborating source `support` as
   `entails`, `insufficient`, or `contradicts` beside its span. A span must
   agree on numbers, named entities, and negation polarity to entail; an

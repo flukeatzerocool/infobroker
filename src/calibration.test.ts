@@ -2,8 +2,9 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildCalibrationReport, capConfidence, brierScore, reliabilityCurve, isSecondaryOnly, parseGoldSet } from "./calibration.js";
+import { buildCalibrationReport, capConfidence, brierScore, reliabilityCurve, isSecondaryOnly, parseGoldSet, mergeAuthorityWeights } from "./calibration.js";
 import { computeConfidence } from "./corroborate.js";
+import type { AuthorityConfig } from "./types.js";
 
 const ROOT = join(import.meta.dirname, "..");
 const FIXTURE = join(ROOT, "test-fixtures", "calibration", "gold.json");
@@ -56,6 +57,7 @@ const SHIPPED_WEIGHTS = {
   synthesis: 0.9,
   news: 0.8,
   web_search: 0.7,
+  unknown: 0.6,
 };
 
 // @implements REQ-026a
@@ -106,6 +108,61 @@ describe("calibration report under the authority adjustment", () => {
   });
 });
 
+describe("computeConfidence authority (REQ-026a)", () => {
+  // @implements REQ-026a unknown-authority
+  it("scores a missing source_type at the unknown weight", () => {
+    const sources = [
+      { title: "a", url: "https://a.example/1", snippet: "x" },
+      { title: "b", url: "https://b.example/2", snippet: "x" },
+    ];
+    expect(computeConfidence(sources, { academic: 1.0 }, { authority: {} })).toBeCloseTo(0.63);
+  });
+
+  it("scores a type absent from the table at the unknown weight", () => {
+    const sources = [
+      { title: "a", url: "https://a.example/1", snippet: "x", source_type: "blog" },
+      { title: "b", url: "https://b.example/2", snippet: "x", source_type: "blog" },
+    ];
+    expect(computeConfidence(sources, { web_search: 0.7 }, { authority: {} })).toBeCloseTo(0.63);
+  });
+
+  // @implements REQ-026a domain-override
+  it("lets a domain override raise a source above its type weight", () => {
+    const sources = [
+      { title: "a", url: "https://www.nasa.gov/x", snippet: "x", source_type: "web_search" },
+      { title: "b", url: "https://b.example/2", snippet: "x", source_type: "web_search" },
+    ];
+    expect(
+      computeConfidence(sources, { web_search: 0.7 }, { authority: { domainOverrides: { "nasa.gov": 1.0 } } }),
+    ).toBeCloseTo(0.67375);
+  });
+
+  it("lets a domain override lower a source below its type weight", () => {
+    const sources = [
+      { title: "a", url: "https://www.nasa.gov/x", snippet: "x", source_type: "web_search" },
+      { title: "b", url: "https://b.example/2", snippet: "x", source_type: "web_search" },
+    ];
+    expect(
+      computeConfidence(sources, { web_search: 0.7 }, { authority: { domainOverrides: { "nasa.gov": 0.5 } } }),
+    ).toBeCloseTo(0.63);
+  });
+
+  // @implements REQ-026k not-recency-sensitive
+  it("leaves a historical pair unchanged when recency does not apply", () => {
+    const referenceTime = "2026-02-01T00:00:00Z";
+    const published = "2026-01-02T00:00:00Z";
+    const sources = [
+      { title: "a", url: "https://a.example/1", snippet: "x", source_type: "news", published_date: published },
+      { title: "b", url: "https://b.example/2", snippet: "x", source_type: "news", published_date: published },
+    ];
+    expect(
+      computeConfidence(sources, { news: 0.8 }, {
+        freshness: { recencySensitive: false, referenceTime, halfLifeHours: 72 },
+      }),
+    ).toBeCloseTo(0.665);
+  });
+});
+
 // @implements REQ-123
 describe("committed gold set", () => {
   const parsed: unknown = JSON.parse(readFileSync(FIXTURE, "utf-8"));
@@ -141,14 +198,17 @@ describe("committed gold set", () => {
   it("agrees with the shipped config", () => {
     const config = JSON.parse(readFileSync(join(ROOT, "config.json"), "utf-8")) as {
       corroboration?: {
+        authority?: AuthorityConfig;
         authority_weights?: Record<string, number>;
         calibration?: { enabled?: boolean; secondary_only_cap?: number };
       };
     };
-    const weights = config.corroboration?.authority_weights ?? {};
+    const weights =
+      mergeAuthorityWeights(config.corroboration?.authority, config.corroboration?.authority_weights) ?? {};
     for (const type of new Set(entries.flatMap((entry) => entry.sources))) {
       expect(weights[type]).toBe(SHIPPED_WEIGHTS[type as keyof typeof SHIPPED_WEIGHTS]);
     }
+    expect(weights.unknown).toBe(SHIPPED_WEIGHTS.unknown);
     expect(config.corroboration?.calibration?.enabled).toBe(true);
     expect(config.corroboration?.calibration?.secondary_only_cap).toBe(0.7);
   });

@@ -157,6 +157,11 @@ export interface SupportJudgeConfig {
   authorization_env?: string;
 }
 
+export interface AuthorityConfig {
+  source_type?: Record<string, number>;
+  domain_overrides?: Record<string, number>;
+}
+
 export interface Config {
   // Schema version of the shipped configuration layer (REQ-105). The user
   // configuration layer may carry its own copy to declare which schema version
@@ -194,6 +199,7 @@ export interface Config {
     first_pass_max_providers: number;
     similarity_threshold: number;
     authority_weights?: Record<string, number>;
+    authority?: AuthorityConfig;
     kb_recall?: boolean;
     family_similarity_threshold?: number;
     calibration?: {
@@ -390,6 +396,12 @@ export interface CorroborationSource {
   /** The marker that produced `modality`, for explainability. */
   modality_marker?: string;
   source_type?: string;
+  /** Publication date carried from the search result, used for freshness (REQ-026k). */
+  published_date?: string;
+  /** Age in days of this source relative to the request time (REQ-026k). */
+  source_age_days?: number;
+  /** Bounded freshness multiplier applied to this source (REQ-026k). */
+  freshness_multiplier?: number;
   archived_url?: string;
   /**
    * REQ-020k: the origin recorded on a claim source. Carried forward from a
@@ -428,6 +440,10 @@ export interface CorroborationFinding {
   sources: CorroborationSource[];
   perspectives?: string[];
   source_types?: Record<string, number>;
+  /** Applied authority weight per source family (REQ-026a). */
+  authority_weights?: Record<string, number>;
+  /** Whether the recency-sensitive freshness multiplier ran (REQ-026k). */
+  freshness_applied?: boolean;
   /** Number of independent source families (REQ-121). */
   family_count?: number;
   /** Competing assertions where sources disagree; empty when none (REQ-132). */

@@ -723,6 +723,7 @@ const NUMERIC_BRANCHES = [
   "corroboration.family_similarity_threshold",
   "corroboration.calibration.secondary_only_cap",
   "corroboration.authority_weights.wikipedia",
+  "corroboration.authority.source_type.wikipedia",
   "preservation.max_sources_per_finding",
   "preservation.max_bytes",
   "output.max_chars",
@@ -823,6 +824,25 @@ describe("numeric config hardening (REQ-067, REQ-010)", () => {
       new RegExp("retry_backoff_ms")
     );
     expect(() => validateConfig(configWith("providers.duckduckgo.timeout", "1000"))).toThrow(new RegExp("timeout"));
+  });
+
+  it("validates the corroboration authority table", () => {
+    expect(() =>
+      validateConfig(configWith("corroboration.authority", { source_type: { academic: 1 } })),
+    ).toThrow(/unknown/);
+    expect(() =>
+      validateConfig(
+        configWith("corroboration.authority", {
+          source_type: { academic: 1, unknown: 0.6 },
+          domain_overrides: { "nasa.gov": -1 },
+        }),
+      ),
+    ).toThrow(/domain_overrides/);
+    expect(() =>
+      validateConfig(
+        configWith("corroboration.authority", { source_type: { academic: "high", unknown: 0.6 } }),
+      ),
+    ).toThrow(/academic/);
   });
 
   it("validates call-log and source-quality settings (REQ-111a, REQ-020h)", () => {

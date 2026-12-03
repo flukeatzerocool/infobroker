@@ -1,4 +1,4 @@
-// @implements REQ-130
+// @implements REQ-130 REQ-026k
 // News recency weighting. The factor is bounded and relative: every age is
 // measured from the newest dated result in the same batch, so a fixture never
 // depends on the wall clock, and the multiplier floors at 0.75 — recency may
@@ -15,6 +15,21 @@ function publishedMs(value: string | undefined): number | undefined {
   if (!value) return undefined;
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/**
+ * REQ-026k: the bounded freshness multiplier for an absolute age. The age is
+ * measured against a fixed reference time, so this can penalise a lone stale
+ * source; undated inputs take 1 (no penalty). An invalid age or half-life takes
+ * 1 rather than dividing by zero.
+ */
+export function recencyMultiplierForAgeHours(
+  ageHours: number,
+  halfLifeHours: number = DEFAULT_NEWS_HALF_LIFE_HOURS,
+): number {
+  if (!Number.isFinite(halfLifeHours) || halfLifeHours <= 0) return 1;
+  const hours = Number.isFinite(ageHours) ? Math.max(0, ageHours) : 0;
+  return RECENCY_FLOOR + (1 - RECENCY_FLOOR) * 0.5 ** (hours / halfLifeHours);
 }
 
 /**
@@ -36,7 +51,6 @@ export function newsRecencyMultipliers(
   return ages.map((value) => {
     if (value === undefined) return 1;
     const ageHours = Math.max(0, newest - value) / HOUR_MS;
-    const factor = 0.5 ** (ageHours / halfLifeHours);
-    return RECENCY_FLOOR + (1 - RECENCY_FLOOR) * factor;
+    return recencyMultiplierForAgeHours(ageHours, halfLifeHours);
   });
 }

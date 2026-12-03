@@ -17,10 +17,12 @@ import { join } from "node:path";
 import { handleHelp } from "./lib/args.js";
 import {
   buildCalibrationReport,
+  mergeAuthorityWeights,
   parseGoldSet,
   type CalibrationOptions,
   type ValidatedGoldEntry,
 } from "../src/calibration.js";
+import type { AuthorityConfig } from "../src/types.js";
 
 const USAGE = `calibrate-confidence — report calibration for the gold set (REQ-123)
 
@@ -37,6 +39,7 @@ Exit codes: 0 = report produced; 1 = invalid input; 2 = fatal.
 
 interface ShippedConfig {
   corroboration?: {
+    authority?: AuthorityConfig;
     authority_weights?: Record<string, number>;
     calibration?: { enabled?: boolean; secondary_only_cap?: number };
   };
@@ -47,7 +50,7 @@ function loadShippedSettings(): { weights: Record<string, number>; options: Cali
   const config = JSON.parse(readFileSync(path, "utf-8")) as ShippedConfig;
   const corroboration = config.corroboration ?? {};
   return {
-    weights: corroboration.authority_weights ?? {},
+    weights: mergeAuthorityWeights(corroboration.authority, corroboration.authority_weights) ?? {},
     options: {
       enabled: corroboration.calibration?.enabled !== false,
       secondaryOnlyCap: corroboration.calibration?.secondary_only_cap ?? 0.7,

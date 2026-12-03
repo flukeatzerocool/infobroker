@@ -2,6 +2,23 @@
 
 ## Active Decisions
 
+### D-157: Unknown Authority and Recency-Gated Confidence (2026-12-03)
+
+REQ-026a's neutral 1.0 fallback for an absent or unrecognized `source_type`
+(D-022) let an unknown source score as a primary one, and the family
+reduction's `Math.max` discarded an unrecognized member beside a recognized
+one. Decision: `corroboration.authority.source_type` carries an explicit
+`unknown` weight (0.6, below generic web at 0.7); a missing type or a type
+absent from the table takes it, and a family holding any unrecognized member
+takes it rather than the maximum. `corroboration.authority.domain_overrides`
+takes precedence per hostname. `computeConfidence` applies a bounded freshness
+multiplier (floor 0.75) to a family's authority only when the request is
+recency-sensitive — classified as news or naming a recent window — and reports
+`freshness_applied`, `source_age_days`, and `freshness_multiplier`; a historical
+request is unchanged. This supersedes D-022's "absent/unknown `source_type` is
+neutral 1.0" clause and its `authority_weights` key name; the old key remains a
+deprecated alias merged under `source_type`.
+
 ### D-155: Support verification is deterministic and labels every source (2026.12.03)
 
 Increment 6 of the search-accuracy programme found that `locateSupport` scores

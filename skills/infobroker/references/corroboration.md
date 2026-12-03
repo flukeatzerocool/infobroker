@@ -39,11 +39,24 @@ secondary or aggregated sources is capped at the configured
 | 3+ | 0.9 |
 | 5+ | 1.0 |
 
-Authority weights (`corroboration.authority_weights`) scale this up or down:
+Authority weights (`corroboration.authority.source_type`) scale this up or down:
 `academic`, `encyclopedia`, `archive`, `structured_fact`, `definition`,
 `location` = 1.0; `code`, `semantic`, `synthesis` = 0.9; `news` = 0.8;
-`web_search` = 0.7. Two pages on the same registrable domain are not independent, and neither are
+`web_search` = 0.7; `unknown` = 0.6. A missing source type, or a type absent
+from the table, takes the `unknown` weight, and a family holding any
+unrecognized member keeps that weight rather than its highest. A
+`corroboration.authority.domain_overrides` entry matches a hostname on equality
+or suffix (longest key wins) and takes precedence over the type weight. Two
+pages on the same registrable domain are not independent, and neither are
 two domains republishing substantially the same text.
+
+When a request is recency-sensitive — its text classifies as news or names a
+recent time window — each family's authority weight is multiplied by a bounded
+freshness factor between 0.75 and 1 derived from the source's age relative to
+the request time (half-life 72 hours by default). The finding reports
+`freshness_applied`, and each dated source reports `source_age_days` and
+`freshness_multiplier`; an undated source takes no penalty, and a request that
+is not recency-sensitive keeps its authority weight unchanged.
 
 ## Verdicts and the agreement map
 

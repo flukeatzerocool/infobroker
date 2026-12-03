@@ -3,7 +3,12 @@
 // fixture never depends on the wall clock, and bounded at a 25% penalty, so it
 // can reorder results but never remove one.
 import { describe, expect, it } from "vitest";
-import { DEFAULT_NEWS_HALF_LIFE_HOURS, RECENCY_FLOOR, newsRecencyMultipliers } from "./recency.js";
+import {
+  DEFAULT_NEWS_HALF_LIFE_HOURS,
+  RECENCY_FLOOR,
+  newsRecencyMultipliers,
+  recencyMultiplierForAgeHours,
+} from "./recency.js";
 import type { SearchResult } from "./types.js";
 
 function row(published_date?: string): SearchResult {
@@ -41,5 +46,24 @@ describe("news recency multipliers (REQ-130)", () => {
     const rows = [row("2026-01-10T00:00:00Z"), row("2026-01-08T00:00:00Z")];
     expect(newsRecencyMultipliers(rows)).toEqual(newsRecencyMultipliers(rows, DEFAULT_NEWS_HALF_LIFE_HOURS));
     expect(newsRecencyMultipliers(rows)).toEqual(newsRecencyMultipliers(rows));
+  });
+});
+
+// @implements REQ-026k recency-sensitive
+describe("absolute-age freshness multiplier (REQ-026k)", () => {
+  it("returns 1 at age zero and halves the decay term every half-life", () => {
+    expect(recencyMultiplierForAgeHours(0)).toBe(1);
+    expect(recencyMultiplierForAgeHours(72)).toBeCloseTo(0.875, 10);
+    expect(recencyMultiplierForAgeHours(720)).toBeCloseTo(0.7502, 4);
+  });
+
+  it("returns no penalty for an invalid or non-positive half-life", () => {
+    expect(recencyMultiplierForAgeHours(72, 0)).toBe(1);
+    expect(recencyMultiplierForAgeHours(72, Number.NaN)).toBe(1);
+    expect(recencyMultiplierForAgeHours(72, -1)).toBe(1);
+  });
+
+  it("clamps a negative age to zero rather than boosting freshness", () => {
+    expect(recencyMultiplierForAgeHours(-5)).toBe(1);
   });
 });

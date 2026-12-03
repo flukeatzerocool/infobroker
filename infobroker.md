@@ -204,7 +204,7 @@ route to Infobroker first, falling back to built-ins only on error.
 
 ---
 
-REQ IDs use block reservations: 001–004, 073, 079, 133 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026j`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
+REQ IDs use block reservations: 001–004, 073, 079, 133 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026k`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
 
 **Out of scope.** §4 defines functional requirements and tool contracts. Output format catalogs, file format specifications, and code-level interfaces are defined in `src/types.ts`. Worked examples and tutorials belong in the README.
 
@@ -357,7 +357,7 @@ WHEN action is spec, the tool SHALL report build identity, provider counts, upti
 Multi-pass truth-finding search. Parameters: `query` or `claims` (exactly one is required; a claim list seeds each claim verbatim, a query is split heuristically), `max_iterations` (default 5, max 10), `confidence_threshold` (default 0.8), `providers` (optional array, defaults to all active), `priority` (optional, routes the corroboration pool by intent). It SHALL search across providers, reconcile claims into findings, and return each finding with a claim, verdict, confidence, and up to three corroborating sources. A finding SHALL be reported as confirmed only when its confidence meets the effective confidence threshold. The response SHALL include an agreement map and a synthesis statement. See §8 for the full corroboration algorithm. _Check:_ G0, G1.
 
 **REQ-026a — corroboration source authority**
-When `verify_claims` computes a finding's confidence, the confidence SHALL reflect the authority of the corroborating sources in addition to their independence. A source's authority SHALL reflect its `source_type`: scholarly, encyclopedia, and primary sources SHALL contribute more weight than generic web pages. The authority weights SHALL be configurable in the configuration file, and a finding's reported confidence SHALL use the configured weights. _Check:_ G1.
+When `verify_claims` computes a finding's confidence, the confidence SHALL reflect the authority of the corroborating sources in addition to their independence. A source's authority SHALL reflect its `source_type`: scholarly, encyclopedia, and primary sources SHALL contribute more weight than generic web pages. A source with no recognized type, or a type absent from the table, SHALL take an explicit `unknown` weight below generic web rather than full authority. A source family holding any unrecognized member SHALL take that `unknown` weight rather than the maximum of its members' weights. A small per-domain override table SHALL take precedence over the source-type weight. The table and overrides SHALL be configurable, and a finding SHALL report the weight applied to each source family. _Check:_ G1.
 
 **REQ-026b — corroboration claim attribution**
 Each finding returned by `verify_claims` SHALL associate every corroborating source with the specific claim that source supports. A finding SHALL report, alongside its verdict and confidence, the per-source claim text. A source SHALL be attributed to a claim only when the source text overlaps that claim's content; unrelated results SHALL NOT be attributed. _Check:_ G1.
@@ -385,6 +385,9 @@ WHEN a `priority` is supplied, the tool SHALL route its corroboration pool by th
 
 **REQ-026j — Support verification**
 Every corroborating source returned by `verify_claims` SHALL report whether its span entails the claim, is insufficient, or contradicts it. A span SHALL entail the claim only when its numbers agree, its named entities overlap, and its negation polarity matches. A source whose span contradicts or is insufficient SHALL NOT count as corroboration, and a contradiction SHALL be surfaced as a perspective. The span SHALL be retained beside the label. The label SHALL be deterministic by default; an opt-in judge SHALL be off by default and SHALL NOT change confidence or verdict. _Check:_ G1.
+
+**REQ-026k — Freshness in corroboration**
+WHEN a `verify_claims` request is recency-sensitive, confidence SHALL apply a bounded freshness multiplier to each source family's authority weight, floored so staleness can lower but never remove a source. A request SHALL be recency-sensitive when its task type is news or it names a recent time window. The finding SHALL report whether freshness was applied and the age in days of each dated source. WHEN the request is not recency-sensitive, confidence SHALL NOT change with source age, so a historical source keeps its confidence. _Check:_ G1.
 
 **REQ-121 — Corroboration source families**
 Confidence counting for `verify_claims` SHALL count independent source families rather than registrable domains alone. Sources that share a canonical URL or republish substantially the same text SHALL be counted as one family, and sources on the same registrable domain SHALL remain one family. Each finding SHALL report its family count, and the family similarity threshold SHALL be configurable. _Check:_ G1.
@@ -1143,13 +1146,25 @@ Rating column above names a confidence rung, not the verdict.
 
 Source authority (REQ-026a) adjusts the base rather than multiplying it:
 `reported = base × (1 − 0.25 × (1 − mean family weight))`, where the mean is
-taken over one weight per source family and a family holding mixed source types
-contributes its highest weight. The `0.25` is a code constant, not a
-configuration key. Because the adjustment is bounded, the 0.9 rung still clears
-the shipped threshold at the lowest shipped weight (`0.9 × 0.925 = 0.8325`), so
-authority orders findings within a rung instead of silently dropping a rung
-below the bar. A finding backed only by generic web pages therefore scores
-below one backed by scholarly or encyclopedia sources at the same source count.
+taken over one weight per source family and a family holding any unrecognized
+source type contributes the `unknown` weight (0.6 by default), and a family
+whose types are all recognized contributes its highest weight. The `0.25` is a
+code constant, not a configuration key. Because the adjustment is bounded, the
+0.9 rung still clears the shipped threshold at the lowest shipped weight (`0.9 ×
+0.925 = 0.8325`), so authority orders findings within a rung instead of silently
+dropping a rung below the bar. A finding backed only by generic web pages
+therefore scores below one backed by scholarly or encyclopedia sources at the
+same source count.
+
+Freshness applies only when the request is recency-sensitive: its text
+classifies as news or names a recent time window. Each family's authority
+weight is then multiplied by a bounded factor between 0.75 and 1 derived from
+the source's age relative to the request time (half-life 72 hours by default),
+so staleness lowers confidence without removing a source; undated sources take
+no penalty. The finding reports `freshness_applied`, and each dated source
+reports `source_age_days` and `freshness_multiplier`. A request that is not
+recency-sensitive is unchanged, so a historical source keeps the confidence
+its authority weight gives it.
 
 When every supporting source is secondary or aggregated — `web_search`, `news`,
 `semantic`, or `synthesis`, with no original-source attribution — the reported
@@ -1411,6 +1426,7 @@ verdict is preserved (REQ-026f).
 | REQ-026h | Support span and source modality | 4.3 | G1 |
 | REQ-026i | corroboration routing intent | 4.3 | G1 |
 | REQ-026j | Support verification | 4.3 | G1 |
+| REQ-026k | Freshness in corroboration | 4.3 | G1 |
 | REQ-121 | Corroboration source families | 4.3 | G1 |
 | REQ-122 | Citation-grade source snapshots | 4.3 | G1 |
 | REQ-123 | Confidence calibration | 4.3 | G1 |
@@ -2012,7 +2028,7 @@ the table.
 |---|--------------|-------|--------------|------|
 | 1 | Direction & Retrieval | `search_web`, `fetch_page`, `get_citations` | REQ-020, REQ-020a, REQ-020b, REQ-020c, REQ-020d, REQ-020e, REQ-020g, REQ-020h, REQ-020i, REQ-020j, REQ-020k, REQ-020l, REQ-020m, REQ-020n, REQ-124, REQ-131, REQ-131a, REQ-128, REQ-021, REQ-021a, REQ-021b, REQ-021d, REQ-021e, REQ-021f, REQ-021g, REQ-021h, REQ-021i, REQ-021j, REQ-021k, REQ-027, REQ-027a, REQ-028, REQ-073, REQ-095, REQ-130, REQ-130a, REQ-135, REQ-137, REQ-139, REQ-140 | G0, G1 |
 | 2 | Provider Intelligence | `inspect_providers` | REQ-010, REQ-011, REQ-013, REQ-014, REQ-015, REQ-129, REQ-024, REQ-024a, REQ-024b, REQ-024c, REQ-070, REQ-071, REQ-104, REQ-111b | G0, G1, G3 |
-| 3 | Corroboration & Analysis | `verify_claims` | REQ-026, REQ-026a, REQ-026b, REQ-026c, REQ-026d, REQ-026e, REQ-026f, REQ-026g, REQ-026h, REQ-026i, REQ-026j, REQ-123, REQ-020f, REQ-127, REQ-088, REQ-132 | G0, G1, G3 |
+| 3 | Corroboration & Analysis | `verify_claims` | REQ-026, REQ-026a, REQ-026b, REQ-026c, REQ-026d, REQ-026e, REQ-026f, REQ-026g, REQ-026h, REQ-026i, REQ-026j, REQ-026k, REQ-123, REQ-020f, REQ-127, REQ-088, REQ-132 | G0, G1, G3 |
 | 4 | Knowledge Base | `manage_kb` | REQ-060, REQ-060a, REQ-060b, REQ-060c, REQ-060d, REQ-060e, REQ-060f, REQ-060g, REQ-060h, REQ-060i, REQ-064, REQ-065, REQ-066, REQ-067, REQ-072, REQ-074, REQ-075, REQ-076, REQ-076a, REQ-076b, REQ-082, REQ-083, REQ-084, REQ-085, REQ-086, REQ-087, REQ-103, REQ-108, REQ-109, REQ-110 | G0, G1 |
 | 5 | State, Resilience & Operations | `reload_config` | REQ-030, REQ-031, REQ-031a, REQ-031b, REQ-032, REQ-033, REQ-034, REQ-035, REQ-036, REQ-037, REQ-040, REQ-042, REQ-043, REQ-081, REQ-091, REQ-105, REQ-111, REQ-111a, REQ-112, REQ-113 | G1, G3 |
 | 6 | Tool Surface & Contracts | (all 7 tools) | REQ-001, REQ-002, REQ-079, REQ-089, REQ-090, REQ-092, REQ-106 | G0, G1, G3 |
