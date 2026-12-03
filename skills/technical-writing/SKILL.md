@@ -72,7 +72,10 @@ not generic documentation:
    verification on every factual claim. Before handing the draft back,
    perform a redraft check: extract each claim from the draft, confirm the
    evidence set supports it, and remove or mark unverified any claim it does
-   not support. Do not introduce a claim while drafting.
+   not support. Do not introduce a claim while drafting. When a claim's
+   verdict is True or Mostly True, copy the entailing source's `span.text`
+   from `verify_claims` into the manifest claim's `support_span`; a source
+   labelled `insufficient` or `contradicts` does not justify that verdict.
 4. **Calibrate to the reader.** Executive audiences lead with the summary and
    recommendations; technical audiences lead with method and findings. Honor
    the requested length rather than padding to a fixed size.

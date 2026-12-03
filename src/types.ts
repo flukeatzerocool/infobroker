@@ -148,6 +148,15 @@ export interface RerankConfig {
   mode?: RerankMode;
 }
 
+/** REQ-026j: optional, opt-in NLI/API judge for the support label. */
+export interface SupportJudgeConfig {
+  enabled?: boolean;
+  endpoint?: string;
+  model?: string;
+  timeout_ms?: number;
+  authorization_env?: string;
+}
+
 export interface Config {
   // Schema version of the shipped configuration layer (REQ-105). The user
   // configuration layer may carry its own copy to declare which schema version
@@ -191,6 +200,8 @@ export interface Config {
       enabled?: boolean;
       secondary_only_cap?: number;
     };
+    /** REQ-026j: optional advisory judge; off by default. */
+    support_judge?: SupportJudgeConfig;
   };
   preservation?: {
     enabled?: boolean;

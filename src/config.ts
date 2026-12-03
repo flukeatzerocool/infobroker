@@ -811,6 +811,36 @@ export function validateConfig(config: Config): void {
       errors.push("corroboration.calibration.secondary_only_cap must be a number between 0 and 1");
     }
   }
+  if (config.corroboration?.support_judge !== undefined) {
+    const judge = config.corroboration.support_judge;
+    if (typeof judge !== "object" || judge === null || Array.isArray(judge)) {
+      errors.push("corroboration.support_judge must be an object");
+    } else {
+      if (judge.enabled !== undefined && typeof judge.enabled !== "boolean") {
+        errors.push("corroboration.support_judge.enabled must be a boolean");
+      }
+      if (judge.enabled === true) {
+        if (typeof judge.endpoint !== "string" || judge.endpoint.trim().length === 0) {
+          errors.push("corroboration.support_judge.endpoint must be a non-empty string when enabled");
+        }
+        if (typeof judge.model !== "string" || judge.model.trim().length === 0) {
+          errors.push("corroboration.support_judge.model must be a non-empty string when enabled");
+        }
+      }
+      if (
+        judge.timeout_ms !== undefined &&
+        (!isFiniteNumber(judge.timeout_ms) || !Number.isInteger(judge.timeout_ms) || judge.timeout_ms < 1)
+      ) {
+        errors.push("corroboration.support_judge.timeout_ms must be a positive integer");
+      }
+      if (
+        judge.authorization_env !== undefined &&
+        (typeof judge.authorization_env !== "string" || judge.authorization_env.trim().length === 0)
+      ) {
+        errors.push("corroboration.support_judge.authorization_env must be a non-empty string");
+      }
+    }
+  }
   if (config.preservation) {
     const preservation = config.preservation;
     if (preservation.enabled !== undefined && typeof preservation.enabled !== "boolean") {

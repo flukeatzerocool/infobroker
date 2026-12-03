@@ -475,6 +475,9 @@
       "enabled": true,
       "secondary_only_cap": 0.7
     },
+    "support_judge": {
+      "enabled": false
+    },
     "authority_weights": {
       "academic": 1.0,
       "encyclopedia": 1.0,

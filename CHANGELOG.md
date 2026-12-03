@@ -69,6 +69,21 @@
   failure: it checks answer recall, extractive accuracy, citation support, and
   abstention against a committed baseline. (REQ-130a)
 
+### Verification and reports
+
+- `verify_claims` now labels every corroborating source `support` as
+  `entails`, `insufficient`, or `contradicts` beside its span. A span must
+  agree on numbers, named entities, and negation polarity to entail; an
+  insufficient source does not count toward confirmation, and a contradicting
+  source is surfaced as a perspective. The label is deterministic and adds no
+  network call. (REQ-026j)
+- A report-manifest claim may carry `support_span`, the verbatim entailing
+  sentence copied from `verify_claims`; the report validator warns, without
+  failing, when a True or Mostly True claim has none. An optional
+  `corroboration.support_judge` pass ships off by default, sends only the
+  claim and span, and never changes confidence or verdict. (REQ-114, REQ-116,
+  REQ-026j)
+
 ### Fetch and knowledge base
 
 - Fetched pages can bypass the knowledge-base cache with `fresh`, and upstream

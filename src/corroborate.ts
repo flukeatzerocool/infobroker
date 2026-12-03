@@ -12,9 +12,10 @@ import { applyAuthorityWeight, capConfidence, type CalibrationOptions } from "./
 import { sha256Text, snapshotSource } from "./preservation.js";
 import { USER_AGENT } from "./lib/html.js";
 import { checkContent, disposition } from "./content-policy.js";
-import { claimsConflict, locateSupport, supportVerdict } from "./span.js";
+import { claimsConflict, locateSupport, supportVerdict, type SupportVerdict } from "./span.js";
 import { readModality } from "./modality.js";
 import { withTimeout } from "./lib/timeout.js";
+import { judgeSupport } from "./support-judge.js";
 import { getDomain } from "tldts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -588,6 +589,8 @@ export async function corroborate(
     /** REQ-026c: bounds the shared preservation wave; internal, defaults to the
      * module budget. Exposed so a test can assert the bound without timers. */
     preservationBudgetMs?: number;
+    /** REQ-026j: optional advisory support-label pass; injectable for tests. */
+    supportJudge?: (spanText: string | null | undefined, claim: string) => Promise<SupportVerdict | null>;
   } = {}
 ): Promise<CorroborationResult> {
   const config = getConfig();
@@ -870,6 +873,17 @@ export async function corroborate(
     };
   });
 
+  // REQ-026j: the optional judge may refine the support label after the
+  // deterministic pass. It is advisory only — confidence and verdict were
+  // computed from the deterministic labels and are never recomputed here.
+  if (options.supportJudge || config.corroboration.support_judge?.enabled) {
+    const supportJudge =
+      options.supportJudge ??
+      ((spanText: string | null | undefined, claim: string) =>
+        judgeSupport(spanText, claim, config.corroboration.support_judge));
+    await refineSupportLabels(condensed, supportJudge);
+  }
+
   // Only sourced findings participate in the agreement map: an unattributed
   // claim is a gap, not a red corroboration result.
   const agreementMap = buildAgreementMap(
@@ -1024,6 +1038,35 @@ function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
       },
     );
   });
+}
+
+/**
+ * REQ-026j: run the advisory judge over the condensed sources with at most four
+ * requests in flight. A null or unknown reply leaves the deterministic label.
+ */
+async function refineSupportLabels(
+  findings: CorroborationFinding[],
+  judge: (spanText: string | null | undefined, claim: string) => Promise<SupportVerdict | null>,
+): Promise<void> {
+  const tasks: Array<{ source: CorroborationSource; claim: string }> = [];
+  for (const finding of findings) {
+    const claim = finding.claim ?? finding.topic;
+    for (const source of finding.sources) {
+      if (!source.span?.text) continue;
+      tasks.push({ source, claim });
+    }
+  }
+  let index = 0;
+  async function worker(): Promise<void> {
+    while (index < tasks.length) {
+      const { source, claim } = tasks[index++];
+      const label = await judge(source.span?.text, claim);
+      if (label === "entails" || label === "insufficient" || label === "contradicts") {
+        source.support = label;
+      }
+    }
+  }
+  await Promise.allSettled(Array.from({ length: Math.min(4, tasks.length) }, worker));
 }
 
 function buildSynthesis(findings: CorroborationFinding[]): string {

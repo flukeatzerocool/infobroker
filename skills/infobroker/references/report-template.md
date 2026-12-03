@@ -37,7 +37,8 @@ machine-readable summary of the report and the receipt payload. Only `shape`,
       "verdict": "True",
       "confidence": "High",
       "likelihood": "likely",
-      "sources": ["S1", "S2"]
+      "sources": ["S1", "S2"],
+      "support_span": "the exact source sentence that entails the claim"
     },
     {
       "claim": "the exact proposition the report asserts",
@@ -57,6 +58,12 @@ claim MUST carry an `attribution` phrase — for example `reportedly`, or
 `according to S3` — and that phrase MUST appear in the report body. The
 validator rejects a declared attribution that is missing from the body, so a
 hedged source is never upgraded to a flat assertion (REQ-026h, REQ-116).
+
+A claim whose verdict is True or Mostly True copies the entailing source's
+`span.text` from `verify_claims` into `support_span`; a source labelled
+`insufficient` or `contradicts` does not justify such a verdict. The report
+validator warns — without failing — when such a claim carries no support span
+(REQ-114, REQ-116).
 
 When revising a delivered report, increment `revision` and set `supersedes`
 to the prior report identity. Archive the report with a receipt

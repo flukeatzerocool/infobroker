@@ -20,7 +20,8 @@
       "likelihood": "likely",
       "sources": ["S1"],
       "modality": "reported",
-      "attribution": "reportedly"
+      "attribution": "reportedly",
+      "support_span": "The bridge inspection reportedly found the structure sound."
     }
   ]
 }
