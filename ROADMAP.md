@@ -14,20 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Search accuracy and evidence programme
-
-- Execute the approved nine-increment programme in `docs/search-accuracy-program-2026-12-02.md`: answer-level measurement, effort tiers, parallel research compile, query decomposition, a measured reranker, support spans, authority and freshness, and a description A/B.
-- Each increment is independently shippable and closes with a recorded decision; the reranker and the planner may close as rejections rather than ships.
-
-**Trigger:** starts when Increment 0 begins; closes when all nine increments land or are rejected with a record, `npm run check` is green, and the increment records return `LOOP PAUSED`.
-
-## Licence-compliant academic and vertical pilots
-
-- Wikiquote and Wikisource are adopted as reference providers (D-167); OpenFDA is rejected on URL identity (D-165), and ClinicalTrials.gov is adopted (D-166).
-- Add one adapter per pilot, each with a licence row in the third-party register; DataCite and Unpaywall only after their terms are verified.
-
-**Trigger:** starts after the licence-compliance increments land; closes when each pilot is adopted or rejected in the register.
-
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`
