@@ -180,6 +180,7 @@ const FROZEN: Record<string, [boolean, boolean, boolean]> = {
   sec_edgar: [true, true, true],
   world_bank: [true, true, true],
   open_library: [true, true, true],
+  clinical_trials: [true, true, true],
   tavily: [false, false, false],
   searxng: [false, false, false],
   native_fetch: [true, true, true],

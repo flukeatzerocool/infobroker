@@ -2636,6 +2636,73 @@
           "source_type": "book"
         }
       ]
+    },
+    {
+      "id": "clinical-trials-alzheimer",
+      "query": "recruiting clinical trials for Alzheimer's disease",
+      "task_type": "clinical_trials",
+      "judgments": [
+        { "url": "https://clinicaltrials.gov/study/NCT05509387", "grade": 2 },
+        { "url": "https://clinicaltrials.gov/study/NCT00646269", "grade": 1 }
+      ],
+      "results": [
+        {
+          "title": "Investigating if a Stronger tDCS Intensity is More Effective for Improving Naming Ability in People Living With Alzheimer's Disease",
+          "url": "https://clinicaltrials.gov/study/NCT05509387",
+          "snippet": "Recruiting · Interventional · Alzheimer Disease · Baycrest · 42 enrolled · last updated 2024-08-13",
+          "published_date": "2024-08-13",
+          "source_type": "clinical_trial"
+        },
+        {
+          "title": "Efficacy Assessment of Three Non Pharmacological Therapies in Alzheimer's Disease",
+          "url": "https://clinicaltrials.gov/study/NCT00646269",
+          "snippet": "Completed · Interventional · Phase 3 · Alzheimer's Disease · University Hospital, Bordeaux · 640 enrolled · last updated 2026-05-14",
+          "published_date": "2026-05-14",
+          "source_type": "clinical_trial"
+        },
+        {
+          "title": "A Phase Ia/Ib, First-in-human (FIH) Study for Safety, Tolerability, Pharmacokinetics (PK), and Clinical Activity Evaluation of ADEL-Y01",
+          "url": "https://clinicaltrials.gov/study/NCT06247345",
+          "snippet": "Terminated · Interventional · Phase 1 · Alzheimer Disease · Alzheimer's Disease Expert Lab (ADEL), Inc. · 42 enrolled · last updated 2026-04-30",
+          "published_date": "2026-04-30",
+          "source_type": "clinical_trial"
+        },
+        {
+          "title": "Effects of Exercise Training in Patients With Mild Cognitive Impairment and Early Alzheimer's Disease",
+          "url": "https://clinicaltrials.gov/study/NCT02119546",
+          "snippet": "Completed · Interventional · Mild Cognitive Impairment, Alzheimer's Disease · National Taiwan University Hospital · 19 enrolled · last updated 2014-04-21",
+          "published_date": "2014-04-21",
+          "source_type": "clinical_trial"
+        },
+        {
+          "title": "Diffusion Tensor Weighted MRI in Alzheimer's Disease Modifying Treatment Effects of Galantamine (Reminyl®)",
+          "url": "https://clinicaltrials.gov/study/NCT00523666",
+          "snippet": "Unknown status · Interventional · Phase 4 · Alzheimer's Disease · Ludwig-Maximilians - University of Munich · 20 enrolled · last updated 2007-08-31",
+          "published_date": "2007-08-31",
+          "source_type": "clinical_trial"
+        },
+        {
+          "title": "Lactate for Energy and Neurocognition",
+          "url": "https://clinicaltrials.gov/study/NCT05207397",
+          "snippet": "Completed · Observational · Healthy Aging, Alzheimer Disease · University of Kansas Medical Center · 24 enrolled · last updated 2025-05-14",
+          "published_date": "2025-05-14",
+          "source_type": "clinical_trial"
+        },
+        {
+          "title": "A Pilot Study for Efficacy of Cognitive and Physical Training in Patients With Mild Cognitive Impairment",
+          "url": "https://clinicaltrials.gov/study/NCT06355973",
+          "snippet": "Unknown status · Interventional · Patients With Mild Cognitive Impairment (MCI) · MinYoung Kim, MD, PhD · 24 enrolled · last updated 2024-04-10",
+          "published_date": "2024-04-10",
+          "source_type": "clinical_trial"
+        },
+        {
+          "title": "Pilot Mobile for Dementia and Frailty",
+          "url": "https://clinicaltrials.gov/study/NCT05827094",
+          "snippet": "Completed · Interventional · Dementia, Frailty · University of Washington · 19 enrolled · last updated 2025-03-13",
+          "published_date": "2025-03-13",
+          "source_type": "clinical_trial"
+        }
+      ]
     }
   ]
 }

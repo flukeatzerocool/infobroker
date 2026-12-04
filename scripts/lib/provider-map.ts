@@ -53,6 +53,7 @@ export const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   doaj: "DOAJ",
   opencitations: "OpenCitations",
   open_library: "Open Library",
+  clinical_trials: "ClinicalTrials.gov",
   hacker_news: "Hacker News",
   gdelt: "GDELT",
   sec_edgar: "SEC EDGAR",
@@ -72,6 +73,7 @@ const TASK_ORDER: { task: string; label: string }[] = [
   { task: "location", label: "Location / place lookup" },
   { task: "academic", label: "Academic paper search" },
   { task: "books", label: "Book search" },
+  { task: "clinical_trials", label: "Clinical trial search" },
   { task: "code", label: "Code / technical Q&A" },
   { task: "news", label: "Recent news" },
   { task: "financial", label: "Financial filings / economic data" },
@@ -89,6 +91,7 @@ const CAPABILITY_COLUMNS: { column: string; cells: Record<string, string> }[] = 
   { column: "Web", cells: { web_search: "Yes" } },
   { column: "Academic", cells: { academic: "Yes" } },
   { column: "Books", cells: { books: "Yes" } },
+  { column: "Trials", cells: { clinical_trials: "Yes" } },
   { column: "Code", cells: { code: "Yes" } },
   { column: "Encyclopedia", cells: { definition: "Defs", structured_fact: "Facts", location: "Geo", encyclopedia: "Yes" } },
   { column: "News", cells: { news: "Yes" } },
@@ -155,8 +158,8 @@ export function writeProviderMap(config: Config): string {
   lines.push("");
   lines.push("## Provider Capabilities");
   lines.push("");
-  lines.push("| Provider | Web | Academic | Books | Code | Encyclopedia | News | Archive | Fetch | Citation | Key required |");
-  lines.push("|----------|-----|----------|-------|------|-------------|------|---------|-------|----------|-------------|");
+  lines.push("| Provider | Web | Academic | Books | Trials | Code | Encyclopedia | News | Archive | Fetch | Citation | Key required |");
+  lines.push("|----------|-----|----------|-------|--------|------|-------------|------|---------|-------|----------|-------------|");
 
   for (const [slug, provider] of Object.entries(config.providers)) {
     if (PROVIDER_EXCLUSIONS.has(slug)) continue;

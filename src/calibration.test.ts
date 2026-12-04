@@ -53,6 +53,7 @@ const SHIPPED_WEIGHTS = {
   definition: 1.0,
   location: 1.0,
   book: 1.0,
+  clinical_trial: 1.0,
   code: 0.9,
   semantic: 0.9,
   synthesis: 0.9,

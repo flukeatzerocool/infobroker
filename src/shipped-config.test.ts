@@ -78,3 +78,16 @@ describe("books task type dispatch (REQ-020a, REQ-070)", () => {
     expect(shippedConfig().providers.open_library.capabilities).toContain("books");
   });
 });
+
+// REQ-020a/REQ-070: trial lookups route to the keyless registry first and fall
+// back to the general-web primary. The capability is what makes the dispatch
+// entry real.
+describe("clinical_trials task type dispatch (REQ-020a, REQ-070)", () => {
+  it("routes clinical trials to ClinicalTrials.gov then DuckDuckGo", () => {
+    expect(shippedConfig().dispatch.clinical_trials).toEqual(["clinical_trials", "duckduckgo"]);
+  });
+
+  it("declares the clinical_trials capability on ClinicalTrials.gov", () => {
+    expect(shippedConfig().providers.clinical_trials.capabilities).toContain("clinical_trials");
+  });
+});

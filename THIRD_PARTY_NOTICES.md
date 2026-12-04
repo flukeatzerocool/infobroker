@@ -44,6 +44,13 @@ to those terms even when Infobroker normalises it:
   no new rights over the database, but existing rights may apply to some
   contributions; infobroker reads metadata only and never book text. Commercial
   use is conditional on low volume, and bulk use is excluded.
+- **ClinicalTrials.gov** is a U.S. Government trial registry. The NLM terms
+  require attribution to ClinicalTrials.gov, current data, a stated processing
+  date, and no proprietary claim over the database, and warn that some records
+  may carry third-party copyright outside the United States. Infobroker reads
+  summary `/studies` records only, links to each live study page, and displays
+  the record's last-update date; no subject-level data, documents, or bulk
+  download are read. Commercial use is conditional on those terms.
 - **GDELT**, **SEC EDGAR**, **Hacker News**, **GitHub**, **Tavily**, **Jina
   Reader**, **Wiby**, and **SearXNG** remain subject to their own terms. A
   self-hosted SearXNG forwards queries to the upstream engines its operator

@@ -757,6 +757,27 @@
         "https://openlibrary.org/works/OL27502W",
         "https://openlibrary.org/works/OL27510W"
       ]
+    },
+    "clinical-trials-alzheimer": {
+      "query": "recruiting clinical trials for Alzheimer's disease",
+      "relevant": [
+        {
+          "url": "https://clinicaltrials.gov/study/NCT05509387",
+          "grade": 2
+        },
+        {
+          "url": "https://clinicaltrials.gov/study/NCT00646269",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://clinicaltrials.gov/study/NCT06247345",
+        "https://clinicaltrials.gov/study/NCT02119546",
+        "https://clinicaltrials.gov/study/NCT00523666",
+        "https://clinicaltrials.gov/study/NCT05207397",
+        "https://clinicaltrials.gov/study/NCT06355973",
+        "https://clinicaltrials.gov/study/NCT05827094"
+      ]
     }
   }
 }

@@ -27,6 +27,7 @@ export const SEARCHABLE_TASK_TYPES = [
   "location",
   "academic",
   "books",
+  "clinical_trials",
   "code",
   "news",
   "archive",
@@ -163,6 +164,24 @@ export const TASK_TYPE_SIGNALS: Record<SearchableTaskType, Signal[]> = {
     { keyword: "fiction", weight: 1 },
     { keyword: "nonfiction", weight: 2 },
   ],
+  clinical_trials: [
+    { keyword: "clinical trial", weight: 2 },
+    { keyword: "clinical trials", weight: 2 },
+    { keyword: "clinical study", weight: 2 },
+    { keyword: "clinicaltrials.gov", weight: 3 },
+    { keyword: "trial registry", weight: 2 },
+    { keyword: "nct number", weight: 3 },
+    { keyword: "interventional study", weight: 2 },
+    { keyword: "recruiting trial", weight: 2 },
+    { keyword: "recruiting trials", weight: 2 },
+    { keyword: "randomized controlled trial", weight: 2 },
+    { keyword: "randomised controlled trial", weight: 2 },
+    { keyword: "placebo-controlled trial", weight: 2 },
+    { keyword: "phase 1 trial", weight: 2 },
+    { keyword: "phase 2 trial", weight: 2 },
+    { keyword: "phase 3 trial", weight: 2 },
+    { keyword: "phase 4 trial", weight: 2 },
+  ],
   code: [
     { keyword: "code", weight: 1 },
     { keyword: "programming", weight: 2 },
@@ -222,7 +241,7 @@ export const MIN_SIGNAL_SCORE = 2;
 // subject area. Routing a person's name to a geocoder is the failure this
 // prevents, and the LSA score gives no warning (it scored location 1.00 for a
 // biography query). Narrow chains need a literal signal (REQ-020a).
-const NARROW_CHAINS = new Set<string>(["location", "structured_fact", "financial", "definition", "code", "academic", "books"]);
+const NARROW_CHAINS = new Set<string>(["location", "structured_fact", "financial", "definition", "code", "academic", "books", "clinical_trials"]);
 
 // A DOI (10.NNNN/suffix), an author–year citation ("Smith 2020",
 // "Smith et al., 2020"), or a cited work title ("Mazer "Donald Trump Shoots
@@ -238,6 +257,10 @@ const AUTHOR_YEAR_RE =
   /(?<![\p{L}\p{N}])(?<!\p{Lu}[\p{L}'’-]*\s)\p{Lu}[\p{L}'’-]+\s+(?:et\s+al\.?,?\s+)?(?:19|20)\d{2}\b/u;
 const CITED_WORK_RE = /\b[A-Z][a-z'’-]+\s+["“]([^"”]{12,})["”]/;
 const SCHOLARLY_WEIGHT = 3;
+// An NCT accession is a structured registry identifier: like a DOI, it is
+// decisive on its own for the trial chain.
+const STRUCTURED_ID_WEIGHT = 3;
+const NCT_ACCESSION_RE = /\bNCT\d{8}\b/;
 
 const PHRASE_RE_CACHE = new Map<string, RegExp>();
 
@@ -290,6 +313,13 @@ function scoreType(type: SearchableTaskType, lower: string, raw: string): TypeSc
   if (type === "academic" && (DOI_RE.test(lower) || AUTHOR_YEAR_RE.test(raw) || citedWorkMatches(raw))) {
     score += SCHOLARLY_WEIGHT;
     maxWeight = Math.max(maxWeight, SCHOLARLY_WEIGHT);
+  }
+
+  // An NCT accession names a registry record even when no trial phrase is
+  // present ("NCT05977088").
+  if (type === "clinical_trials" && NCT_ACCESSION_RE.test(raw)) {
+    score += STRUCTURED_ID_WEIGHT;
+    maxWeight = Math.max(maxWeight, STRUCTURED_ID_WEIGHT);
   }
 
   return { type, score: Math.min(score, 5), maxWeight, longest };

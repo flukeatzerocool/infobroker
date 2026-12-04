@@ -45,6 +45,9 @@
 - Open Library joins as a keyless book source with a metadata-only `books`
   chain: Open Library then DuckDuckGo. The register marks commercial use
   conditional and excludes bulk use. (REQ-070, REQ-129)
+- ClinicalTrials.gov joins as a keyless trial-registry source with a
+  `clinical_trials` chain, summary records, and the attribution/currency
+  conditions. (REQ-003, REQ-070, REQ-129)
 
 ### Search behaviour
 

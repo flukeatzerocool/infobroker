@@ -1,19 +1,19 @@
 {
   "version": 3,
-  "reason": "add books task type for Open Library pilot; corpus 42 to 43",
+  "reason": "add clinical_trials task type for the ClinicalTrials.gov pilot; corpus 43 to 44",
   "k": 5,
-  "corpus": 43,
+  "corpus": 44,
   "reconciled": {
-    "mean_precision": 0.452,
-    "mean_recall": 0.965,
-    "mrr": 0.93,
-    "ndcg": 0.905
+    "mean_precision": 0.451,
+    "mean_recall": 0.966,
+    "mrr": 0.932,
+    "ndcg": 0.906
   },
   "raw": {
-    "mean_precision": 0.374,
-    "mean_recall": 0.791,
-    "mrr": 0.556,
-    "ndcg": 0.55
+    "mean_precision": 0.375,
+    "mean_recall": 0.795,
+    "mrr": 0.566,
+    "ndcg": 0.56
   },
   "by_task_type": {
     "academic": {
@@ -53,6 +53,21 @@
         "mean_recall": 1,
         "mrr": 1,
         "ndcg": 1
+      },
+      "raw": {
+        "mean_precision": 0.4,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 1
+      }
+    },
+    "clinical_trials": {
+      "corpus": 1,
+      "reconciled": {
+        "mean_precision": 0.4,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 0.964
       },
       "raw": {
         "mean_precision": 0.4,
@@ -705,6 +720,16 @@
       "recall_at_k": 1,
       "mrr": 1,
       "ndcg_at_k": 1,
+      "returned": 8,
+      "relevant": 2
+    },
+    {
+      "id": "clinical-trials-alzheimer",
+      "task_type": "clinical_trials",
+      "precision_at_k": 0.4,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 0.9639404333166532,
       "returned": 8,
       "relevant": 2
     }

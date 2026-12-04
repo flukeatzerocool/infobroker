@@ -293,6 +293,18 @@
       "priority": 15,
       "timeout": 15000
     },
+    "clinical_trials": {
+      "tier": "free_http",
+      "capabilities": [
+        "clinical_trials"
+      ],
+      "rate_limit": {
+        "per_second": 1
+      },
+      "enabled": true,
+      "priority": 15,
+      "timeout": 15000
+    },
     "tavily": {
       "tier": "keyed_http",
       "capabilities": [
@@ -372,6 +384,10 @@
     ],
     "books": [
       "open_library",
+      "duckduckgo"
+    ],
+    "clinical_trials": [
+      "clinical_trials",
       "duckduckgo"
     ],
     "code": [
@@ -516,6 +532,7 @@
         "definition": 1.0,
         "location": 1.0,
         "book": 1.0,
+        "clinical_trial": 1.0,
         "code": 0.9,
         "semantic": 0.9,
         "synthesis": 0.9,

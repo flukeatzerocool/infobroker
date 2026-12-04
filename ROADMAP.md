@@ -23,7 +23,7 @@
 
 ## Licence-compliant academic and vertical pilots
 
-- Pilot ClinicalTrials.gov (medical) and Wikiquote/Wikisource (reference); OpenFDA is rejected on URL identity (D-165) and recorded in the register.
+- Pilot Wikiquote/Wikisource (reference); OpenFDA is rejected on URL identity (D-165), and ClinicalTrials.gov is adopted (D-166).
 - Add one adapter per pilot, each with a licence row in the third-party register; DataCite and Unpaywall only after their terms are verified.
 
 **Trigger:** starts after the licence-compliance increments land; closes when each pilot is adopted or rejected in the register.

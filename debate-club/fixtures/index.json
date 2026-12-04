@@ -15,7 +15,8 @@
     "api.openaire.eu",
     "doaj.org",
     "api.opencitations.net",
-    "openlibrary.org"
+    "openlibrary.org",
+    "clinicaltrials.gov"
   ],
   "entries": [
     {
@@ -448,6 +449,16 @@
         "content-type": "application/json"
       },
       "body": "{\"numFound\":1,\"docs\":[{\"key\":\"/works/OL1W\",\"title\":\"The Lord of the Rings\",\"author_name\":[\"J.R.R. Tolkien\"],\"first_publish_year\":1954}]}"
+    },
+    {
+      "host": "clinicaltrials.gov",
+      "method": "GET",
+      "path_regex": "^/api/v2/studies$",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"studies\":[{\"protocolSection\":{\"identificationModule\":{\"nctId\":\"NCT05509387\",\"briefTitle\":\"Investigating if a Stronger tDCS Intensity is More Effective for Improving Naming Ability in People Living With Alzheimer's Disease\"},\"statusModule\":{\"overallStatus\":\"RECRUITING\",\"lastUpdatePostDateStruct\":{\"date\":\"2024-08-13\"}},\"sponsorCollaboratorsModule\":{\"leadSponsor\":{\"name\":\"Baycrest\"}},\"conditionsModule\":{\"conditions\":[\"Alzheimer Disease\"]},\"designModule\":{\"studyType\":\"INTERVENTIONAL\",\"phases\":[\"NA\"],\"enrollmentInfo\":{\"count\":42}}}}]}"
     }
   ]
 }

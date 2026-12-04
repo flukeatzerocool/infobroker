@@ -16,6 +16,7 @@ dispatch chain, falling back in order.
 | Location / place lookup | OpenStreetMap | Wikipedia | DuckDuckGo |
 | Academic paper search | Semantic Scholar | arXiv | OpenAlex, Europe PMC, Crossref, OpenAIRE, DOAJ |
 | Book search | Open Library | DuckDuckGo | — |
+| Clinical trial search | ClinicalTrials.gov | DuckDuckGo | — |
 | Code / technical Q&A | Stack Exchange | GitHub | DuckDuckGo |
 | Recent news | DuckDuckGo | GDELT | Hacker News |
 | Financial filings / economic data | SEC EDGAR | World Bank | DuckDuckGo |
@@ -27,32 +28,33 @@ dispatch chain, falling back in order.
 
 ## Provider Capabilities
 
-| Provider | Web | Academic | Books | Code | Encyclopedia | News | Archive | Fetch | Citation | Key required |
-|----------|-----|----------|-------|------|-------------|------|---------|-------|----------|-------------|
-| DuckDuckGo | Yes | — | — | — | — | — | — | — | — | No |
-| Jina Reader | — | — | — | — | — | — | — | Yes | — | No |
-| Wikipedia | — | — | — | — | Yes | — | — | — | — | No |
-| Wiktionary | — | — | — | — | Defs | — | — | — | — | No |
-| Wikidata | — | — | — | — | Facts | — | — | — | — | No |
-| OpenStreetMap | — | — | — | — | Geo | — | — | — | — | No |
-| Internet Archive | — | — | — | — | — | — | Yes | — | — | No |
-| arXiv | — | Yes | — | — | — | — | — | — | — | No |
-| Semantic Scholar | — | Yes | — | — | — | — | — | — | — | No* |
-| Stack Exchange | — | — | — | Yes | — | — | — | — | — | No* |
-| GitHub | — | — | — | Yes | — | — | — | — | — | No* |
-| Wiby | Yes | — | — | — | — | — | — | — | — | No |
-| OpenAlex | — | Yes | — | — | — | — | — | — | — | No |
-| Europe PMC | — | Yes | — | — | — | — | — | — | — | No |
-| Crossref | — | Yes | — | — | — | — | — | — | — | No |
-| OpenAIRE | — | Yes | — | — | — | — | — | — | — | No |
-| DOAJ | — | Yes | — | — | — | — | — | — | — | No |
-| OpenCitations | — | — | — | — | — | — | — | — | Yes | No |
-| Hacker News | — | — | — | — | — | Yes | — | — | — | No |
-| GDELT | — | — | — | — | — | Yes | — | — | — | No |
-| SEC EDGAR | — | — | — | — | — | — | — | — | — | No |
-| World Bank | — | — | — | — | — | — | — | — | — | No |
-| Open Library | — | — | Yes | — | — | — | — | — | — | No |
-| Tavily | — | — | — | — | — | — | — | — | — | Yes |
-| SearXNG | Yes | — | — | — | — | — | — | — | — | No* |
+| Provider | Web | Academic | Books | Trials | Code | Encyclopedia | News | Archive | Fetch | Citation | Key required |
+|----------|-----|----------|-------|--------|------|-------------|------|---------|-------|----------|-------------|
+| DuckDuckGo | Yes | — | — | — | — | — | — | — | — | — | No |
+| Jina Reader | — | — | — | — | — | — | — | — | Yes | — | No |
+| Wikipedia | — | — | — | — | — | Yes | — | — | — | — | No |
+| Wiktionary | — | — | — | — | — | Defs | — | — | — | — | No |
+| Wikidata | — | — | — | — | — | Facts | — | — | — | — | No |
+| OpenStreetMap | — | — | — | — | — | Geo | — | — | — | — | No |
+| Internet Archive | — | — | — | — | — | — | — | Yes | — | — | No |
+| arXiv | — | Yes | — | — | — | — | — | — | — | — | No |
+| Semantic Scholar | — | Yes | — | — | — | — | — | — | — | — | No* |
+| Stack Exchange | — | — | — | — | Yes | — | — | — | — | — | No* |
+| GitHub | — | — | — | — | Yes | — | — | — | — | — | No* |
+| Wiby | Yes | — | — | — | — | — | — | — | — | — | No |
+| OpenAlex | — | Yes | — | — | — | — | — | — | — | — | No |
+| Europe PMC | — | Yes | — | — | — | — | — | — | — | — | No |
+| Crossref | — | Yes | — | — | — | — | — | — | — | — | No |
+| OpenAIRE | — | Yes | — | — | — | — | — | — | — | — | No |
+| DOAJ | — | Yes | — | — | — | — | — | — | — | — | No |
+| OpenCitations | — | — | — | — | — | — | — | — | — | Yes | No |
+| Hacker News | — | — | — | — | — | — | Yes | — | — | — | No |
+| GDELT | — | — | — | — | — | — | Yes | — | — | — | No |
+| SEC EDGAR | — | — | — | — | — | — | — | — | — | — | No |
+| World Bank | — | — | — | — | — | — | — | — | — | — | No |
+| Open Library | — | — | Yes | — | — | — | — | — | — | — | No |
+| ClinicalTrials.gov | — | — | — | Yes | — | — | — | — | — | — | No |
+| Tavily | — | — | — | — | — | — | — | — | — | — | Yes |
+| SearXNG | Yes | — | — | — | — | — | — | — | — | — | No* |
 
 \* No key required for baseline access (rate-limited); key increases quota.

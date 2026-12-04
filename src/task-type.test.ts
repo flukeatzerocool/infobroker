@@ -111,6 +111,17 @@ describe("classifyTaskType (REQ-020a)", () => {
     expect(classifyTaskType("paper")).toBe("general_web");
   });
 
+  // REQ-020a: a literal trial signal selects the registry chain; the
+  // polysemous "court trial" stays on general_web.
+  it("routes trial lookups to the clinical_trials chain", () => {
+    expect(classifyTaskType("recruiting clinical trials for Alzheimer's disease")).toBe("clinical_trials");
+    expect(classifyTaskType("NCT05977088")).toBe("clinical_trials");
+    expect(classifyTaskType("randomized controlled trial of aspirin")).toBe("clinical_trials");
+    expect(classifyTaskType("clinical trial results")).toBe("clinical_trials");
+    expect(classifyTaskType("court trial in London")).toBe("general_web");
+    expect(classifyTaskType("paper")).toBe("general_web");
+  });
+
   // REQ-020a confidence-floor: one generic token is not enough evidence.
   it("keeps general_web when only a generic signal matches", () => {
     expect(MIN_SIGNAL_SCORE).toBe(2);
@@ -135,7 +146,7 @@ describe("classifyTaskType (REQ-020a)", () => {
       expect(resolved.error?.remediation).toContain("academic");
     }
     expect(isSearchableTaskType("content_fetch")).toBe(false);
-    expect(SEARCHABLE_TASK_TYPES).toHaveLength(15);
+    expect(SEARCHABLE_TASK_TYPES).toHaveLength(16);
   });
 
   it("falls back to semantic similarity when no keyword matches", () => {
@@ -169,6 +180,12 @@ describe("classifyTaskType (REQ-020a)", () => {
     const booksIndex = Object.keys(TASK_TYPE_KEYWORDS).indexOf("books");
     const booksRanker: Ranker = () => [{ index: booksIndex, score: 0.99 }];
     expect(classifyTaskType("stories of the sea", booksRanker)).toBe("general_web");
+
+    // A registry chain is narrow too: a semantic-only trial probe must not
+    // select it, however confident the ranker.
+    const trialsIndex = Object.keys(TASK_TYPE_KEYWORDS).indexOf("clinical_trials");
+    const trialsRanker: Ranker = () => [{ index: trialsIndex, score: 0.99 }];
+    expect(classifyTaskType("metformin", trialsRanker)).toBe("general_web");
   });
 
   it("keeps the general_web default when semantic similarity is below the bar", () => {

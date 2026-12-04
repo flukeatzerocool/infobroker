@@ -118,7 +118,7 @@ README DESIGN:
 
 Infobroker is a multi-provider MCP server that unifies web search,
 structured knowledge, academic, archive, and content-extraction APIs
-behind a single tool surface. Twenty-three zero-config providers ship in the
+behind a single tool surface. Twenty-four zero-config providers ship in the
 box — search the web, look up facts, fetch articles — with nothing to
 configure. Two more providers unlock with an API key or self-hosting.
 A built-in corroboration engine cross-references independent sources to
@@ -215,7 +215,7 @@ Requirements: Node.js 24+.
 
 ## MCP Server
 
-Your research backend. Seven tools, twenty-five providers, one
+Your research backend. Seven tools, twenty-six providers, one
 corroboration engine. The complete feature inventory is documented in the
 [feature taxonomy](infobroker.md#d-appendix-feature-taxonomy) in the
 spec. Each tool and requirement has exactly one home there, and each area's
@@ -482,7 +482,7 @@ documented answers.
 
 ## Providers
 
-Twenty-five providers. Twenty-three work with zero configuration.
+Twenty-six providers. Twenty-four work with zero configuration.
 
 | Provider | Tier | Type | Key Required |
 |----------|------|------|-------------|
@@ -494,6 +494,7 @@ Twenty-five providers. Twenty-three work with zero configuration.
 | OpenStreetMap | Free HTTP | Geocoding | No |
 | Internet Archive | Free HTTP | Historical | No |
 | Open Library | Free HTTP | Books | No |
+| ClinicalTrials.gov | Free HTTP | Clinical trials | No |
 | arXiv | Free HTTP | Academic | No |
 | Semantic Scholar | Free HTTP | Academic | Optional |
 | Stack Exchange | Free HTTP | Code Q&A | Optional |
@@ -862,9 +863,9 @@ chain exhausts, the server retries the `general_web` chain before failing.
 
 | Tool name | What you're used to | How Infobroker differs |
 |-----------|--------------------|-----------------------|
-| Built-in `websearch` / `webfetch` | One search engine, one fetch mode, no configuration, no visibility into what backend is used | Twenty-three zero-config providers with a unified tool surface. Choose the right source for each task. Fall back automatically on failure. See every provider's status and quota. |
+| Built-in `websearch` / `webfetch` | One search engine, one fetch mode, no configuration, no visibility into what backend is used | Twenty-four zero-config providers with a unified tool surface. Choose the right source for each task. Fall back automatically on failure. See every provider's status and quota. |
 | Raw API calls | Manual HTTP requests, per-provider auth, per-provider response parsing, no fallback, no quota tracking | One interface for every provider. API keys configured once. Results normalized to a common shape. Rate limits and quota tracked automatically. |
-| Dedicated search APIs | Pay-per-query, vendor lock-in, opaque routing | Free-first design. DuckDuckGo, Wikipedia, and twenty-one other providers work with zero configuration. Tavily on its free tier is the optional upgrade path. A self-hosted SearXNG to keep the front door on your own machine. |
+| Dedicated search APIs | Pay-per-query, vendor lock-in, opaque routing | Free-first design. DuckDuckGo, Wikipedia, and twenty-two other providers work with zero configuration. Tavily on its free tier is the optional upgrade path. A self-hosted SearXNG to keep the front door on your own machine. |
 | Other search MCP servers | Single-provider focus, no fallback, no corroboration, no writing pipeline | Multi-provider with automatic fallback. Corroboration engine cross-references independent sources. Bundled writing skills transform research into finished documents. |
 | AI with built-in search | The model picks the search engine, serves stale cache, no reproducibility | You control the provider chain. Queries are reproducible. Fallback behavior is visible. The corroboration engine verifies facts across independent sources. |
 

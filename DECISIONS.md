@@ -2,6 +2,36 @@
 
 ## Active Decisions
 
+### D-166: ClinicalTrials.gov Is Adopted as a Summary-Only Trial Registry (2026-12-03)
+
+The ClinicalTrials.gov medical pilot is adopted with conditions. The registry
+joins as a keyless `free_http` provider whose only capability is
+`clinical_trials` and whose only read is the v2 `/studies` summary endpoint. A
+new `clinical_trials` task type routes to `clinical_trials` then `duckduckgo`;
+literal trial signals and an `NCT########` accession select it, while the
+polysemous "court trial" stays on general web. The NLM terms are conditions,
+not a public-domain dedication: the user must attribute ClinicalTrials.gov,
+keep the data current, clearly display the date the data were processed, and
+state any modifications; must not assert proprietary rights in the database or
+use extracted email addresses for marketing; and is warned that the data carry
+an international copyright outside the United States and that some records may
+be subject to third-party copyright. The adapter satisfies the terms with
+summary metadata only, a live link to each `/study/NCT...` page, the record's
+last-update date as the processing date, the attribution and terms pointer on
+every result, and no bulk download. The study URL is fixed to
+`clinicaltrials.gov/study/<NCT id>` even when the API base is overridden, so an
+API mirror cannot change the canonical citation; the identifier is in the path,
+so the URL-identity rule fixed in D-160 and applied in D-165 holds. Results
+carry `source_type: "clinical_trial"`, weighted 1.0 with academic and
+encyclopedia metadata. The API publishes no numeric rate limit, so the adapter
+keeps a conservative one request per second and a 15-second timeout rather than
+inventing a ceiling. Rollback: `git revert` the single commit removes the
+adapter, config entry, task type, retrieval and KB-sufficiency cases, register
+row, generated references, and documentation together; no schema, stored KB,
+credential, or release surface changes, and
+`providers.clinical_trials.enabled: false` in `config.local.json` disables it
+without a revert.
+
 ### D-165: The OpenFDA Pilot Is Rejected on URL Identity (2026.12.03)
 
 The OpenFDA health pilot was evaluated and rejected. Its canonical result URLs
