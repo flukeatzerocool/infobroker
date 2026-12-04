@@ -28,4 +28,5 @@ export const REGISTERED_PROVIDER_SLUGS: readonly string[] = [
   "gdelt",
   "sec_edgar",
   "world_bank",
+  "open_library",
 ];

@@ -13,6 +13,7 @@ import { provider as arxiv } from "./arxiv.js";
 import { provider as semanticScholar } from "./semantic_scholar.js";
 import { provider as openalex } from "./openalex.js";
 import { provider as crossref } from "./crossref.js";
+import { provider as openLibrary } from "./open_library.js";
 
 function lastUrl(): string {
   return mockFetch.mock.calls.at(-1)![0] as string;
@@ -51,5 +52,12 @@ describe("provider pagination (REQ-020d)", () => {
     mockFetch.mockImplementation(async () => new Response(JSON.stringify({ message: { items: [] } }), { status: 200 }));
     await crossref.search("page probe", { page: 2, max_results: 10 });
     expect(lastUrl()).toContain("offset=10");
+  });
+
+  it("open library sends page and limit", async () => {
+    mockFetch.mockImplementation(async () => new Response(JSON.stringify({ numFound: 0, docs: [] }), { status: 200 }));
+    await openLibrary.search("page probe", { page: 2, max_results: 10 });
+    expect(lastUrl()).toContain("page=2");
+    expect(lastUrl()).toContain("limit=10");
   });
 });

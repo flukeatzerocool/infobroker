@@ -65,3 +65,16 @@ describe("shipped rate limits and dispatch order (REQ-030, REQ-031)", () => {
     expect(chain.indexOf("searxng")).toBeLessThan(chain.indexOf("duckduckgo"));
   });
 });
+
+// REQ-020a/REQ-070: book lookups route to the keyless book provider first and
+// fall back to the general-web primary. The capability is what makes the
+// dispatch entry real.
+describe("books task type dispatch (REQ-020a, REQ-070)", () => {
+  it("routes books to Open Library then DuckDuckGo", () => {
+    expect(shippedConfig().dispatch.books).toEqual(["open_library", "duckduckgo"]);
+  });
+
+  it("declares the books capability on Open Library", () => {
+    expect(shippedConfig().providers.open_library.capabilities).toContain("books");
+  });
+});

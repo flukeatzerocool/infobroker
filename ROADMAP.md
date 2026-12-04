@@ -23,7 +23,7 @@
 
 ## Licence-compliant academic and vertical pilots
 
-- Pilot Open Library (books), OpenFDA (health), ClinicalTrials.gov (medical), and Wikiquote/Wikisource (reference).
+- Pilot OpenFDA (health), ClinicalTrials.gov (medical), and Wikiquote/Wikisource (reference).
 - Add one adapter per pilot, each with a licence row in the third-party register; DataCite and Unpaywall only after their terms are verified.
 
 **Trigger:** starts after the licence-compliance increments land; closes when each pilot is adopted or rejected in the register.

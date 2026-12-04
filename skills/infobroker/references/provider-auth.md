@@ -27,5 +27,6 @@ Generated from `config.json`. Do not edit manually.
 | gdelt | free_http | None | — |
 | sec_edgar | free_http | None | — |
 | world_bank | free_http | None | — |
+| open_library | free_http | None | — |
 | tavily | keyed_http | API key | `INFOBROKER_TAVILY_API_KEY` |
 | searxng | self_hosted_http | Instance URL | `INFOBROKER_SEARXNG_URL` |

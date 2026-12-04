@@ -1,19 +1,19 @@
 {
   "version": 3,
-  "reason": "add the two observed search-misroute cases (R16); corpus 40 to 42",
+  "reason": "add books task type for Open Library pilot; corpus 42 to 43",
   "k": 5,
-  "corpus": 42,
+  "corpus": 43,
   "reconciled": {
-    "mean_precision": 0.453,
-    "mean_recall": 0.964,
-    "mrr": 0.929,
-    "ndcg": 0.903
+    "mean_precision": 0.452,
+    "mean_recall": 0.965,
+    "mrr": 0.93,
+    "ndcg": 0.905
   },
   "raw": {
-    "mean_precision": 0.373,
-    "mean_recall": 0.786,
-    "mrr": 0.545,
-    "ndcg": 0.539
+    "mean_precision": 0.374,
+    "mean_recall": 0.791,
+    "mrr": 0.556,
+    "ndcg": 0.55
   },
   "by_task_type": {
     "academic": {
@@ -44,6 +44,21 @@
         "mean_recall": 0.833,
         "mrr": 0.667,
         "ndcg": 0.602
+      }
+    },
+    "books": {
+      "corpus": 1,
+      "reconciled": {
+        "mean_precision": 0.4,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 1
+      },
+      "raw": {
+        "mean_precision": 0.4,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 1
       }
     },
     "code": {
@@ -681,6 +696,16 @@
       "mrr": 1,
       "ndcg_at_k": 1,
       "returned": 4,
+      "relevant": 2
+    },
+    {
+      "id": "open-library-tolkien",
+      "task_type": "books",
+      "precision_at_k": 0.4,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1,
+      "returned": 8,
       "relevant": 2
     }
   ]

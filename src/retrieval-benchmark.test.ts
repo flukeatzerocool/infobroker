@@ -108,7 +108,7 @@ describe("retrieval corpus covers every search task type (REQ-130)", () => {
   const taskTypes = Object.keys(shipped.dispatch).filter((type) => type !== "content_fetch");
 
   it("gives every search task type at least one wide case", () => {
-    expect(taskTypes.length).toBe(14);
+    expect(taskTypes.length).toBe(15);
     expect(coverageGaps(fixture.queries, taskTypes)).toEqual([]);
   });
 

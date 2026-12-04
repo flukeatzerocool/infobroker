@@ -27,6 +27,7 @@ export const SUPPORTED_OPTIONS: Record<
   hacker_news: { time_range: true },
   sec_edgar: { time_range: true },
   tavily: { time_range: true },
+  open_library: { page: true, language: true },
 };
 
 export function ignoredParams(

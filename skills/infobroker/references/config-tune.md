@@ -107,13 +107,14 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 
 ## Dispatch chain ordering
 
-The shipped `academic`, `news`, and `privacy_critical` chains are ordered by
+The shipped `academic`, `books`, `news`, and `privacy_critical` chains are ordered by
 source quality, not by cost. A `config.local.json` array replaces a chain
 wholesale; `dispatch_append` adds slugs to the end of one.
 
 | Chain | Shipped order | Why |
 |-------|---------------|-----|
 | `academic` | semantic_scholar, arxiv, openalex, europe_pmc, crossref, openaire, doaj | Semantic Scholar carries cross-publisher coverage and a citation graph; arXiv serves preprints; OpenAlex, Europe PMC, and Crossref are keyless metadata indexes ordered from broadest to most specialised (open metadata, biomedical, DOI registrations); OpenAIRE adds a research graph of publications and datasets, and DOAJ open-access journal articles. |
+| `books` | open_library, duckduckgo | Open Library returns catalogue metadata for a book, edition, author, or ISBN; DuckDuckGo is the general-web fallback when the catalogue has no match. |
 | `news` | duckduckgo, gdelt, hacker_news | DuckDuckGo has the freshest index with snippets and time filters; GDELT adds global event coverage on a lag and headline-only records; Hacker News is tech-scoped discussion. |
 | `privacy_critical` | searxng, duckduckgo | A self-hosted SearXNG receives each query first and forwards it to its configured upstream engines, so it keeps the search path on infrastructure you operate but does not keep queries local unless those engines are disabled; DuckDuckGo resells and forwards upstream. SearXNG is disabled by default and dropped from the chain until `INFOBROKER_SEARXNG_URL` is set, so an unconfigured install starts at DuckDuckGo. |
 

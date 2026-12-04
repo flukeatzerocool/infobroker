@@ -42,6 +42,9 @@
 - OpenCitations joins as a keyless CC0 citation source for DOI snowball
   enrichment; its citations and references merge with Semantic Scholar,
   deduplicated by URL. (REQ-070, REQ-129)
+- Open Library joins as a keyless book source with a metadata-only `books`
+  chain: Open Library then DuckDuckGo. The register marks commercial use
+  conditional and excludes bulk use. (REQ-070, REQ-129)
 
 ### Search behaviour
 

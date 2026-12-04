@@ -14,7 +14,8 @@
     "web.archive.org",
     "api.openaire.eu",
     "doaj.org",
-    "api.opencitations.net"
+    "api.opencitations.net",
+    "openlibrary.org"
   ],
   "entries": [
     {
@@ -437,6 +438,16 @@
         "content-type": "application/json"
       },
       "body": "{\"total\":1,\"results\":[{\"bibjson\":{\"title\":\"Retrieval Augmented Generation: A Survey\",\"year\":\"2023\",\"author\":[{\"name\":\"Alan Turing\"}],\"journal\":{\"title\":\"Fixture Open Journal\"},\"identifier\":[{\"type\":\"doi\",\"id\":\"10.2000/doaj\"}],\"link\":[{\"url\":\"https://example.org/doaj-rag\"}]}}]}"
+    },
+    {
+      "host": "openlibrary.org",
+      "method": "GET",
+      "path_regex": "^/search\\.json$",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"numFound\":1,\"docs\":[{\"key\":\"/works/OL1W\",\"title\":\"The Lord of the Rings\",\"author_name\":[\"J.R.R. Tolkien\"],\"first_publish_year\":1954}]}"
     }
   ]
 }

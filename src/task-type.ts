@@ -26,6 +26,7 @@ export const SEARCHABLE_TASK_TYPES = [
   "financial",
   "location",
   "academic",
+  "books",
   "code",
   "news",
   "archive",
@@ -147,6 +148,21 @@ export const TASK_TYPE_SIGNALS: Record<SearchableTaskType, Signal[]> = {
     { keyword: "pubmed", weight: 2 },
     { keyword: "doi", weight: 2 },
   ],
+  books: [
+    { keyword: "book", weight: 1 },
+    { keyword: "books", weight: 1 },
+    { keyword: "novel", weight: 2 },
+    { keyword: "isbn", weight: 3 },
+    { keyword: "open library", weight: 3 },
+    { keyword: "book by", weight: 3 },
+    { keyword: "books by", weight: 3 },
+    { keyword: "book about", weight: 2 },
+    { keyword: "books about", weight: 2 },
+    { keyword: "reading list", weight: 2 },
+    { keyword: "first edition", weight: 2 },
+    { keyword: "fiction", weight: 1 },
+    { keyword: "nonfiction", weight: 2 },
+  ],
   code: [
     { keyword: "code", weight: 1 },
     { keyword: "programming", weight: 2 },
@@ -206,7 +222,7 @@ export const MIN_SIGNAL_SCORE = 2;
 // subject area. Routing a person's name to a geocoder is the failure this
 // prevents, and the LSA score gives no warning (it scored location 1.00 for a
 // biography query). Narrow chains need a literal signal (REQ-020a).
-const NARROW_CHAINS = new Set<string>(["location", "structured_fact", "financial", "definition", "code", "academic"]);
+const NARROW_CHAINS = new Set<string>(["location", "structured_fact", "financial", "definition", "code", "academic", "books"]);
 
 // A DOI (10.NNNN/suffix), an author–year citation ("Smith 2020",
 // "Smith et al., 2020"), or a cited work title ("Mazer "Donald Trump Shoots

@@ -2,6 +2,26 @@
 
 ## Active Decisions
 
+### D-164: Open Library Joins as a Metadata-Only Book Source (2026-12-03)
+
+Open Library joins as a keyless `free_http` provider whose only capability is
+`books` and whose only read is the Search API. A new `books` task type routes
+to `open_library` then `duckduckgo`; literal book signals (author lists, ISBN,
+first-edition phrasing, novel/fiction) select it, while the polysemous "book a
+flight" stays on general web. The adapter returns catalogue metadata — work
+URL, title, authors, first publish year, publisher, edition count, ISBN — on
+`source_type: "book"` weighted at 1.0, and never reads work text, covers, or
+full text. The licence position is conditional: the Internet Archive asserts
+no new rights over the database but warns that existing rights may apply to
+some contributions, so the register row marks commercial use conditional and
+excludes bulk use. The adapter is throttled to one request per second (the
+unidentified limit) with a 15-second timeout and an identifying shared
+User-Agent. Rollback: `git revert` the single commit removes the adapter,
+config entry, task type, retrieval and KB-sufficiency cases, register row,
+generated references, and documentation together; no schema, stored KB,
+credential, or release surface changes, and `providers.open_library.enabled:
+false` in `config.local.json` disables it without a revert.
+
 ### D-163: OpenCitations Joins as a CC0 Citation Source (2026-12-03)
 
 OpenCitations Index REST API v2 data is dedicated to the public domain (CC0

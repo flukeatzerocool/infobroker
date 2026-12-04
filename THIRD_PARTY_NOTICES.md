@@ -40,6 +40,10 @@ to those terms even when Infobroker normalises it:
   **Crossref** records carry per-record or per-item licences; infobroker
   copies a licence URL when the provider supplies one and never claims a
   licence the record does not state.
+- **Open Library** is a keyless book catalogue. The Internet Archive asserts
+  no new rights over the database, but existing rights may apply to some
+  contributions; infobroker reads metadata only and never book text. Commercial
+  use is conditional on low volume, and bulk use is excluded.
 - **GDELT**, **SEC EDGAR**, **Hacker News**, **GitHub**, **Tavily**, **Jina
   Reader**, **Wiby**, and **SearXNG** remain subject to their own terms. A
   self-hosted SearXNG forwards queries to the upstream engines its operator

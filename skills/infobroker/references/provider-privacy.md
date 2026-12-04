@@ -17,6 +17,7 @@ Posture is derived from each provider's tier, its declared credential, and its r
 | internet_archive | free_http | origin provider | unknown | none | no |  |
 | jina | free_http | origin provider | unknown | none | no |  |
 | native_fetch | builtin | origin provider | unknown | none | no |  |
+| open_library | free_http | origin provider | unknown | none | no |  |
 | openaire | free_http | origin provider | unknown | none | no |  |
 | openalex | free_http | origin provider | unknown | none | no |  |
 | opencitations | free_http | origin provider | unknown | none | no |  |

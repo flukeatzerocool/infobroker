@@ -2562,6 +2562,80 @@
           "snippet": "The spring seminar schedule lists talks on statistics, genomics, and computational biology."
         }
       ]
+    },
+    {
+      "id": "open-library-tolkien",
+      "query": "books by Tolkien Lord of the Rings Hobbit",
+      "language": "en",
+      "task_type": "books",
+      "judgments": [
+        {
+          "url": "https://openlibrary.org/works/OL27448W",
+          "grade": 2
+        },
+        {
+          "url": "https://openlibrary.org/works/OL27455W",
+          "grade": 1
+        }
+      ],
+      "results": [
+        {
+          "title": "The Lord of the Rings",
+          "url": "https://openlibrary.org/works/OL27448W",
+          "snippet": "by J.R.R. Tolkien · first published 1954 · 42 editions · Allen & Unwin · ISBN 9780618640157",
+          "published_date": "1954",
+          "source_type": "book"
+        },
+        {
+          "title": "The Hobbit",
+          "url": "https://openlibrary.org/works/OL27455W",
+          "snippet": "by J.R.R. Tolkien · first published 1937 · 38 editions · George Allen & Unwin · ISBN 9780261102217",
+          "published_date": "1937",
+          "source_type": "book"
+        },
+        {
+          "title": "The Silmarillion",
+          "url": "https://openlibrary.org/works/OL27463W",
+          "snippet": "by J.R.R. Tolkien · first published 1977 · 24 editions · Allen & Unwin · ISBN 9780261102736",
+          "published_date": "1977",
+          "source_type": "book"
+        },
+        {
+          "title": "Unfinished Tales",
+          "url": "https://openlibrary.org/works/OL27471W",
+          "snippet": "by J.R.R. Tolkien · first published 1980 · 18 editions · Allen & Unwin · ISBN 9780261102163",
+          "published_date": "1980",
+          "source_type": "book"
+        },
+        {
+          "title": "The Children of Húrin",
+          "url": "https://openlibrary.org/works/OL27480W",
+          "snippet": "by J.R.R. Tolkien · first published 2007 · 12 editions · HarperCollins · ISBN 9780007246229",
+          "published_date": "2007",
+          "source_type": "book"
+        },
+        {
+          "title": "Beren and Lúthien",
+          "url": "https://openlibrary.org/works/OL27491W",
+          "snippet": "by J.R.R. Tolkien · first published 2017 · 9 editions · HarperCollins · ISBN 9780008214197",
+          "published_date": "2017",
+          "source_type": "book"
+        },
+        {
+          "title": "The Fall of Gondolin",
+          "url": "https://openlibrary.org/works/OL27502W",
+          "snippet": "by J.R.R. Tolkien · first published 2018 · 8 editions · HarperCollins · ISBN 9780008302757",
+          "published_date": "2018",
+          "source_type": "book"
+        },
+        {
+          "title": "The Letters of J.R.R. Tolkien",
+          "url": "https://openlibrary.org/works/OL27510W",
+          "snippet": "by J.R.R. Tolkien · first published 1981 · 6 editions · Allen & Unwin · ISBN 9780395317129",
+          "published_date": "1981",
+          "source_type": "book"
+        }
+      ]
     }
   ]
 }

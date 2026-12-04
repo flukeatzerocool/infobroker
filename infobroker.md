@@ -106,7 +106,7 @@ route to Infobroker first, falling back to built-ins only on error.
 - **SR-001 Outbound by design.** Infobroker's primary operation is outbound HTTP requests. A local knowledge base may cache and index prior research results for semantic retrieval. The knowledge base is derivative — the server must function correctly when the KB is uninitialized or disabled.
 - **SR-002 Single user.** One connection = one config. No multi-tenancy.
 - **SR-003 API keys never surfaced.** Keys from env vars are injected at startup and never appear in tool output, logs, errors, or `inspect_providers` health responses.
-- **SR-004 Zero-config works.** DuckDuckGo and Wiby (in-process scraping) + Jina Reader, Wikipedia, Wiktionary, Wikidata, OpenStreetMap, Internet Archive, arXiv, Semantic Scholar, Stack Exchange, GitHub, OpenAlex, Europe PMC, Crossref, OpenAIRE, DOAJ, Hacker News, GDELT, SEC EDGAR, World Bank (free HTTP, no API key required) provide a functional default.
+- **SR-004 Zero-config works.** DuckDuckGo and Wiby (in-process scraping) + Jina Reader, Wikipedia, Wiktionary, Wikidata, OpenStreetMap, Internet Archive, Open Library, arXiv, Semantic Scholar, Stack Exchange, GitHub, OpenAlex, Europe PMC, Crossref, OpenAIRE, DOAJ, Hacker News, GDELT, SEC EDGAR, World Bank (free HTTP, no API key required) provide a functional default.
 - **SR-005 Providers are standalone modules.** Each search/content backend exports functions matching a common signature convention. Adding, removing, or swapping a provider requires updating the tool dispatch table but does not require modifying the tool surface — tool names, schemas, and response formats remain unchanged.
 - **SR-006 Config hot-reloadable.** The config file is reloaded on `reload_config` invocation (or SIGHUP on the process) without dropping active connections.
 - **SR-007 Quota state persists.** Quota counters survive restarts via a JSON state file.
@@ -810,7 +810,7 @@ Layer 2: Provider Backends     duckduckgo, wiby, searxng,
                                github, jina, internet_archive, tavily,
                                openalex, europe_pmc, crossref, openaire, doaj,
                                opencitations, hacker_news, gdelt, sec_edgar,
-                               world_bank
+                               world_bank, open_library
 
 Layer 1.5: Knowledge Base      Chunking, embedding generation, vector store,
                                auto-indexing hooks, collection scoping, expiry
@@ -932,6 +932,7 @@ Tool responses are JSON with this envelope:
 | OpenAIRE | `https://api.openaire.eu/graph/v4/research-products` | Keyless research graph, publications and datasets |
 | DOAJ | `https://doaj.org/api/v4/search/articles` | Keyless open-access journal articles |
 | OpenCitations | `https://api.opencitations.net/index/v2` | Keyless citation graph; `/citations/{id}` and `/references/{id}` for a DOI PID |
+| Open Library | `https://openlibrary.org/search.json` | Keyless book search; metadata only, low-volume identified requests |
 | Hacker News | `https://hn.algolia.com/api/v1/` | Story search via Algolia |
 | GDELT | `https://api.gdeltproject.org/api/v2/doc/doc` | Global news, artlist mode |
 | SEC EDGAR | `https://efts.sec.gov/LATEST/search-index` | Full-text filings search |
@@ -966,6 +967,7 @@ HTML-to-text extraction.
 | `financial` | Filings, market data, economic indicators | Currency, filing precision |
 | `location` | Geocoding, place lookup | Accuracy |
 | `academic` | Papers, citations, authors | Scholarly authority |
+| `books` | Books, editions, authors, ISBNs | Catalog accuracy |
 | `code` | Code snippets, technical Q&A | Correctness |
 | `news` | Recent events, current affairs | Recency |
 | `archive` | Historical web pages, past versions | Historical range |
@@ -988,6 +990,7 @@ Task-type classification MAY consider semantic similarity between the query and 
 | `financial` | sec_edgar | world_bank | duckduckgo | — | — |
 | `location` | openstreetmap | wikipedia | duckduckgo | — | — |
 | `academic` | semantic_scholar | arxiv | openalex | europe_pmc | crossref, openaire, doaj |
+| `books` | open_library | duckduckgo | — | — | — |
 | `code` | stack_exchange | github | duckduckgo | — | — |
 | `news` | duckduckgo | gdelt | hacker_news | — | — |
 | `archive` | internet_archive | duckduckgo | — | — | — |
@@ -1700,6 +1703,8 @@ different shipped default (REQ-010).
 **Wikidata** — `https://www.wikidata.org/w/api.php?action=wbsearchentities&search={query}&format=json`. Returns entity IDs, descriptions, labels. Also `action=wbgetentities` for full entity data.
 
 **OpenStreetMap** — `https://nominatim.openstreetmap.org/search?q={query}&format=json`. 1 req/sec, User-Agent header required. Returns lat/lon, display name, type.
+
+**Open Library** — `https://openlibrary.org/search.json?q={query}&limit=10&fields=key,title,author_name,first_publish_year,edition_count,publisher,isbn,language`. Keyless book catalogue metadata: work URL, title, authors, first publish year, publisher, edition count, and ISBN. Metadata only — no work text, cover, or full-text endpoint is read. The Internet Archive asserts no new rights over the database but warns that existing rights may apply to some contributions, so commercial use is conditional and bulk use is excluded. The API asks for an identifying `User-Agent` and caps unidentified traffic at 1 req/s; the adapter uses 1 req/s and a 15-second timeout.
 
 **Internet Archive** — `https://archive.org/wayback/available?url={url}` returns availability timestamp. Then `https://web.archive.org/web/{timestamp}/{url}` retrieves the page. Generous limits.
 

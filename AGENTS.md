@@ -41,6 +41,7 @@ Knowledge base: src/kb.ts (tool logic) → src/kb-store.ts (seam + artifact pred
 | OpenAIRE | `src/providers/openaire.ts` | free_http |
 | DOAJ | `src/providers/doaj.ts` | free_http |
 | OpenCitations | `src/providers/opencitations.ts` | free_http |
+| Open Library | `src/providers/open_library.ts` | free_http |
 | Hacker News | `src/providers/hacker_news.ts` | free_http |
 | GDELT | `src/providers/gdelt.ts` | free_http |
 | SEC EDGAR | `src/providers/sec_edgar.ts` | free_http |

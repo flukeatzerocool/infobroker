@@ -102,6 +102,15 @@ describe("classifyTaskType (REQ-020a)", () => {
     expect(classifyTaskType("who was Marie Curie")).toBe("encyclopedia");
   });
 
+  // REQ-020a: a literal book signal (author list, edition, ISBN) selects the
+  // books chain; the polysemous "book" verb stays on general_web.
+  it("routes book lookups to the books chain", () => {
+    expect(classifyTaskType("books by Toni Morrison")).toBe("books");
+    expect(classifyTaskType("ISBN 9780141439518")).toBe("books");
+    expect(classifyTaskType("book a flight to Paris")).toBe("general_web");
+    expect(classifyTaskType("paper")).toBe("general_web");
+  });
+
   // REQ-020a confidence-floor: one generic token is not enough evidence.
   it("keeps general_web when only a generic signal matches", () => {
     expect(MIN_SIGNAL_SCORE).toBe(2);
@@ -126,7 +135,7 @@ describe("classifyTaskType (REQ-020a)", () => {
       expect(resolved.error?.remediation).toContain("academic");
     }
     expect(isSearchableTaskType("content_fetch")).toBe(false);
-    expect(SEARCHABLE_TASK_TYPES).toHaveLength(14);
+    expect(SEARCHABLE_TASK_TYPES).toHaveLength(15);
   });
 
   it("falls back to semantic similarity when no keyword matches", () => {
@@ -156,6 +165,10 @@ describe("classifyTaskType (REQ-020a)", () => {
     const encyclopediaIndex = Object.keys(TASK_TYPE_KEYWORDS).indexOf("encyclopedia");
     const broadRanker: Ranker = () => [{ index: encyclopediaIndex, score: 0.99 }];
     expect(classifyTaskType("a life story", broadRanker)).toBe("encyclopedia");
+
+    const booksIndex = Object.keys(TASK_TYPE_KEYWORDS).indexOf("books");
+    const booksRanker: Ranker = () => [{ index: booksIndex, score: 0.99 }];
+    expect(classifyTaskType("stories of the sea", booksRanker)).toBe("general_web");
   });
 
   it("keeps the general_web default when semantic similarity is below the bar", () => {

@@ -736,6 +736,27 @@
         "https://oncology.example.com/breast-cancer-mutation-study-preprint",
         "https://university.example.org/seminar-schedule"
       ]
+    },
+    "open-library-tolkien": {
+      "query": "books by Tolkien Lord of the Rings Hobbit",
+      "relevant": [
+        {
+          "url": "https://openlibrary.org/works/OL27448W",
+          "grade": 2
+        },
+        {
+          "url": "https://openlibrary.org/works/OL27455W",
+          "grade": 1
+        }
+      ],
+      "unjudged": [
+        "https://openlibrary.org/works/OL27463W",
+        "https://openlibrary.org/works/OL27471W",
+        "https://openlibrary.org/works/OL27480W",
+        "https://openlibrary.org/works/OL27491W",
+        "https://openlibrary.org/works/OL27502W",
+        "https://openlibrary.org/works/OL27510W"
+      ]
     }
   }
 }

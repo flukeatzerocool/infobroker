@@ -52,6 +52,7 @@ const SHIPPED_WEIGHTS = {
   structured_fact: 1.0,
   definition: 1.0,
   location: 1.0,
+  book: 1.0,
   code: 0.9,
   semantic: 0.9,
   synthesis: 0.9,

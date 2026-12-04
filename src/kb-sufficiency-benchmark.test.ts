@@ -27,13 +27,13 @@ beforeAll(() => {
 describe("KB-first sufficiency measurement", () => {
   it("measures both chunk scales over the committed corpus", () => {
     expect(main.map((report) => report.scale)).toEqual(["snippet", "page"]);
-    // 222 results, 218 distinct URLs: four URLs appear in two earlier cases' result sets.
+    // 230 results, 226 distinct URLs: four URLs appear in two earlier cases' result sets.
     const distinct = new Set(
       loadSufficiencyFixtures().fixture.queries.flatMap((entry) => entry.results.map((result) => result.url)),
     ).size;
     for (const report of main) {
       expect(report.documents).toBe(distinct);
-      expect(report.cases).toHaveLength(42);
+      expect(report.cases).toHaveLength(43);
       expect(report.binary_content_admitted).toBe(0);
       // Every admitted row is accounted for by exactly one label bucket.
       for (const entry of report.cases) {

@@ -41,7 +41,7 @@ secondary or aggregated sources is capped at the configured
 
 Authority weights (`corroboration.authority.source_type`) scale this up or down:
 `academic`, `encyclopedia`, `archive`, `structured_fact`, `definition`,
-`location` = 1.0; `code`, `semantic`, `synthesis` = 0.9; `news` = 0.8;
+`location`, `book` = 1.0; `code`, `semantic`, `synthesis` = 0.9; `news` = 0.8;
 `web_search` = 0.7; `unknown` = 0.6. A missing source type, or a type absent
 from the table, takes the `unknown` weight, and a family holding any
 unrecognized member keeps that weight rather than its highest. A
