@@ -18,10 +18,10 @@ export const SECONDARY_SOURCE_TYPES = new Set([
 /**
  * Authority damping. A finding reports `base × (1 − DAMPING × (1 − mean))`,
  * where `mean` is the mean of one weight per source family. Chosen as the
- * largest round value that keeps the 0.9 rung at least 0.03 above the shipped
- * 0.8 threshold at the lowest shipped weight (0.9 × 0.925 = 0.8325); the
- * mathematical ceiling is ≈0.370, which sits exactly on the threshold. It is a
- * code constant, not a configuration key: a knob would need a REQ, a spec
+ * largest round value that keeps the 0.9 rung above the shipped 0.8 threshold
+ * at the lowest shipped weight, the 0.6 `unknown` weight (0.9 × 0.9 = 0.81,
+ * 0.01 above the bar); the mathematical ceiling at that weight is ≈0.278. It
+ * is a code constant, not a configuration key: a knob would need a REQ, a spec
  * declaration, and a reconciliation pair for no operator demand.
  */
 export const AUTHORITY_DAMPING = 0.25;

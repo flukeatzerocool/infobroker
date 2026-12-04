@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026.12.4 — Routing contract and calibration accuracy
+
+- A query that only resembles a book, clinical-trial, quotation, or
+  primary-source topic is now explicitly kept on the general web chain: the
+  routing requirement names all ten specialised chains that a semantic-only
+  match may not select, so the specification no longer under-describes what
+  the classifier already enforces. (REQ-020a)
+- Documentation only: the confidence arithmetic now works its example from the
+  lowest shipped source weight, so the published threshold margin and damping
+  ceiling match the shipped weight table instead of citing the old web-only
+  case. No confidence value changes. (REQ-026a)
+
 ## 2026.12.2 — Licence compliance, provider cleanup, and resilient dispatch
 
 ### Knowledge base integrity
@@ -86,9 +98,9 @@
   variant's origin. The answer lane measured a neutral 0.000 delta and
   precision@5 held at 0.451. (REQ-020, REQ-020m)
 - `search_web` gains an `effort` dial — `quick`, `standard`, or `deep` — that
-  sets the provider fan-out, research variant count, deep-read page count, read
-  concurrency, and verification pass budget; `standard` keeps the previous
-  effective budgets, and `priority` routing is unchanged. (REQ-020, REQ-020l)
+  sets the provider fan-out, research variant count, deep-read page count, and
+  read concurrency; `standard` keeps the previous effective budgets, and
+  `priority` routing is unchanged. (REQ-020, REQ-020l)
 - `search_web` research now searches its derived variants concurrently,
   bounded by the resolved effort tier's read concurrency (falling back to
   `research.concurrency`); the response reports `wall_ms` and

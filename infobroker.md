@@ -1,6 +1,6 @@
 # Infobroker — Research & Writing Professional MCP Server
 
-**Spec version:** 2026.12.2
+**Spec version:** 2026.12.4
 
 ## Contents
 
@@ -264,7 +264,7 @@ Credential-requiring providers SHALL accept an ordered pool of credentials suppl
 `search_web` is the unified search tool. Parameters: `query` (required, ≤5 values), plus `provider`, `task_type`, `max_results` (default 8, max 30), `safe_search` (default on), `time_range`, `page` (default 1), `priority`, `effort`, `sub_questions` (max 8), `content_type` (default all), `region`, `language`, `collection`, `audience`, `include_domains`, `include_domains_mode`, and the flags `suggest`, `expand`, `research`, `fresh` (blend option), `deep`, `analyze` (each default false). `suggest` SHALL return autocomplete strings instead of results. Otherwise it SHALL return normalized results with provenance, enforce `max_results`, and fall back through its chain. Array inputs SHALL be searched concurrently and merged. Providers SHALL ignore unsupported parameters without error. _Check:_ G0, G1.
 
 **REQ-020a — `search_web` task-type selection**
-WHEN `task_type` is supplied, the tool SHALL use that type's chain (§7.2) without reclassifying. WHEN `provider` is supplied, the tool SHALL serve from it, falling back through the selected type's chain. Otherwise the tool SHALL classify the query into a task type (§7.1) unless REQ-131 defers the request for a choice; a query carrying a scholarly identifier, author–year citation, journal title, or cited work title SHALL classify as `academic`. WHEN no type clears the floor, the tool SHALL keep the `general_web` chain, and a semantic-only match SHALL NOT select a place, fact, filing, definition, code, or academic chain. Selection SHALL exclude unusable providers, demote quota-warning ones, and try the configured reserve tier when the primary is quota-warned per REQ-034. _Check:_ G1.
+WHEN `task_type` is supplied, the tool SHALL use that type's chain (§7.2) without reclassifying. WHEN `provider` is supplied, the tool SHALL serve from it, falling back through that type's chain. Otherwise the tool SHALL classify the query into a task type (§7.1) unless REQ-131 defers the choice; a query with a scholarly identifier, author–year citation, journal title, or cited work title SHALL classify as `academic`. WHEN no type clears the floor, the tool SHALL keep the `general_web` chain; a semantic-only match SHALL NOT select a narrow chain (place, fact, filing, definition, code, academic, books, trials, quotations, primary text). Selection SHALL exclude unusable providers, demote quota-warning ones, and try the reserve tier when the primary is quota-warned per REQ-034. _Check:_ G1.
 
 **REQ-020b — `search_web` suggestion mode**
 WHEN `suggest` is true, the tool SHALL return autocomplete suggestions for the query from a suggestion-capable provider, presenting each as a result with a title and no URL. Suggestions SHALL be ordered by semantic relatedness to the query; when no embedding capability is available, provider order SHALL be preserved. WHEN the primary suggestion provider fails, the tool SHALL attempt another suggestion-capable provider before returning an error; when none is available or all fail, the tool SHALL return an error per REQ-002. _Check:_ G0, G1.
@@ -1169,7 +1169,7 @@ source type contributes the `unknown` weight (0.6 by default), and a family
 whose types are all recognized contributes its highest weight. The `0.25` is a
 code constant, not a configuration key. Because the adjustment is bounded, the
 0.9 rung still clears the shipped threshold at the lowest shipped weight (`0.9 ×
-0.925 = 0.8325`), so authority orders findings within a rung instead of silently
+0.9 = 0.81`), so authority orders findings within a rung instead of silently
 dropping a rung below the bar. A finding backed only by generic web pages
 therefore scores below one backed by scholarly or encyclopedia sources at the
 same source count.
