@@ -122,7 +122,10 @@ test("search honors the advertised default and maximum result counts", async () 
       await call({
         action: "ingest",
         title: `arena cap document ${i}`,
-        text: `${subject}, arena result capacity note ${i}.`,
+        // The admission floor (REQ-060a) rejects weak matches, so the seed
+        // repeats the query term to make every document genuinely relevant;
+        // the test is the max-results cap, not the floor.
+        text: `capmarker capmarker capmarker ${subject}, arena result capacity note ${i}.`,
         collection: "arena-cap",
         source_type: "explicit",
         source_url: `https://example.com/arena-cap-${i}`,
