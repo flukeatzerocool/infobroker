@@ -57,7 +57,7 @@ rather than restating them.
   draft and verify them in one `verify_claims (claims: [...])` batch call. A
   claim the evidence does not support is removed or marked unverified — never
   rescued by attribution or softening. Then re-run the batch once to confirm.
-  Carry each remaining claim's `modality` and `attribution` into the manifest;
+  Carry each remaining claim's `modality`, `attribution`, and `support_span` into the manifest;
   never upgrade a hedged source to a flat assertion.
 - **VALIDATE** — run `scripts/validate-report.ts --report <file>`; fix every
   error before delivering (missing section or shape block, uncited or

@@ -9,8 +9,8 @@
   "target_length": 600,
   "revision": 1,
   "claims": [
-    { "claim": "claim one is stable", "verdict": "True", "confidence": "High", "sources": ["S1"] },
-    { "claim": "claim two is stable", "verdict": "True", "confidence": "Medium", "sources": ["S2"] }
+    { "claim": "claim one is stable", "verdict": "True", "confidence": "High", "sources": ["S1"], "support_span": "claim one is stable." },
+    { "claim": "claim two is stable", "verdict": "True", "confidence": "Medium", "sources": ["S2"], "support_span": "claim two is stable." }
   ]
 }
 ```

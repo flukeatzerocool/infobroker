@@ -341,7 +341,7 @@ generic web, and recency lowers confidence only for current-events
 queries; every source is bound to the claim it
 supports, with a span locating the supporting sentence and the claim's
 modality (`asserted`, `reported`, `speculative`) so a hedged source is never
-rendered as flat fact. A source's span is checked against the claim: a sentence whose numbers, named entities, or negation disagree is labeled insufficient or contradicting and cannot count toward confirmation; a report claim can carry that sentence as `support_span`. A source sharing too little with the claim is not attributed, and a fragment too short to support it cannot count. A report that repeats a hedged claim must carry that
+rendered as flat fact. A source's span is checked against the claim: a sentence whose numbers, named entities, or negation disagree is labeled insufficient or contradicting and cannot count; a True or Mostly True claim must carry that sentence as `support_span`. A source sharing too little with the claim is not attributed, and a fragment too short to support it cannot count. A report that repeats a hedged claim must carry that
 attribution in its body. Republished wire copy and mirrors are collapsed into one source
 family, so confidence counts origins, not hosts, and a secondary-only
 finding is capped rather than overstated. Contradictions are surfaced with

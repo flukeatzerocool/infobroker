@@ -116,11 +116,11 @@
   source is surfaced as a perspective. The label is deterministic and adds no
   network call. (REQ-026j)
 - A report-manifest claim may carry `support_span`, the verbatim entailing
-  sentence copied from `verify_claims`; the report validator warns, without
-  failing, when a True or Mostly True claim has none. An optional
-  `corroboration.support_judge` pass ships off by default, sends only the
-  claim and span, and never changes confidence or verdict. (REQ-114, REQ-116,
-  REQ-026j)
+  sentence copied from `verify_claims`; the report validator now fails a True
+  or Mostly True claim without one, and a negative fixture proves the
+  rejection. An optional `corroboration.support_judge` pass ships off by
+  default, sends only the claim and span, and never changes confidence or
+  verdict. (REQ-114, REQ-116, REQ-026j)
 
 ### Fetch and knowledge base
 

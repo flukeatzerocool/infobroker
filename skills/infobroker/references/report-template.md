@@ -62,7 +62,7 @@ hedged source is never upgraded to a flat assertion (REQ-026h, REQ-116).
 A claim whose verdict is True or Mostly True copies the entailing source's
 `span.text` from `verify_claims` into `support_span`; a source labelled
 `insufficient` or `contradicts` does not justify such a verdict. The report
-validator warns — without failing — when such a claim carries no support span
+validator fails when such a claim carries no support span
 (REQ-114, REQ-116).
 
 When revising a delivered report, increment `revision` and set `supersedes`

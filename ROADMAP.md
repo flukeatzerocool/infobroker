@@ -21,13 +21,6 @@
 
 **Trigger:** starts when Increment 0 begins; closes when all nine increments land or are rejected with a record, `npm run check` is green, and the increment records return `LOOP PAUSED`.
 
-## Failing support-span gate
-
-- Flip the advisory report-manifest support-span check to an error once the authoring surfaces emit `support_span` and the fixture dry run is clean.
-- Add a failing fixture and a regression case when the flip lands; until then the warning only.
-
-**Trigger:** starts when the Increment 6 record closes; closes when the advisory check is an error and `check:fast` is green.
-
 ## Licence-compliant academic and vertical pilots
 
 - Pilot OpenCitations (citation enrichment), Open Library (books), OpenFDA (health), ClinicalTrials.gov (medical), and Wikiquote/Wikisource (reference).

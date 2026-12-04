@@ -2,6 +2,22 @@
 
 ## Active Decisions
 
+### D-162: A True or Mostly True Claim Must Carry a Support Span (2026-12-03)
+
+Card 69 flipped the report-manifest support-span check from advisory to an
+error. `validateManifest` previously emitted `claim-support-span-missing` at
+warning level for a True or Mostly True claim with no `support_span`, so a
+report could ship an uncited verdict; the roadmap item "Failing support-span
+gate" held the flip until every authoring surface emitted the field and the
+committed fixtures were clean. The report template and the three pipeline
+descriptions now name `support_span`, every committed fixture carries a span
+where its verdict requires one, and the new `bad-missing-support-span.md`
+fixture proves the rejection. REQ-114 names the span as the per-claim field a
+verdict requires and REQ-116 records the failure. Rollback: `git revert` the
+single commit; the warning branch, the old test, and the un-backfilled fixtures
+return together, with no schema migration, stored KB content, credential, or
+release surface touched.
+
 ### D-161: Report and Status Contracts — State Reason, Cooling Status, Report Policy, Appendix Rule, Misroute Fixtures (2026-12-03)
 
 Card 63 audited the remaining report and status defects against base `bfaf086`

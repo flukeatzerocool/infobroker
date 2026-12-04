@@ -244,21 +244,19 @@ describe("report contract (REQ-116)", () => {
     expect(result.findings.some((finding) => finding.code === "manifest-language-required")).toBe(true);
   });
 
-  // @implements REQ-116 support-span-warning
-  it("warns without failing when a True or Mostly True claim carries no support span", () => {
-    const withoutSpan = fixture("good-report.md").replace(/,\s*"support_span": "[^"]*"/, "");
-    expect(withoutSpan).not.toBe(fixture("good-report.md"));
-    const result = validateReport(withoutSpan);
-    expect(result.ok).toBe(true);
+  // @implements REQ-116 support-span-error
+  it("returns an error when a True or Mostly True claim carries no support span", () => {
+    const result = validateReport(fixture("bad-missing-support-span.md"));
+    expect(result.ok).toBe(false);
     expect(
       result.findings.some(
-        (finding) => finding.code === "claim-support-span-missing" && finding.level === "warning",
+        (finding) => finding.code === "claim-support-span-missing" && finding.level === "error",
       ),
     ).toBe(true);
   });
 
-  // @implements REQ-116 support-span-warning
-  it("does not warn about a support span when the claim carries one", () => {
+  // @implements REQ-116 support-span
+  it("does not flag a support span when the claim carries one", () => {
     const result = validateReport(fixture("good-report.md"));
     expect(result.ok).toBe(true);
     expect(result.findings.some((finding) => finding.code === "claim-support-span-missing")).toBe(false);

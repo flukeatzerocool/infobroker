@@ -10,7 +10,7 @@
   "supersedes": "report://baseline",
   "revision": 2,
   "claims": [
-    { "claim": "claim one is stable", "verdict": "True", "confidence": "High", "sources": ["S1"] },
+    { "claim": "claim one is stable", "verdict": "True", "confidence": "High", "sources": ["S1"], "support_span": "claim one is stable." },
     { "claim": "claim two is stable", "verdict": "False", "confidence": "High", "sources": ["S1"] },
     { "claim": "claim three is new", "verdict": "Unverifiable", "confidence": "Low", "sources": ["S3"] }
   ]

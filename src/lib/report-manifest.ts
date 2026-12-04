@@ -35,9 +35,8 @@ export interface ManifestClaim {
   attribution?: string;
   /**
    * REQ-114/REQ-116: the verbatim supporting sentence copied from
-   * `verify_claims`'s entailing source. A True or Mostly True claim without one
-   * is reported as a warning, not a failure, until the authoring surfaces
-   * emit it everywhere.
+   * `verify_claims`'s entailing source. A True or Mostly True claim must carry
+   * one; the gate rejects the manifest without it.
    */
   support_span?: string;
 }
@@ -368,11 +367,10 @@ function validateManifest(manifest: ReportManifest, options: ValidateOptions = {
         (verdict === "true" || verdict === "mostly true") &&
         (typeof claim.support_span !== "string" || claim.support_span.trim() === "")
       ) {
-        findings.push({
-          level: "warning",
-          code: "claim-support-span-missing",
-          message: `report-manifest.claims[${index}] is ${claim.verdict} without a support_span`,
-        });
+        push(
+          "claim-support-span-missing",
+          `report-manifest.claims[${index}] is ${claim.verdict} without a support_span`,
+        );
       }
     }
   }

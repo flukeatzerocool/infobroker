@@ -18,7 +18,8 @@
       "verdict": "Mostly True",
       "confidence": "High",
       "likelihood": "likely",
-      "sources": ["S1"]
+      "sources": ["S1"],
+      "support_span": "The bridge inspection found the structure sound."
     }
   ]
 }

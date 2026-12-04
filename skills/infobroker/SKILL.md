@@ -118,8 +118,9 @@ REDRAFT-CHECK  FACT-CHECK DRAFT: extract every claim in the draft and verify
              them in one `verify_claims (claims: [...])` batch call; a claim
              the evidence does not support is removed or marked unverified —
              never rescued by attribution or softening. Then re-run the batch
-             once to confirm. Carry each remaining claim's `modality` and
-             `attribution` into the report manifest; never upgrade a hedged
+             once to confirm. Carry each remaining claim's `modality`,
+             `attribution`, and `support_span` into the report manifest; never
+             upgrade a hedged
              source ("reportedly") to a flat assertion.
              Decompose an interpretive thesis into its checkable premises and
              verify those; the thesis itself is recorded as a manifest
@@ -183,7 +184,8 @@ WRITE        `technical-writing` skill — the shared skeleton plus the Fact-Che
 REDRAFT-CHECK  FACT-CHECK DRAFT: extract the draft's claims and re-verify them
              in one `verify_claims (claims: [...])` batch call; a claim the
              evidence does not support is removed or marked unverified, and
-             each remaining claim's `modality` and `attribution` are preserved
+             each remaining claim's `modality`, `attribution`, and
+             `support_span` are preserved
              in the manifest
 VALIDATE     run `scripts/validate-report.ts --report <file>` before delivery
 POLISH       `proofreading` skill
