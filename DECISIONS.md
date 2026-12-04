@@ -2,6 +2,20 @@
 
 ## Active Decisions
 
+### D-165: The OpenFDA Pilot Is Rejected on URL Identity (2026.12.03)
+
+The OpenFDA health pilot was evaluated and rejected. Its canonical result URLs
+are DailyMed label pages of the form
+`dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=<id>`: every label shares a
+host and path, and the identifier lives only in the query string. The
+project's URL identity rule deliberately drops query strings as tracking or
+navigation, so eight distinct labels collapse to one identity and the KB
+sufficiency guard sees fewer stored chunks than documents. Adopting the pilot
+would require a special-case identity rule or a query-aware exception that
+weakens the rule fixed in R8; the health vertical does not justify that. The
+pilot is recorded as rejected in the third-party register; revisit only if a
+path-unique OpenFDA endpoint is adopted.
+
 ### D-164: Open Library Joins as a Metadata-Only Book Source (2026-12-03)
 
 Open Library joins as a keyless `free_http` provider whose only capability is

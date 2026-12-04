@@ -42,3 +42,12 @@ ruling (D-150 for DuckDuckGo and Semantic Scholar).
 | `cheerio` | dependency | ^1.0.0 | MIT | yes | no | https://github.com/cheeriojs/cheerio/blob/main/LICENSE | https://github.com/cheeriojs/cheerio | 2026-12-02 | quarterly | maintainer | Runtime dependency; HTML parsing for scraping providers. |
 | `tldts` | dependency | ^7.4.10 | MIT | yes | no | https://github.com/remusao/tldts/blob/master/LICENSE | https://github.com/remusao/tldts | 2026-12-02 | quarterly | maintainer | Runtime dependency; public-suffix handling. |
 | `zod` | dependency | ^4.4.3 | MIT | yes | no | https://github.com/colinhacks/zod/blob/master/LICENSE | https://github.com/colinhacks/zod | 2026-12-02 | quarterly | maintainer | Runtime dependency; tool-input validation. |
+
+## Pilot decisions
+
+The licence pilots are evaluated here; a rejected pilot is not configured, so
+its row is not a provider row and the register gate ignores it.
+
+| Pilot | Kind | Decision | Reason | Date |
+|---|---|---|---|---|
+| `openfda` | pilot | rejected | Canonical DailyMed URLs carry the label id only in the query string; the URL identity rule strips it, so distinct labels collapse. See D-165. | 2026-12-03 |
