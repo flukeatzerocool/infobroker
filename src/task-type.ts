@@ -28,6 +28,8 @@ export const SEARCHABLE_TASK_TYPES = [
   "academic",
   "books",
   "clinical_trials",
+  "quotations",
+  "primary_text",
   "code",
   "news",
   "archive",
@@ -182,6 +184,32 @@ export const TASK_TYPE_SIGNALS: Record<SearchableTaskType, Signal[]> = {
     { keyword: "phase 3 trial", weight: 2 },
     { keyword: "phase 4 trial", weight: 2 },
   ],
+  quotations: [
+    { keyword: "quotation", weight: 3 },
+    { keyword: "quotations", weight: 3 },
+    { keyword: "quote", weight: 1 },
+    { keyword: "quotes", weight: 1 },
+    { keyword: "quoted", weight: 2 },
+    { keyword: "who said", weight: 3 },
+    { keyword: "quotes by", weight: 3 },
+    { keyword: "quotes from", weight: 3 },
+    { keyword: "famous quote", weight: 3 },
+    { keyword: "famous quotes", weight: 3 },
+    { keyword: "quote from", weight: 3 },
+    { keyword: "wikiquote", weight: 3 },
+  ],
+  primary_text: [
+    { keyword: "primary source", weight: 3 },
+    { keyword: "primary sources", weight: 3 },
+    { keyword: "full text", weight: 3 },
+    { keyword: "original text", weight: 3 },
+    { keyword: "original document", weight: 2 },
+    { keyword: "historical document", weight: 2 },
+    { keyword: "speech transcript", weight: 3 },
+    { keyword: "wikisource", weight: 3 },
+    { keyword: "constitution text", weight: 3 },
+    { keyword: "treaty text", weight: 3 },
+  ],
   code: [
     { keyword: "code", weight: 1 },
     { keyword: "programming", weight: 2 },
@@ -241,7 +269,7 @@ export const MIN_SIGNAL_SCORE = 2;
 // subject area. Routing a person's name to a geocoder is the failure this
 // prevents, and the LSA score gives no warning (it scored location 1.00 for a
 // biography query). Narrow chains need a literal signal (REQ-020a).
-const NARROW_CHAINS = new Set<string>(["location", "structured_fact", "financial", "definition", "code", "academic", "books", "clinical_trials"]);
+const NARROW_CHAINS = new Set<string>(["location", "structured_fact", "financial", "definition", "code", "academic", "books", "clinical_trials", "quotations", "primary_text"]);
 
 // A DOI (10.NNNN/suffix), an author–year citation ("Smith 2020",
 // "Smith et al., 2020"), or a cited work title ("Mazer "Donald Trump Shoots

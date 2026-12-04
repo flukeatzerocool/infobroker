@@ -25,6 +25,8 @@ import { provider as sec_edgar } from "./sec_edgar.js";
 import { provider as world_bank } from "./world_bank.js";
 import { provider as open_library } from "./open_library.js";
 import { provider as clinical_trials } from "./clinical_trials.js";
+import { provider as wikiquote } from "./wikiquote.js";
+import { provider as wikisource } from "./wikisource.js";
 import { createGenericProvider } from "./generic-http.js";
 import { getConfig } from "../config.js";
 import type { Provider } from "../types.js";
@@ -56,6 +58,8 @@ export const PROVIDERS: Record<string, Provider> = {
   world_bank,
   open_library,
   clinical_trials,
+  wikiquote,
+  wikisource,
 };
 
 const genericCache: Record<string, Provider> = {};

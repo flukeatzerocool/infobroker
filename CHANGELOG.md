@@ -48,6 +48,15 @@
 - ClinicalTrials.gov joins as a keyless trial-registry source with a
   `clinical_trials` chain, summary records, and the attribution/currency
   conditions. (REQ-003, REQ-070, REQ-129)
+- Wikiquote joins as a keyless quotation provider with a `quotations` chain:
+  Wikiquote then DuckDuckGo. The adapter reads only the MediaWiki search
+  endpoint, returns a page title, search snippet, URL, and attribution, and
+  its register row marks commercial reuse conditional because individual
+  quotations may be copyrighted. (REQ-003, REQ-070, REQ-129)
+- Wikisource joins as a keyless primary-text provider with a `primary_text`
+  chain: Wikisource then DuckDuckGo. All hosted works are public domain or
+  free-licensed and each page states its own licence; the adapter returns
+  search metadata only and never page text. (REQ-003, REQ-070, REQ-129)
 
 ### Search behaviour
 

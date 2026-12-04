@@ -28,6 +28,8 @@ Knowledge base: src/kb.ts (tool logic) → src/kb-store.ts (seam + artifact pred
 | Jina Reader | `src/providers/jina.ts` | free_http |
 | Wikipedia | `src/providers/wikipedia.ts` | free_http |
 | Wiktionary | `src/providers/wiktionary.ts` | free_http |
+| Wikiquote | `src/providers/wikiquote.ts` | free_http |
+| Wikisource | `src/providers/wikisource.ts` | free_http |
 | Wikidata | `src/providers/wikidata.ts` | free_http |
 | OpenStreetMap | `src/providers/openstreetmap.ts` | free_http |
 | Internet Archive | `src/providers/internet_archive.ts` | free_http |

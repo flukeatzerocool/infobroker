@@ -51,6 +51,17 @@ to those terms even when Infobroker normalises it:
   summary `/studies` records only, links to each live study page, and displays
   the record's last-update date; no subject-level data, documents, or bulk
   download are read. Commercial use is conditional on those terms.
+- **Wikiquote** is a MediaWiki quotation project. Its selection and
+  arrangement is CC BY-SA 4.0 / GFDL, but many individual quotations are
+  copyrighted and used under fair use, so commercial reuse of a quotation
+  follows that quotation's own status. Infobroker reads the search endpoint
+  only and returns the page title, a short search snippet, the page URL, and
+  the Wikiquote attribution; it never fetches or redistributes page text.
+- **Wikisource** is a MediaWiki primary-text library. Every hosted work is
+  public domain or released under a free licence, fair use is prohibited, and
+  each page states its own licence. Infobroker reads the search endpoint only
+  and returns the page title, a short search snippet, and the page URL; it
+  never fetches or redistributes page text.
 - **GDELT**, **SEC EDGAR**, **Hacker News**, **GitHub**, **Tavily**, **Jina
   Reader**, **Wiby**, and **SearXNG** remain subject to their own terms. A
   self-hosted SearXNG forwards queries to the upstream engines its operator

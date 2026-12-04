@@ -181,6 +181,8 @@ const FROZEN: Record<string, [boolean, boolean, boolean]> = {
   world_bank: [true, true, true],
   open_library: [true, true, true],
   clinical_trials: [true, true, true],
+  wikiquote: [true, true, true],
+  wikisource: [true, true, true],
   tavily: [false, false, false],
   searxng: [false, false, false],
   native_fetch: [true, true, true],

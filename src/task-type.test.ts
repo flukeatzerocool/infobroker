@@ -146,7 +146,27 @@ describe("classifyTaskType (REQ-020a)", () => {
       expect(resolved.error?.remediation).toContain("academic");
     }
     expect(isSearchableTaskType("content_fetch")).toBe(false);
-    expect(SEARCHABLE_TASK_TYPES).toHaveLength(16);
+    expect(SEARCHABLE_TASK_TYPES).toHaveLength(18);
+  });
+
+  // REQ-020a: literal quotation and primary-text signals select the reference
+  // chains; the polysemous "quote"/"quotes" stays on general web because it is
+  // a one-point signal.
+  it("routes quotation lookups to the quotations chain", () => {
+    expect(classifyTaskType("quotes by Mark Twain")).toBe("quotations");
+    expect(classifyTaskType("who said the only thing we have to fear is fear itself")).toBe("quotations");
+    expect(classifyTaskType("quotes from Hamlet")).toBe("quotations");
+    expect(classifyTaskType("wikiquote Mark Twain")).toBe("quotations");
+    expect(classifyTaskType("stock quotes for Apple")).toBe("general_web");
+    expect(classifyTaskType("insurance quote")).toBe("general_web");
+  });
+
+  // REQ-020a: a primary-text signal selects the Wikisource chain; the signals
+  // are phrasal so a generic "document" or "text" phrase stays put.
+  it("routes primary-text lookups to the primary_text chain", () => {
+    expect(classifyTaskType("full text of the Constitution of the United States")).toBe("primary_text");
+    expect(classifyTaskType("primary source for the Treaty of Versailles")).toBe("primary_text");
+    expect(classifyTaskType("wikisource Declaration of Independence")).toBe("primary_text");
   });
 
   it("falls back to semantic similarity when no keyword matches", () => {
@@ -186,6 +206,16 @@ describe("classifyTaskType (REQ-020a)", () => {
     const trialsIndex = Object.keys(TASK_TYPE_KEYWORDS).indexOf("clinical_trials");
     const trialsRanker: Ranker = () => [{ index: trialsIndex, score: 0.99 }];
     expect(classifyTaskType("metformin", trialsRanker)).toBe("general_web");
+
+    // The two reference chains are narrow too: a semantic-only probe must not
+    // select either, however confident the ranker.
+    const quotationsIndex = Object.keys(TASK_TYPE_KEYWORDS).indexOf("quotations");
+    const quotationsRanker: Ranker = () => [{ index: quotationsIndex, score: 0.99 }];
+    expect(classifyTaskType("a famous saying", quotationsRanker)).toBe("general_web");
+
+    const primaryTextIndex = Object.keys(TASK_TYPE_KEYWORDS).indexOf("primary_text");
+    const primaryTextRanker: Ranker = () => [{ index: primaryTextIndex, score: 0.99 }];
+    expect(classifyTaskType("an old manuscript", primaryTextRanker)).toBe("general_web");
   });
 
   it("keeps the general_web default when semantic similarity is below the bar", () => {

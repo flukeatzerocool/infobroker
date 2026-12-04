@@ -77,6 +77,8 @@ Given a single step in the pipeline, pick by condition:
 | Broad search; KB may already hold the answer | `search_web` (KB-first is automatic) |
 | A book, edition, author catalog, or ISBN lookup | `search_web (task_type: books)` |
 | A clinical trial, recruiting study, or NCT identifier | `search_web (task_type: clinical_trials)` |
+| A quotation, who-said lookup, or sourced quote | `search_web (task_type: quotations)` |
+| A primary text, historical document, speech, or statute | `search_web (task_type: primary_text)` |
 | Answer entirely from stored content, or inspect/maintain the KB | `manage_kb (action: search)` / `manage_kb (action: list)` / `manage_kb (action: stats)` / `manage_kb (action: get)` |
 | Previously verified claims were persisted and you want them back without re-searching | `manage_kb (action: claims)` |
 | A stored report must be checked against its cited sources without going online | `manage_kb (action: verify_report)` |

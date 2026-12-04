@@ -2,6 +2,36 @@
 
 ## Active Decisions
 
+### D-167: Wikiquote and Wikisource Are Adopted as Search-Only Reference Providers (2026-12-03)
+
+Wikiquote and Wikisource join as keyless `free_http` providers whose only
+capability is `quotations` and `primary_text` respectively. Each reads only the
+MediaWiki search endpoint and returns the page title, a short search snippet,
+the page URL, and the attribution and licence pointer; neither fetches or
+redistributes page text. Two new task types route `quotations` to `wikiquote`
+then `duckduckgo` and `primary_text` to `wikisource` then `duckduckgo`.
+Wikisource is free content by policy: all hosted works are public domain or
+free-licensed, fair use is prohibited, and each page states its own licence, so
+commercial use is permitted subject to the per-work licence and attribution.
+Wikiquote's selection and arrangement is CC BY-SA 4.0 / GFDL, but many
+individual quotations are copyrighted and used under fair use, so its register
+row is conditional for commercial reuse and the snippet-only read with the
+attribution pointer is the licence-safe surface. `quotation` is weighted 0.9
+(a curated selection, not primary evidence) and `primary_text` 1.0 (a primary
+source). Both adapters send a compliant User-Agent and throttle to 1
+request/second against Wikimedia's 200 req/min compliant-User-Agent limit. The
+page URLs are path-unique `/wiki/<title>` forms: version and subpage titles
+stay distinct ("Gettysburg Address (Bliss copy)", and Wikisource subpages keep
+the literal slash), so the URL-identity rule fixed in D-160 and applied in
+D-165 holds. The accepted `full text` → `primary_text` misroute for an academic
+"full text PDF" query is recorded; a caller can override with `task_type:
+academic` or `task_type: code`. Rollback is `git revert` of the single commit,
+which removes both adapters, config entries, task types, fixtures, register
+rows, generated references, and documentation together, or
+`providers.wikiquote.enabled` / `providers.wikisource.enabled: false` in
+`config.local.json`; no schema, stored KB, credential, or release surface
+changes.
+
 ### D-166: ClinicalTrials.gov Is Adopted as a Summary-Only Trial Registry (2026-12-03)
 
 The ClinicalTrials.gov medical pilot is adopted with conditions. The registry

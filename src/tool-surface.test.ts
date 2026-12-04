@@ -150,10 +150,12 @@ test("search_web advertises the REQ-020 parameter contract and defaults", async 
 
   // REQ-020a: the override accepts every searchable task type and rejects the
   // renderer-only content_fetch chain.
-  expect(props.task_type?.enum).toHaveLength(16);
+  expect(props.task_type?.enum).toHaveLength(18);
   expect(props.task_type?.enum).toContain("academic");
   expect(props.task_type?.enum).toContain("books");
   expect(props.task_type?.enum).toContain("clinical_trials");
+  expect(props.task_type?.enum).toContain("quotations");
+  expect(props.task_type?.enum).toContain("primary_text");
   expect(props.task_type?.enum).not.toContain("content_fetch");
   expect(props.task_type?.description).toBeTruthy();
 

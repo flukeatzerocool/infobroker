@@ -31,5 +31,7 @@ Posture is derived from each provider's tier, its declared credential, and its r
 | wiby | builtin | origin provider | unknown | none | yes |  |
 | wikidata | free_http | origin provider | unknown | none | no |  |
 | wikipedia | free_http | origin provider | unknown | none | no |  |
+| wikiquote | free_http | origin provider | unknown | none | no |  |
+| wikisource | free_http | origin provider | unknown | none | no |  |
 | wiktionary | free_http | origin provider | unknown | none | no |  |
 | world_bank | free_http | origin provider | unknown | none | no |  |

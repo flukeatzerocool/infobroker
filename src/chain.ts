@@ -12,6 +12,8 @@ export const SUPPORTED_OPTIONS: Record<
 > = {
   duckduckgo: { time_range: true, safe_search: true, region: true },
   wikipedia: { language: true, page: true },
+  wikiquote: { language: true, page: true },
+  wikisource: { language: true, page: true },
   wiktionary: { language: true },
   wikidata: { language: true },
   gdelt: { language: true, time_range: true },

@@ -91,3 +91,23 @@ describe("clinical_trials task type dispatch (REQ-020a, REQ-070)", () => {
     expect(shippedConfig().providers.clinical_trials.capabilities).toContain("clinical_trials");
   });
 });
+
+// REQ-020a/REQ-070: quotation and primary-text lookups route to their keyless
+// reference provider first and fall back to the general-web primary.
+describe("reference task type dispatch (REQ-020a, REQ-070)", () => {
+  it("routes quotations to Wikiquote then DuckDuckGo", () => {
+    expect(shippedConfig().dispatch.quotations).toEqual(["wikiquote", "duckduckgo"]);
+  });
+
+  it("routes primary_text to Wikisource then DuckDuckGo", () => {
+    expect(shippedConfig().dispatch.primary_text).toEqual(["wikisource", "duckduckgo"]);
+  });
+
+  it("declares the quotations capability on Wikiquote", () => {
+    expect(shippedConfig().providers.wikiquote.capabilities).toContain("quotations");
+  });
+
+  it("declares the primary_text capability on Wikisource", () => {
+    expect(shippedConfig().providers.wikisource.capabilities).toContain("primary_text");
+  });
+});

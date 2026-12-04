@@ -1,19 +1,19 @@
 {
   "version": 3,
-  "reason": "add clinical_trials task type for the ClinicalTrials.gov pilot; corpus 43 to 44",
+  "reason": "add quotations and primary_text task types for the Wikiquote/Wikisource pilot; corpus 44 to 46",
   "k": 5,
-  "corpus": 44,
+  "corpus": 46,
   "reconciled": {
-    "mean_precision": 0.451,
-    "mean_recall": 0.966,
-    "mrr": 0.932,
-    "ndcg": 0.906
+    "mean_precision": 0.44,
+    "mean_recall": 0.967,
+    "mrr": 0.935,
+    "ndcg": 0.91
   },
   "raw": {
-    "mean_precision": 0.375,
-    "mean_recall": 0.795,
-    "mrr": 0.566,
-    "ndcg": 0.56
+    "mean_precision": 0.367,
+    "mean_recall": 0.804,
+    "mrr": 0.585,
+    "ndcg": 0.579
   },
   "by_task_type": {
     "academic": {
@@ -181,6 +181,21 @@
         "ndcg": 0.549
       }
     },
+    "primary_text": {
+      "corpus": 1,
+      "reconciled": {
+        "mean_precision": 0.2,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 1
+      },
+      "raw": {
+        "mean_precision": 0.2,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 1
+      }
+    },
     "privacy_critical": {
       "corpus": 1,
       "reconciled": {
@@ -194,6 +209,21 @@
         "mean_recall": 0,
         "mrr": 0,
         "ndcg": 0
+      }
+    },
+    "quotations": {
+      "corpus": 1,
+      "reconciled": {
+        "mean_precision": 0.2,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 1
+      },
+      "raw": {
+        "mean_precision": 0.2,
+        "mean_recall": 1,
+        "mrr": 1,
+        "ndcg": 1
       }
     },
     "semantic": {
@@ -732,6 +762,26 @@
       "ndcg_at_k": 0.9639404333166532,
       "returned": 8,
       "relevant": 2
+    },
+    {
+      "id": "quotations-fear-itself",
+      "task_type": "quotations",
+      "precision_at_k": 0.2,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1,
+      "returned": 8,
+      "relevant": 1
+    },
+    {
+      "id": "primary-text-constitution",
+      "task_type": "primary_text",
+      "precision_at_k": 0.2,
+      "recall_at_k": 1,
+      "mrr": 1,
+      "ndcg_at_k": 1,
+      "returned": 8,
+      "relevant": 1
     }
   ]
 }

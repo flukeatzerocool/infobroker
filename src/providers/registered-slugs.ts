@@ -30,4 +30,6 @@ export const REGISTERED_PROVIDER_SLUGS: readonly string[] = [
   "world_bank",
   "open_library",
   "clinical_trials",
+  "wikiquote",
+  "wikisource",
 ];

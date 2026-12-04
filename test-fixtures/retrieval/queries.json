@@ -2704,5 +2704,146 @@
         }
       ]
     }
+,
+    {
+      "id": "quotations-fear-itself",
+      "query": "who said the only thing we have to fear is fear itself",
+      "language": "en",
+      "task_type": "quotations",
+      "judgments": [
+        {
+          "url": "https://en.wikiquote.org/wiki/Fear",
+          "grade": 2
+        }
+      ],
+      "results": [
+        {
+          "title": "Fear",
+          "url": "https://en.wikiquote.org/wiki/Fear",
+          "snippet": "belief that the only thing we have to fear is fear itself—nameless, unreasoning, unjustified terror which paralyzes needed efforts to convert retreat into",
+          "published_date": "2026-11-23T01:02:41Z",
+          "source_type": "quotation"
+        },
+        {
+          "title": "Fear and Loathing in Las Vegas (novel)",
+          "url": "https://en.wikiquote.org/wiki/Fear_and_Loathing_in_Las_Vegas_(novel)",
+          "snippet": "we needed all that for the trip, but once you get locked into a serious drug-collection, the tendency is to push it as far as you can. The only thing",
+          "published_date": "2026-03-20T12:31:00Z",
+          "source_type": "quotation"
+        },
+        {
+          "title": "Fear and Trembling",
+          "url": "https://en.wikiquote.org/wiki/Fear_and_Trembling",
+          "snippet": "Fear and Trembling (original Danish title: Frygt og Bæven) is a philosophical work by Søren Kierkegaard, published in 1843 under the pseudonym Johannes",
+          "published_date": "2024-07-15T14:41:07Z",
+          "source_type": "quotation"
+        },
+        {
+          "title": "Erica Jong",
+          "url": "https://en.wikiquote.org/wiki/Erica_Jong",
+          "snippet": "teachers who will change our lives, we are guided by forces which have nothing to do with the rationalizations we give. Jealousy is all the fun you think",
+          "published_date": "2026-05-23T13:46:21Z",
+          "source_type": "quotation"
+        },
+        {
+          "title": "Nikos Kazantzakis",
+          "url": "https://en.wikiquote.org/wiki/Nikos_Kazantzakis",
+          "snippet": "her now leave who fears to merge with her dread God!\" The scornful savage mouth of Krino flashed reply: \"We will not leave! We guard the innocent soul",
+          "published_date": "2026-10-06T15:23:58Z",
+          "source_type": "quotation"
+        },
+        {
+          "title": "The Man Who Was Thursday",
+          "url": "https://en.wikiquote.org/wiki/The_Man_Who_Was_Thursday",
+          "snippet": "What is it you object to? You want to abolish Government?\" \"To abolish God!\" said Gregory, opening the eyes of a fanatic. \"We do not only want to upset",
+          "published_date": "2026-11-01T05:25:10Z",
+          "source_type": "quotation"
+        },
+        {
+          "title": "Edward Said",
+          "url": "https://en.wikiquote.org/wiki/Edward_Said",
+          "snippet": "1978, proper historians have concluded that it would be a masterpiece, if only it were true. The only people who take Edward Said’s books seriously are,",
+          "published_date": "2026-03-17T11:04:28Z",
+          "source_type": "quotation"
+        },
+        {
+          "title": "Philip K. Dick",
+          "url": "https://en.wikiquote.org/wiki/Philip_K._Dick",
+          "snippet": "and then eats up all the food we had been warming for our baby. Some cats are far too pushy. The next thing he'll want to do is write SF novels. I hope",
+          "published_date": "2026-08-21T00:21:03Z",
+          "source_type": "quotation"
+        }
+      ]
+    },
+    {
+      "id": "primary-text-constitution",
+      "query": "full text of the Constitution of the United States",
+      "language": "en",
+      "task_type": "primary_text",
+      "judgments": [
+        {
+          "url": "https://en.wikisource.org/wiki/Constitution_of_the_United_States_of_America",
+          "grade": 2
+        }
+      ],
+      "results": [
+        {
+          "title": "Constitution of the United States of America",
+          "url": "https://en.wikisource.org/wiki/Constitution_of_the_United_States_of_America",
+          "snippet": "of this work, see United States Constitution. Constitution of the United States of America (1787) the Federal Convention of 1787 5Constitution of the",
+          "published_date": "2026-10-26T14:43:00Z",
+          "source_type": "primary_text"
+        },
+        {
+          "title": "Works of John C. Calhoun/A Discourse on the Constitution and Government of the United States",
+          "url": "https://en.wikisource.org/wiki/Works_of_John_C._Calhoun/A_Discourse_on_the_Constitution_and_Government_of_the_United_States",
+          "snippet": "Works of John C. Calhoun, volume 1 (1851) by John C. Calhoun A Discourse on the Constitution and Government of the United States 3589Works of John C.",
+          "published_date": "2021-07-28T10:27:09Z",
+          "source_type": "primary_text"
+        },
+        {
+          "title": "Constitution of the United States of America/Annotated/Introduction/Preamble, Articles, and Amendments",
+          "url": "https://en.wikisource.org/wiki/Constitution_of_the_United_States_of_America/Annotated/Introduction/Preamble%2C_Articles%2C_and_Amendments",
+          "snippet": "Constitution of the United States of America Preamble, Articles, and Amendments 4611354Constitution of the United States of America — Preamble, Articles",
+          "published_date": "2024-09-15T13:08:11Z",
+          "source_type": "primary_text"
+        },
+        {
+          "title": "Constitution of the Provisional Government of the Confederate States of America",
+          "url": "https://en.wikisource.org/wiki/Constitution_of_the_Provisional_Government_of_the_Confederate_States_of_America",
+          "snippet": "Provisional Constitution of the Confederate States of America (1861) Confederate States 1166Provisional Constitution of the Confederate States of America1861Confederate",
+          "published_date": "2026-07-25T20:49:15Z",
+          "source_type": "primary_text"
+        },
+        {
+          "title": "United States Statutes at Large/Volume 1/Organic Laws of the United States/Constitution of the United States",
+          "url": "https://en.wikisource.org/wiki/United_States_Statutes_at_Large/Volume_1/Organic_Laws_of_the_United_States/Constitution_of_the_United_States",
+          "snippet": "versions of this work, see United States Constitution. United States Statutes at Large, Volume 1 (1787) United States Congress Organic Laws of the United States",
+          "published_date": "2026-09-05T14:23:29Z",
+          "source_type": "primary_text"
+        },
+        {
+          "title": "Constitution of the United Arab Emirates/Preamble",
+          "url": "https://en.wikisource.org/wiki/Constitution_of_the_United_Arab_Emirates/Preamble",
+          "snippet": "Constitution of the United Arab Emirates (2015) Preamble 4417841Constitution of the United Arab Emirates — Preamble2015 Layout 2 ​ 2015 - 1436 ​ THE CONSTITUTION",
+          "published_date": "2024-02-08T01:24:33Z",
+          "source_type": "primary_text"
+        },
+        {
+          "title": "The New International Encyclopædia/Constitution of the United States",
+          "url": "https://en.wikisource.org/wiki/The_New_International_Encyclop%C3%A6dia/Constitution_of_the_United_States",
+          "snippet": "The New International Encyclopædia Constitution of the United States 2360376The New International Encyclopædia — Constitution of the United States ​CONSTITUTION",
+          "published_date": "2017-10-25T18:43:52Z",
+          "source_type": "primary_text"
+        },
+        {
+          "title": "Constitution of Ireland (consolidated text)",
+          "url": "https://en.wikisource.org/wiki/Constitution_of_Ireland_(consolidated_text)",
+          "snippet": "Constitution of Ireland (consolidated text) 366646Constitution of Ireland (consolidated text) BUNREACHT NA hÉIREANN Enacted by the People 1st July, 1937",
+          "published_date": "2025-08-04T13:59:43Z",
+          "source_type": "primary_text"
+        }
+      ]
+    }
   ]
 }

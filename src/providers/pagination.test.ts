@@ -14,6 +14,8 @@ import { provider as semanticScholar } from "./semantic_scholar.js";
 import { provider as openalex } from "./openalex.js";
 import { provider as crossref } from "./crossref.js";
 import { provider as openLibrary } from "./open_library.js";
+import { provider as wikiquote } from "./wikiquote.js";
+import { provider as wikisource } from "./wikisource.js";
 
 function lastUrl(): string {
   return mockFetch.mock.calls.at(-1)![0] as string;
@@ -59,5 +61,17 @@ describe("provider pagination (REQ-020d)", () => {
     await openLibrary.search("page probe", { page: 2, max_results: 10 });
     expect(lastUrl()).toContain("page=2");
     expect(lastUrl()).toContain("limit=10");
+  });
+
+  it("wikiquote sends sroffset", async () => {
+    mockFetch.mockImplementation(async () => new Response(JSON.stringify({ query: { search: [] } }), { status: 200 }));
+    await wikiquote.search("page probe", { page: 2, max_results: 10 });
+    expect(lastUrl()).toContain("sroffset=10");
+  });
+
+  it("wikisource sends sroffset", async () => {
+    mockFetch.mockImplementation(async () => new Response(JSON.stringify({ query: { search: [] } }), { status: 200 }));
+    await wikisource.search("page probe", { page: 2, max_results: 10 });
+    expect(lastUrl()).toContain("sroffset=10");
   });
 });

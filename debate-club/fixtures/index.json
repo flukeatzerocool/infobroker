@@ -16,7 +16,9 @@
     "doaj.org",
     "api.opencitations.net",
     "openlibrary.org",
-    "clinicaltrials.gov"
+    "clinicaltrials.gov",
+    "en.wikiquote.org",
+    "en.wikisource.org"
   ],
   "entries": [
     {
@@ -459,6 +461,26 @@
         "content-type": "application/json"
       },
       "body": "{\"studies\":[{\"protocolSection\":{\"identificationModule\":{\"nctId\":\"NCT05509387\",\"briefTitle\":\"Investigating if a Stronger tDCS Intensity is More Effective for Improving Naming Ability in People Living With Alzheimer's Disease\"},\"statusModule\":{\"overallStatus\":\"RECRUITING\",\"lastUpdatePostDateStruct\":{\"date\":\"2024-08-13\"}},\"sponsorCollaboratorsModule\":{\"leadSponsor\":{\"name\":\"Baycrest\"}},\"conditionsModule\":{\"conditions\":[\"Alzheimer Disease\"]},\"designModule\":{\"studyType\":\"INTERVENTIONAL\",\"phases\":[\"NA\"],\"enrollmentInfo\":{\"count\":42}}}}]}"
+    },
+    {
+      "host": "en.wikiquote.org",
+      "method": "GET",
+      "path_regex": "^/w/api\\.php$",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"query\":{\"searchinfo\":{\"totalhits\":1},\"search\":[{\"title\":\"Mark Twain\",\"snippet\":\"The <span class=\\\"searchmatch\\\">report</span> of my death was an exaggeration.\",\"timestamp\":\"2026-01-01T00:00:00Z\"}]}}"
+    },
+    {
+      "host": "en.wikisource.org",
+      "method": "GET",
+      "path_regex": "^/w/api\\.php$",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"query\":{\"searchinfo\":{\"totalhits\":1},\"search\":[{\"title\":\"Gettysburg Address (Bliss copy)\",\"snippet\":\"Four score and seven years ago our fathers brought forth on this continent, a new nation\",\"timestamp\":\"2026-01-01T00:00:00Z\"}]}}"
     }
   ]
 }

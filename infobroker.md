@@ -106,7 +106,7 @@ route to Infobroker first, falling back to built-ins only on error.
 - **SR-001 Outbound by design.** Infobroker's primary operation is outbound HTTP requests. A local knowledge base may cache and index prior research results for semantic retrieval. The knowledge base is derivative — the server must function correctly when the KB is uninitialized or disabled.
 - **SR-002 Single user.** One connection = one config. No multi-tenancy.
 - **SR-003 API keys never surfaced.** Keys from env vars are injected at startup and never appear in tool output, logs, errors, or `inspect_providers` health responses.
-- **SR-004 Zero-config works.** DuckDuckGo and Wiby (in-process scraping) + Jina Reader, Wikipedia, Wiktionary, Wikidata, OpenStreetMap, Internet Archive, Open Library, ClinicalTrials.gov, arXiv, Semantic Scholar, Stack Exchange, GitHub, OpenAlex, Europe PMC, Crossref, OpenAIRE, DOAJ, Hacker News, GDELT, SEC EDGAR, World Bank (free HTTP, no API key required) provide a functional default.
+- **SR-004 Zero-config works.** DuckDuckGo and Wiby (in-process scraping) + Jina Reader, Wikipedia, Wiktionary, Wikiquote, Wikisource, Wikidata, OpenStreetMap, Internet Archive, Open Library, ClinicalTrials.gov, arXiv, Semantic Scholar, Stack Exchange, GitHub, OpenAlex, Europe PMC, Crossref, OpenAIRE, DOAJ, Hacker News, GDELT, SEC EDGAR, World Bank (free HTTP, no API key required) provide a functional default.
 - **SR-005 Providers are standalone modules.** Each search/content backend exports functions matching a common signature convention. Adding, removing, or swapping a provider requires updating the tool dispatch table but does not require modifying the tool surface — tool names, schemas, and response formats remain unchanged.
 - **SR-006 Config hot-reloadable.** The config file is reloaded on `reload_config` invocation (or SIGHUP on the process) without dropping active connections.
 - **SR-007 Quota state persists.** Quota counters survive restarts via a JSON state file.
@@ -805,7 +805,8 @@ Layer 3: Tools                 search_web, fetch_page, verify_claims, get_citati
                                inspect_providers, manage_kb, reload_config
 
 Layer 2: Provider Backends     duckduckgo, wiby, searxng,
-                               wikipedia, wiktionary, wikidata, openstreetmap,
+                               wikipedia, wiktionary, wikiquote, wikisource,
+                               wikidata, openstreetmap,
                                semantic_scholar, arxiv, stack_exchange,
                                github, jina, internet_archive, tavily,
                                openalex, europe_pmc, crossref, openaire, doaj,
@@ -915,6 +916,8 @@ Tool responses are JSON with this envelope:
 | DuckDuckGo | `https://html.duckduckgo.com/html/` | HTML scraping, 3s minimum interval |
 | Wikipedia | `https://en.wikipedia.org/w/api.php` | `action=query&format=json` |
 | Wiktionary | `https://en.wiktionary.org/w/api.php` | Same API as Wikipedia |
+| Wikiquote | `https://en.wikiquote.org/w/api.php` | MediaWiki search over quotation pages; selection/arrangement CC BY-SA, individual quotations may be copyrighted |
+| Wikisource | `https://en.wikisource.org/w/api.php` | MediaWiki search over primary texts; public domain or free licence per work |
 | Wikidata | `https://www.wikidata.org/w/api.php` | `action=wbsearchentities` + `action=wbgetentities` |
 | OpenStreetMap | `https://nominatim.openstreetmap.org/search` | 1 req/sec, User-Agent required |
 | Jina Reader | `https://r.jina.ai/` | Append URL to path, returns Markdown |
@@ -970,6 +973,8 @@ HTML-to-text extraction.
 | `academic` | Papers, citations, authors | Scholarly authority |
 | `books` | Books, editions, authors, ISBNs | Catalog accuracy |
 | `clinical_trials` | Clinical trials, recruiting studies, registry records | Registry currency |
+| `quotations` | Quotations, who-said lookups, sourced quotes | Attribution |
+| `primary_text` | Primary texts, historical documents, speeches, statutes | Text fidelity |
 | `code` | Code snippets, technical Q&A | Correctness |
 | `news` | Recent events, current affairs | Recency |
 | `archive` | Historical web pages, past versions | Historical range |
@@ -994,6 +999,8 @@ Task-type classification MAY consider semantic similarity between the query and 
 | `academic` | semantic_scholar | arxiv | openalex | europe_pmc | crossref, openaire, doaj |
 | `books` | open_library | duckduckgo | — | — | — |
 | `clinical_trials` | clinical_trials | duckduckgo | — | — | — |
+| `quotations` | wikiquote | duckduckgo | — | — | — |
+| `primary_text` | wikisource | duckduckgo | — | — | — |
 | `code` | stack_exchange | github | duckduckgo | — | — |
 | `news` | duckduckgo | gdelt | hacker_news | — | — |
 | `archive` | internet_archive | duckduckgo | — | — | — |
@@ -1702,6 +1709,10 @@ different shipped default (REQ-010).
 **Wikipedia** — `https://en.wikipedia.org/w/api.php?action=query&format=json&list=search&srsearch={query}`. Also supports `action=parse` for page content, `prop=extracts` for summary text. Generous rate limits.
 
 **Wiktionary** — `https://en.wiktionary.org/w/api.php`. Same API as Wikipedia. `action=query&prop=extracts` for definitions.
+
+**Wikiquote** — `https://en.wikiquote.org/w/api.php?action=query&list=search&srsearch={query}&format=json`. MediaWiki search over quotation pages. The selection and arrangement of quotes is CC BY-SA 4.0 / GFDL, but many individual quotations are copyrighted and used under fair use, so commercial reuse of a quotation follows that quotation's own status. Only the search endpoint is read: each result carries the page title, a short search snippet, the page URL, and the Wikiquote attribution and copyright-policy pointer; no page text is fetched or redistributed. The adapter sends a compliant User-Agent and throttles to 1 request/second against Wikimedia's 200 req/min compliant-User-Agent limit.
+
+**Wikisource** — `https://en.wikisource.org/w/api.php?action=query&list=search&srsearch={query}&format=json`. MediaWiki search over primary texts. Every hosted work is in the public domain or released under a licence compatible with the free-content definition (CC BY-SA 4.0 for contributions), fair use is prohibited, and each page states its own licence. Only the search endpoint is read: each result carries the page title, a short search snippet, the page URL, and the Wikisource attribution and copyright-policy pointer; no page text is fetched or redistributed. The adapter sends a compliant User-Agent and throttles to 1 request/second against Wikimedia's 200 req/min compliant-User-Agent limit.
 
 **Wikidata** — `https://www.wikidata.org/w/api.php?action=wbsearchentities&search={query}&format=json`. Returns entity IDs, descriptions, labels. Also `action=wbgetentities` for full entity data.
 
