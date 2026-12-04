@@ -1168,11 +1168,12 @@ taken over one weight per source family and a family holding any unrecognized
 source type contributes the `unknown` weight (0.6 by default), and a family
 whose types are all recognized contributes its highest weight. The `0.25` is a
 code constant, not a configuration key. Because the adjustment is bounded, the
-0.9 rung still clears the shipped threshold at the lowest shipped weight (`0.9 ×
-0.9 = 0.81`), so authority orders findings within a rung instead of silently
-dropping a rung below the bar. A finding backed only by generic web pages
-therefore scores below one backed by scholarly or encyclopedia sources at the
-same source count.
+0.9 rung still clears the shipped threshold before the freshness multiplier at
+the lowest shipped authority weight (`0.9 × 0.9 = 0.81`); the freshness factor
+from REQ-026k applies on top and can move a fully unknown-weighted rung below
+the bar, so authority alone orders findings within a rung. A finding backed only
+by generic web pages therefore scores below one backed by scholarly or
+encyclopedia sources at the same source count.
 
 Freshness applies only when the request is recency-sensitive: its text
 classifies as news or names a recent time window. Each family's authority

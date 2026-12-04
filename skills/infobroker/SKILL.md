@@ -47,7 +47,9 @@ Map the request to one workflow shape before any search. Consult
 `references/workflows.md` for the full definition of the chosen shape and
 `references/decision-tree.md` for the ordered disambiguation questions, the
 tool-selection conditions, and the escalation rubric. `references/glossary.md`
-defines the shared terminology these references use.
+defines the shared terminology these references use, and
+`references/response-shapes.md` documents ranked passages and the `fresh`
+parameter.
 
 | Intent marker | Workflow shape |
 |---------------|----------------|

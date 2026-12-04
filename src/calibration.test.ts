@@ -122,6 +122,16 @@ describe("computeConfidence authority (REQ-026a)", () => {
     expect(computeConfidence(sources, { academic: 1.0 }, { authority: {} })).toBeCloseTo(0.63);
   });
 
+  // @implements REQ-026a unknown-authority
+  it("keeps three unknown-weighted families above the 0.8 bar", () => {
+    const sources = [
+      { title: "a", url: "https://a.example/1", snippet: "x" },
+      { title: "b", url: "https://b.example/2", snippet: "x" },
+      { title: "c", url: "https://c.example/3", snippet: "x" },
+    ];
+    expect(computeConfidence(sources, { academic: 1.0 }, { authority: {} })).toBeCloseTo(0.81);
+  });
+
   it("scores a type absent from the table at the unknown weight", () => {
     const sources = [
       { title: "a", url: "https://a.example/1", snippet: "x", source_type: "blog" },
