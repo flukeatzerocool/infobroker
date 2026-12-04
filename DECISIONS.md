@@ -2,6 +2,21 @@
 
 ## Active Decisions
 
+### D-163: OpenCitations Joins as a CC0 Citation Source (2026-12-03)
+
+OpenCitations Index REST API v2 data is dedicated to the public domain (CC0
+1.0) and may be reused for any purpose, including commercial use; the access
+token is encouraged but optional, and the documented limit is 180
+requests/minute per IP. OpenCitations joins as a `free_http` provider with a
+`citation` capability outside every dispatch chain: a text query never selects
+a citation-index endpoint, while a DOI seed's snowball expansion merges its
+citations and references with Semantic Scholar, deduplicated by URL so the
+richer record wins and each relation capped at five. The provider is throttled
+at two requests/second (120/minute) and its startup health probe is covered by
+the Arena fixture. Rollback: `git revert` the single commit removes the
+adapter, config entry, register row, generated references, and documentation
+together; no schema, stored KB, credential, or release surface changes.
+
 ### D-162: A True or Mostly True Claim Must Carry a Support Span (2026-12-03)
 
 Card 69 flipped the report-manifest support-span check from advisory to an

@@ -39,6 +39,9 @@
   `config.local.json` keeps working after the upgrade. (REQ-105)
 - Provider and dependency licences are documented in the repository, with a
   gate that fails when a provider row is missing or stale. (REQ-129)
+- OpenCitations joins as a keyless CC0 citation source for DOI snowball
+  enrichment; its citations and references merge with Semantic Scholar,
+  deduplicated by URL. (REQ-070, REQ-129)
 
 ### Search behaviour
 

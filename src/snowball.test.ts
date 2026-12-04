@@ -12,10 +12,12 @@ import { detectSeed, snowballFromSeed } from "./snowball.js";
 beforeEach(() => {
   mockFetch.mockReset();
   delete process.env["INFOBROKER_SEMANTIC_SCHOLAR_URL"];
+  delete process.env["INFOBROKER_OPENCITATIONS_URL"];
 });
 
 afterEach(() => {
   delete process.env["INFOBROKER_SEMANTIC_SCHOLAR_URL"];
+  delete process.env["INFOBROKER_OPENCITATIONS_URL"];
 });
 
 describe("snowballing a known seed (REQ-011)", () => {
@@ -69,6 +71,51 @@ describe("snowballing a known seed (REQ-011)", () => {
     const snowball = await snowballFromSeed("arXiv:2401.12345");
     expect(snowball!.citations).toBe(0);
     expect(snowball!.references).toBe(1);
+    // The DOI-only gate: an arXiv seed never reaches OpenCitations.
+    expect(mockFetch.mock.calls.map((call) => String(call[0])).some((url) => url.includes("opencitations"))).toBe(false);
+  });
+
+  it("merges OpenCitations citations and references for a DOI seed", async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      const href = String(url);
+      if (href.includes("api.semanticscholar.org")) return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      if (href.includes("/index/v2/citations/")) {
+        return new Response(JSON.stringify([{ citing: "doi:10.5555/cited" }]), { status: 200 });
+      }
+      if (href.includes("/index/v2/references/")) {
+        return new Response(JSON.stringify([{ cited: "doi:10.5555/ref" }]), { status: 200 });
+      }
+      return new Response("[]", { status: 200 });
+    });
+
+    const snowball = await snowballFromSeed("10.1038/nature12373");
+    expect(snowball).not.toBeNull();
+    expect(snowball!.citations).toBe(1);
+    expect(snowball!.references).toBe(1);
+    const urls = snowball!.results.map((result) => result.url);
+    expect(urls).toContain("https://doi.org/10.5555/cited");
+    expect(urls).toContain("https://doi.org/10.5555/ref");
+  });
+
+  it("caps the merged citation relation at five after deduplication", async () => {
+    const citing = Array.from({ length: 7 }, (_, index) => ({ citing: `doi:10.5555/cap${index}` }));
+    mockFetch.mockImplementation(async (url: string) => {
+      const href = String(url);
+      if (href.includes("api.semanticscholar.org")) return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      if (href.includes("/index/v2/citations/")) return new Response(JSON.stringify(citing), { status: 200 });
+      return new Response("[]", { status: 200 });
+    });
+
+    const snowball = await snowballFromSeed("10.1038/nature12373");
+    expect(snowball!.citations).toBe(5);
+    expect(snowball!.references).toBe(0);
+    expect(snowball!.results.map((result) => result.url)).toEqual([
+      "https://doi.org/10.5555/cap0",
+      "https://doi.org/10.5555/cap1",
+      "https://doi.org/10.5555/cap2",
+      "https://doi.org/10.5555/cap3",
+      "https://doi.org/10.5555/cap4",
+    ]);
   });
 
   it("moves to the next Semantic Scholar instance when the first fails", async () => {
@@ -86,6 +133,8 @@ describe("snowballing a known seed (REQ-011)", () => {
 
     const snowball = await snowballFromSeed("10.1038/nature12373");
     expect(snowball!.results).toHaveLength(2);
-    expect(String(mockFetch.mock.calls.at(-1)![0])).toContain("http://s2-b.example");
+    expect(
+      mockFetch.mock.calls.map((call) => String(call[0])).some((url) => url.startsWith("http://s2-b.example"))
+    ).toBe(true);
   });
 });

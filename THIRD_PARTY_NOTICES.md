@@ -34,8 +34,8 @@ to those terms even when Infobroker normalises it:
   it in `config.local.json`.
 - **Wikipedia / Wiktionary** content is CC BY-SA 4.0 / GFDL; **Wikidata** is
   CC0 1.0; **OpenStreetMap** data is ODbL 1.0; **World Bank** data is
-  CC BY 4.0; **OpenAlex** data is CC0 1.0; **Stack Exchange** content is
-  CC BY-SA 4.0.
+  CC BY 4.0; **OpenAlex** data is CC0 1.0; **OpenCitations** data is CC0 1.0
+  (API documentation CC BY 4.0); **Stack Exchange** content is CC BY-SA 4.0.
 - **arXiv**, **Internet Archive**, **Europe PMC**, **OpenAIRE**, **DOAJ**, and
   **Crossref** records carry per-record or per-item licences; infobroker
   copies a licence URL when the provider supplies one and never claims a

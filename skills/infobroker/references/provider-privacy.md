@@ -19,6 +19,7 @@ Posture is derived from each provider's tier, its declared credential, and its r
 | native_fetch | builtin | origin provider | unknown | none | no |  |
 | openaire | free_http | origin provider | unknown | none | no |  |
 | openalex | free_http | origin provider | unknown | none | no |  |
+| opencitations | free_http | origin provider | unknown | none | no |  |
 | openstreetmap | free_http | origin provider | unknown | none | no |  |
 | searxng | self_hosted_http | third party | unknown | none | yes | self-hosted instance; upstream engines receive queries unless configured otherwise |
 | sec_edgar | free_http | origin provider | unknown | none | no |  |

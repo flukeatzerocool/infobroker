@@ -22,6 +22,7 @@ Generated from `config.json`. Do not edit manually.
 | crossref | free_http | None | — |
 | openaire | free_http | None | — |
 | doaj | free_http | None | — |
+| opencitations | free_http | None | — |
 | hacker_news | free_http | None | — |
 | gdelt | free_http | None | — |
 | sec_edgar | free_http | None | — |

@@ -809,7 +809,8 @@ Layer 2: Provider Backends     duckduckgo, wiby, searxng,
                                semantic_scholar, arxiv, stack_exchange,
                                github, jina, internet_archive, tavily,
                                openalex, europe_pmc, crossref, openaire, doaj,
-                               hacker_news, gdelt, sec_edgar, world_bank
+                               opencitations, hacker_news, gdelt, sec_edgar,
+                               world_bank
 
 Layer 1.5: Knowledge Base      Chunking, embedding generation, vector store,
                                auto-indexing hooks, collection scoping, expiry
@@ -930,6 +931,7 @@ Tool responses are JSON with this envelope:
 | Crossref | `https://api.crossref.org/works` | Keyless DOI metadata and reference records |
 | OpenAIRE | `https://api.openaire.eu/graph/v4/research-products` | Keyless research graph, publications and datasets |
 | DOAJ | `https://doaj.org/api/v4/search/articles` | Keyless open-access journal articles |
+| OpenCitations | `https://api.opencitations.net/index/v2` | Keyless citation graph; `/citations/{id}` and `/references/{id}` for a DOI PID |
 | Hacker News | `https://hn.algolia.com/api/v1/` | Story search via Algolia |
 | GDELT | `https://api.gdeltproject.org/api/v2/doc/doc` | Global news, artlist mode |
 | SEC EDGAR | `https://efts.sec.gov/LATEST/search-index` | Full-text filings search |
@@ -1730,6 +1732,8 @@ Keys are optional for these providers.
 **OpenAIRE** — `https://api.openaire.eu/graph/v4/research-products?search={query}`. Keyless research graph covering publications and datasets; returns a title, DOI, authors, and venue, with the total match count.
 
 **DOAJ** — `https://doaj.org/api/v4/search/articles/{query}`. Keyless open-access journal articles; returns a title, DOI, authors, venue, and year, with the total match count.
+
+**OpenCitations** — `https://api.opencitations.net/index/v2`. Keyless citation graph whose data is CC0 1.0; limited to 180 requests/minute per IP, with an access token encouraged but optional. Used only for DOI citation enrichment: it resolves a DOI to its citing works and references.
 
 ### A.4 Keyed HTTP (Free Tier)
 

@@ -174,6 +174,7 @@ const FROZEN: Record<string, [boolean, boolean, boolean]> = {
   crossref: [true, true, true],
   openaire: [true, true, true],
   doaj: [true, true, true],
+  opencitations: [true, true, true],
   hacker_news: [true, true, true],
   gdelt: [true, true, true],
   sec_edgar: [true, true, true],

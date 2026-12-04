@@ -13,7 +13,8 @@
     "archive.org",
     "web.archive.org",
     "api.openaire.eu",
-    "doaj.org"
+    "doaj.org",
+    "api.opencitations.net"
   ],
   "entries": [
     {
@@ -25,6 +26,16 @@
         "content-type": "application/json"
       },
       "body": "{\"data\":[]}"
+    },
+    {
+      "host": "api.opencitations.net",
+      "method": "GET",
+      "path_regex": "^/index/v2/(citations|references|citation-count)/",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "[]"
     },
     {
       "host": "en.wikipedia.org",

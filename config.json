@@ -220,6 +220,18 @@
       "priority": 15,
       "timeout": 20000
     },
+    "opencitations": {
+      "tier": "free_http",
+      "capabilities": [
+        "citation"
+      ],
+      "rate_limit": {
+        "per_second": 2
+      },
+      "enabled": true,
+      "priority": 15,
+      "timeout": 15000
+    },
     "hacker_news": {
       "tier": "free_http",
       "capabilities": [

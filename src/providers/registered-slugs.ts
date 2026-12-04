@@ -23,6 +23,7 @@ export const REGISTERED_PROVIDER_SLUGS: readonly string[] = [
   "crossref",
   "openaire",
   "doaj",
+  "opencitations",
   "hacker_news",
   "gdelt",
   "sec_edgar",

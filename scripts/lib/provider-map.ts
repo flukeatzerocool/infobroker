@@ -51,6 +51,7 @@ export const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   crossref: "Crossref",
   openaire: "OpenAIRE",
   doaj: "DOAJ",
+  opencitations: "OpenCitations",
   hacker_news: "Hacker News",
   gdelt: "GDELT",
   sec_edgar: "SEC EDGAR",
@@ -90,6 +91,7 @@ const CAPABILITY_COLUMNS: { column: string; cells: Record<string, string> }[] = 
   { column: "News", cells: { news: "Yes" } },
   { column: "Archive", cells: { archive: "Yes" } },
   { column: "Fetch", cells: { content_fetch: "Yes" } },
+  { column: "Citation", cells: { citation: "Yes" } },
 ];
 
 function display(slug: string): string {
@@ -150,8 +152,8 @@ export function writeProviderMap(config: Config): string {
   lines.push("");
   lines.push("## Provider Capabilities");
   lines.push("");
-  lines.push("| Provider | Web | Academic | Code | Encyclopedia | News | Archive | Fetch | Key required |");
-  lines.push("|----------|-----|----------|------|-------------|------|---------|-------|-------------|");
+  lines.push("| Provider | Web | Academic | Code | Encyclopedia | News | Archive | Fetch | Citation | Key required |");
+  lines.push("|----------|-----|----------|------|-------------|------|---------|-------|----------|-------------|");
 
   for (const [slug, provider] of Object.entries(config.providers)) {
     if (PROVIDER_EXCLUSIONS.has(slug)) continue;

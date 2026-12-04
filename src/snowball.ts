@@ -8,7 +8,9 @@ import { normalize } from "./normalizer.js";
 import { RetryableError } from "./retry.js";
 import { infobrokerFetch } from "./http.js";
 import { withEndpointInstances } from "./endpoint-instances.js";
+import { providerUsable } from "./config.js";
 import { SS_DEFAULT_BASE } from "./providers/semantic_scholar.js";
+import { citationList } from "./providers/opencitations.js";
 const SNOWBALL_LIMIT = 5;
 const FIELDS = "title,url,year,externalIds,abstract,authors,venue,citationCount";
 
@@ -90,14 +92,38 @@ export interface SnowballResult {
   references: number;
 }
 
+/** Keep the first result per URL so Semantic Scholar's richer record wins. */
+function dedupeByUrl(results: SearchResult[]): SearchResult[] {
+  const seen = new Set<string>();
+  const merged: SearchResult[] = [];
+  for (const result of results) {
+    if (seen.has(result.url)) continue;
+    seen.add(result.url);
+    merged.push(result);
+  }
+  return merged;
+}
+
 export async function snowballFromSeed(query: string, signal?: AbortSignal): Promise<SnowballResult | null> {
   const seed = detectSeed(query);
   if (!seed) return null;
-  const settled = await Promise.allSettled([
+
+  // OpenCitations resolves a DOI, not a free-text or arXiv seed.
+  const includeOpenCitations = seed.kind === "doi" && providerUsable("opencitations");
+  const requests: Promise<SearchResult[]>[] = [
     fetchList(seed.paperId, "citations", signal),
     fetchList(seed.paperId, "references", signal),
-  ]);
-  const citations = settled[0].status === "fulfilled" ? settled[0].value : [];
-  const references = settled[1].status === "fulfilled" ? settled[1].value : [];
+  ];
+  if (includeOpenCitations) {
+    requests.push(citationList(seed.id, "citations", signal));
+    requests.push(citationList(seed.id, "references", signal));
+  }
+
+  const settled = await Promise.allSettled(requests);
+  const valueAt = (index: number): SearchResult[] =>
+    settled[index]?.status === "fulfilled" ? settled[index].value : [];
+
+  const citations = dedupeByUrl([...valueAt(0), ...(includeOpenCitations ? valueAt(2) : [])]).slice(0, SNOWBALL_LIMIT);
+  const references = dedupeByUrl([...valueAt(1), ...(includeOpenCitations ? valueAt(3) : [])]).slice(0, SNOWBALL_LIMIT);
   return { results: [...citations, ...references], citations: citations.length, references: references.length };
 }
