@@ -1217,7 +1217,7 @@ export function validateConfig(config: Config): void {
         errors.push("search.effort must be an object");
       } else if (effort !== undefined) {
         const tiers = ["quick", "standard", "deep"] as const;
-        const fields = ["providers", "variants", "pages", "concurrency", "passes"] as const;
+        const fields = ["providers", "variants", "pages", "concurrency"] as const;
         for (const tier of tiers) {
           const budget = effort[tier];
           if (budget === undefined) continue;

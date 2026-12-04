@@ -6,13 +6,13 @@ import type { Config, EffortBudget, EffortTier } from "./types.js";
 /** REQ-020l: the tier order, cheapest first. */
 export const EFFORT_TIERS = ["quick", "standard", "deep"] as const;
 
-const FIELDS = ["providers", "variants", "pages", "concurrency", "passes"] as const;
+const FIELDS = ["providers", "variants", "pages", "concurrency"] as const;
 
 /** REQ-020l: the shipped tier matrix. Mirrors `config.json` `search.effort`. */
 export const SHIPPED_EFFORT: Record<EffortTier, EffortBudget> = {
-  quick: { providers: 1, variants: 1, pages: 1, concurrency: 1, passes: 1 },
-  standard: { providers: 3, variants: 3, pages: 3, concurrency: 4, passes: 5 },
-  deep: { providers: 5, variants: 5, pages: 5, concurrency: 6, passes: 8 },
+  quick: { providers: 1, variants: 1, pages: 1, concurrency: 1 },
+  standard: { providers: 3, variants: 3, pages: 3, concurrency: 4 },
+  deep: { providers: 5, variants: 5, pages: 5, concurrency: 6 },
 };
 
 export function isEffortTier(value: unknown): value is EffortTier {
@@ -78,7 +78,6 @@ export function effortMeta(resolved: ResolvedEffort): { tier: EffortTier; budget
       variants: resolved.variants,
       pages: resolved.pages,
       concurrency: resolved.concurrency,
-      passes: resolved.passes,
     },
   };
 }

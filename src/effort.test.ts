@@ -35,9 +35,9 @@ function clone(config: Config): Config {
 describe("search effort config (REQ-020l)", () => {
   test("the shipped block carries the tier matrix", () => {
     expect(shippedConfig().search?.effort).toEqual({
-      quick: { providers: 1, variants: 1, pages: 1, concurrency: 1, passes: 1 },
-      standard: { providers: 3, variants: 3, pages: 3, concurrency: 4, passes: 5 },
-      deep: { providers: 5, variants: 5, pages: 5, concurrency: 6, passes: 8 },
+      quick: { providers: 1, variants: 1, pages: 1, concurrency: 1 },
+      standard: { providers: 3, variants: 3, pages: 3, concurrency: 4 },
+      deep: { providers: 5, variants: 5, pages: 5, concurrency: 6 },
     });
   });
 
@@ -54,14 +54,14 @@ describe("search effort config (REQ-020l)", () => {
   });
 });
 
-const FIELDS = ["providers", "variants", "pages", "concurrency", "passes"] as const;
+const FIELDS = ["providers", "variants", "pages", "concurrency"] as const;
 
 describe("search effort tiers (REQ-020l)", () => {
   test("the tier matrix is quick < standard < deep", () => {
     expect(EFFORT_TIERS).toEqual(["quick", "standard", "deep"]);
-    expect(SHIPPED_EFFORT.quick).toEqual({ providers: 1, variants: 1, pages: 1, concurrency: 1, passes: 1 });
-    expect(SHIPPED_EFFORT.standard).toEqual({ providers: 3, variants: 3, pages: 3, concurrency: 4, passes: 5 });
-    expect(SHIPPED_EFFORT.deep).toEqual({ providers: 5, variants: 5, pages: 5, concurrency: 6, passes: 8 });
+    expect(SHIPPED_EFFORT.quick).toEqual({ providers: 1, variants: 1, pages: 1, concurrency: 1 });
+    expect(SHIPPED_EFFORT.standard).toEqual({ providers: 3, variants: 3, pages: 3, concurrency: 4 });
+    expect(SHIPPED_EFFORT.deep).toEqual({ providers: 5, variants: 5, pages: 5, concurrency: 6 });
   });
 
   test("the shipped config block agrees with SHIPPED_EFFORT", () => {
@@ -148,7 +148,7 @@ async function search(call: (method: string, params: unknown) => Promise<RpcMess
 
 const STANDARD_META = {
   tier: "standard",
-  budget: { providers: 3, variants: 3, pages: 3, concurrency: 4, passes: 5 },
+  budget: { providers: 3, variants: 3, pages: 3, concurrency: 4 },
 };
 
 describe("search_web effort response (REQ-020l)", () => {
@@ -214,7 +214,7 @@ describe("search_web effort response (REQ-020l)", () => {
       expect(payload.status).toBe("ok");
       expect(payload.meta?.effort).toEqual({
         tier: "quick",
-        budget: { providers: 1, variants: 1, pages: 1, concurrency: 1, passes: 1 },
+        budget: { providers: 1, variants: 1, pages: 1, concurrency: 1 },
       });
       expect(Number(payload.meta?.pages_read)).toBeLessThanOrEqual(1);
     });

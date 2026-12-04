@@ -180,12 +180,15 @@ test("search_web coerces a JSON-encoded array string into a batch", async () => 
     query: '["retrieval augmented generation", "information retrieval"]',
     provider: "wikipedia",
     max_results: 3,
+    audience: "executive",
   });
   const body = expectOk(out.text);
   const perQuery = (body.meta as Record<string, unknown>).per_query as unknown[];
   expect(Array.isArray(perQuery)).toBe(true);
   expect(perQuery.length).toBe(2);
   expect((body.results as unknown[]).length).toBeGreaterThan(0);
+  const direction = (body.meta as Record<string, unknown>).direction as Record<string, unknown>;
+  expect(direction.audience).toBe("executive");
 });
 
 test("search_web rejects an unknown provider with invalid_input", async () => {
@@ -244,6 +247,25 @@ test("search_web reports the selected task type and honors the override", async 
   expect((doiBody.meta as Record<string, unknown>).task_type).toBe("academic");
   const doiServed = providerOf(doiBody);
   expect(doiServed === "academic" || academicChain.includes(doiServed)).toBe(true);
+});
+
+test("search_web academic chain includes OpenAIRE and DOAJ", async () => {
+  scenario = "search-academic-providers";
+  // REQ-031: the shipped depth covers the seven-provider academic chain, so the
+  // selected candidate slice reports both tail providers. providers_considered
+  // is the post-selectChain slice, not the attempted set, so the assertion does
+  // not depend on either provider returning a result.
+  const out = await call("infobroker_search_web", {
+    query: "retrieval augmented generation",
+    task_type: "academic",
+    max_results: 1,
+  });
+  const body = expectOk(out.text);
+  const direction = (body.meta as Record<string, unknown>).direction as Record<string, unknown>;
+  const considered = direction.providers_considered as string[];
+  expect(considered).toContain("openaire");
+  expect(considered).toContain("doaj");
+  expect(considered).toHaveLength(7);
 });
 
 test("fetch_page renders through the pinned renderer", async () => {

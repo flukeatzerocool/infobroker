@@ -581,8 +581,8 @@ precedence over the shipped defaults; anything left out falls back to
 `config.json`.
 
 `search_web`'s `effort` dial (`quick`, `standard`, `deep`) selects the
-provider fan-out, research variant count, deep-read page count, read
-concurrency, and verification pass budget from the `search.effort` block;
+provider fan-out, research variant count, deep-read page count, and read
+concurrency from the `search.effort` block;
 `standard` is the default and reproduces the previous effective budgets.
 
 `search.rerank` is opt-in: set its `enabled` flag to reorder the fused top

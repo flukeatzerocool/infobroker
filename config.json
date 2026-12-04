@@ -494,9 +494,9 @@
   },
   "search": {
     "effort": {
-      "quick": { "providers": 1, "variants": 1, "pages": 1, "concurrency": 1, "passes": 1 },
-      "standard": { "providers": 3, "variants": 3, "pages": 3, "concurrency": 4, "passes": 5 },
-      "deep": { "providers": 5, "variants": 5, "pages": 5, "concurrency": 6, "passes": 8 }
+      "quick": { "providers": 1, "variants": 1, "pages": 1, "concurrency": 1 },
+      "standard": { "providers": 3, "variants": 3, "pages": 3, "concurrency": 4 },
+      "deep": { "providers": 5, "variants": 5, "pages": 5, "concurrency": 6 }
     },
     "rerank": { "enabled": false, "top_n": 10, "mode": "lexical" }
   },
@@ -590,7 +590,7 @@
     "latency_window_strategy": "both",
     "latency_window_ms": 900000,
     "verbose": true,
-    "fallback_depth": 5,
+    "fallback_depth": 7,
     "max_redirect_hops": 5,
     "degraded_latency_ms": 2000,
     "hedge_enabled": true,

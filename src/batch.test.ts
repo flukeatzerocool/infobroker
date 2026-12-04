@@ -83,6 +83,29 @@ describe("mergeItems (REQ-020/REQ-021 array inputs)", () => {
     expect(merged.provider).toBe("duckduckgo");
   });
 
+  it("merges the first successful batch direction", () => {
+    const okWithAudience = `[OK] ${JSON.stringify({
+      status: "ok",
+      provider: "duckduckgo",
+      results: [{ title: "t", url: "https://a.com", snippet: "s" }],
+      meta: {
+        direction: {
+          task_type: "general_web",
+          audience: "executive",
+          providers_considered: ["duckduckgo"],
+        },
+      },
+    })}`;
+    const merged = mergeItems([
+      { query: "q1", envelope: errEnv("wiby") },
+      { query: "q2", envelope: okWithAudience },
+    ]) as unknown as { status: string; meta: { direction: { audience?: string }; per_query: unknown[] } };
+
+    expect(merged.status).toBe("ok");
+    expect(merged.meta.direction.audience).toBe("executive");
+    expect(merged.meta.per_query).toHaveLength(2);
+  });
+
   it("carries truncation flags through per-query metadata", () => {
     const truncated = `[OK] ${JSON.stringify({ status: "ok", provider: "jina", results: [{ title: "t", url: "https://a.com", snippet: "s" }], truncated: true, output_path: "/tmp/x" })}`;
     const merged = mergeItems([{ query: "q1", envelope: truncated }]) as unknown as { meta: { per_query: Array<{ truncated?: boolean; output_path?: string }> } };

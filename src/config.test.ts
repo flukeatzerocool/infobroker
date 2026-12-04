@@ -757,7 +757,6 @@ const NUMERIC_BRANCHES = [
   "search.effort.standard.variants",
   "search.effort.standard.pages",
   "search.effort.standard.concurrency",
-  "search.effort.standard.passes",
   "analysis.max_topics",
   "analysis.max_entities",
   "analysis.cluster_threshold",

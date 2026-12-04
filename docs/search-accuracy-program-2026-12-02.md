@@ -129,6 +129,8 @@ Every increment is one commit unless it exceeds ~300 changed lines; then split b
 
 **Goal:** one dial that sets provider count, variants, pages, concurrency, and verification passes.
 
+**Amended 2026-12-04 (D-168):** the verification-pass budget was retired before release; the dial sets four budgets — provider count, variants, pages, and concurrency.
+
 **Rejected:** a second global config block beside `deep`/`research`, which would leave two sources of truth. The tier resolves to the existing budgets.
 
 **Tasks**

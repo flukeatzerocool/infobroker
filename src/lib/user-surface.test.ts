@@ -169,6 +169,35 @@ describe("checkUserSurface", () => {
       .toContain("register-missing-path");
   });
 
+  it("flags a config path missing from the defaults register", () => {
+    expect(codes(base({ config: { quality: { enabled: true } }, defaultsRegister: "`fetch.crawl_max_pages`" })))
+      .toContain("register-missing-path");
+  });
+
+  it("guards every newly registered section", () => {
+    const messages = checkUserSurface(base({
+      config: {
+        fetch: { crawl_max_pages: 10 },
+        quality: { enabled: true },
+        ranking: { news_recency_half_life_hours: 72 },
+        reserve: ["searxng"],
+      },
+      defaultsRegister: "`fetch.crawl_max_pages`",
+    }))
+      .filter((finding) => finding.code === "register-missing-path")
+      .map((finding) => finding.message);
+    expect(messages.join("\n")).toContain("`quality.enabled`");
+    expect(messages.join("\n")).toContain("`ranking.news_recency_half_life_hours`");
+    expect(messages.join("\n")).toContain("`reserve`");
+  });
+
+  it("admits a bare reserve token but not a bare kb token", () => {
+    expect(codes(base({ config: { reserve: ["searxng"] }, defaultsRegister: "`reserve`" })))
+      .not.toContain("register-missing-path");
+    expect(codes(base({ config: { kb: { auto_index: true } }, defaultsRegister: "`kb`" })))
+      .toContain("register-missing-path");
+  });
+
   it("flags a register path missing from the config", () => {
     expect(codes(base({ defaultsRegister: `${REGISTER}\n\`fetch.ghost\`` })))
       .toContain("register-unknown-path");

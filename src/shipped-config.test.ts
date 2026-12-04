@@ -1,4 +1,4 @@
-// @implements REQ-084 REQ-085 REQ-030 REQ-031
+// @implements REQ-084 REQ-085 REQ-030 REQ-031 REQ-020l
 // Gate: the shipped default config must never enable KB encryption, so a
 // future update cannot silently encrypt (and thereby lock) user stores. The
 // same file pins the rate limits and privacy-chain order (CF-1, CF-2): a
@@ -7,6 +7,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { SHIPPED_EFFORT } from "./effort.js";
+import type { EffortBudget, EffortTier } from "./types.js";
 
 interface ShippedProvider {
   enabled: boolean;
@@ -19,6 +21,8 @@ interface ShippedConfig {
   kb?: { encryption?: { enabled?: boolean } };
   providers: Record<string, ShippedProvider>;
   dispatch: Record<string, string[]>;
+  search: { effort: Record<string, EffortBudget> };
+  output: { fallback_depth: number };
 }
 
 const CONFIG_PATH = join(import.meta.dirname, "..", "config.json");
@@ -34,6 +38,36 @@ describe("shipped config default (REQ-084/085)", () => {
   it("ships with KB encryption disabled or absent", () => {
     const enabled = shippedConfig().kb?.encryption?.enabled;
     expect(enabled).not.toBe(true);
+  });
+});
+
+describe("shipped effort tiers (REQ-020l)", () => {
+  it("ships the four-budget tier matrix with no retired pass count", () => {
+    const effort = shippedConfig().search.effort;
+    expect(Object.keys(effort).sort()).toEqual(["deep", "quick", "standard"]);
+    const tiers: EffortTier[] = ["quick", "standard", "deep"];
+    for (const tier of tiers) {
+      expect(effort[tier]).toEqual(SHIPPED_EFFORT[tier]);
+      expect(Object.keys(effort[tier]).sort()).toEqual([
+        "concurrency",
+        "pages",
+        "providers",
+        "variants",
+      ]);
+    }
+  });
+});
+
+// REQ-031: the shipped fallback depth must not hide a configured dispatch
+// chain. The academic chain is the longest (7), so depth 7 is what makes every
+// configured provider reachable from search_web.
+describe("shipped fallback depth (REQ-031)", () => {
+  it("covers every dispatch chain and the seven-provider academic chain", () => {
+    const { dispatch, output } = shippedConfig();
+    const longest = Math.max(...Object.values(dispatch).map((chain) => chain.length));
+    expect(output.fallback_depth).toBeGreaterThanOrEqual(longest);
+    expect(dispatch.academic).toHaveLength(7);
+    expect(dispatch.academic.length).toBe(longest);
   });
 });
 

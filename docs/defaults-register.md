@@ -16,19 +16,19 @@ Audience key: **Reader** (uses the server through a client), **Researcher**
 
 ## Search effort
 
-Each row lists the tier's five budgets in order: provider fan-out, research
-variants, deep-read pages, read concurrency, and verification passes. The
+Each row lists the tier's four budgets in order: provider fan-out, research
+variants, deep-read pages, and read concurrency. The
 `effort` parameter selects the tier per call, and `deep`/`research` select the
 shape without changing it; `priority` is independent. `standard` reproduces
-the previous effective budgets (`3/3/3/4/5`), and `research.max_pages_per_variant`
+the previous effective budgets (`3/3/3/4`), and `research.max_pages_per_variant`
 stays a per-variant ceiling of `2`, so the default research depth does not grow
 with `deep`.
 
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
-| `search.effort.quick` | `1/1/1/1/1` | Caller | Cheapest pass: one provider, one variant, one page, one pass. |
-| `search.effort.standard` | `3/3/3/4/5` | Caller | The default tier; reproduces the previous effective budgets. |
-| `search.effort.deep` | `5/5/5/6/8` | Caller | Widest fan-out; every bound is clamped by the configured ceiling for the shape. |
+| `search.effort.quick` | `1/1/1/1` | Caller | Lowest budget: one provider, one variant, one page, one concurrent read. |
+| `search.effort.standard` | `3/3/3/4` | Caller | The default tier; reproduces the previous effective budgets. |
+| `search.effort.deep` | `5/5/5/6` | Caller | Widest fan-out; every bound is clamped by the configured ceiling for the shape. |
 
 ## Search reranking
 
@@ -122,7 +122,7 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | `output.latency_window_strategy` | `both` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `output.latency_window_ms` | `900000` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `output.verbose` | `true` | Reader | Set `false` for machine consumers that do not want prose. |
-| `output.fallback_depth` | `5` | Operator | Lower to bound provider spend; raise for resilience. |
+| `output.fallback_depth` | `7` | Operator | Lower to bound provider spend; the shipped 7 covers the seven-provider academic chain. |
 | `output.max_redirect_hops` | `5` | Operator | Lower for strict fetch hygiene; raise for redirect-heavy sites. |
 | `output.degraded_latency_ms` | `2000` | Operator | Raise on a slow link to avoid false degraded status. |
 | `output.hedge_enabled` | `true` | Operator | Disable on metered providers; hedging spends a second call. |

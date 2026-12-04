@@ -126,13 +126,12 @@ export interface ProviderConfig {
 /** REQ-020l: one search budget tier. */
 export type EffortTier = "quick" | "standard" | "deep";
 
-/** REQ-020l: the five bounds one effort tier sets. */
+/** REQ-020l: the four bounds one effort tier sets. */
 export interface EffortBudget {
   providers: number;
   variants: number;
   pages: number;
   concurrency: number;
-  passes: number;
 }
 
 /** REQ-020l: per-tier budget overrides layered over the shipped block. */

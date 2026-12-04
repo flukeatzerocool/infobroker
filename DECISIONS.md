@@ -2,6 +2,48 @@
 
 ## Active Decisions
 
+### D-169: The Shipped Fallback Depth Reaches the Full Academic Chain (2026-12-04)
+
+`output.fallback_depth` shipped as 5 while `dispatch.academic` lists seven
+providers, so `selectChain` sliced OpenAIRE and DOAJ out of every `search_web`
+academic search; only `get_citations` reached them. Live probes showed both
+answer (OpenAIRE returned 3 results in 1.8 s, DOAJ returned 3 in 0.3 s), so the
+default was hiding working sources rather than protecting spend.
+
+The depth is raised to 7 — the longest configured chain. Every other shipped
+chain is one to three entries, and a search stops at the first provider, so the
+first-pass reachability change is academic only. The knob also bounds the
+preferred-provider re-insert, the reserve append, the cross-task re-entry, and
+the rescue chain; the reserve is the single disabled `searxng` and the rescue
+path runs only after a failure, so a failed search may gain up to two rescue
+attempts. REQ-031 leaves the default to configuration, so no requirement body
+changes. Documenting the cap instead of raising it was rejected: the two tail
+sources ship enabled, and a default that silently narrows the documented chain
+is the defect. A shipped-config test holds the invariant (the depth is at
+least every dispatch chain, and the academic chain is the longest at 7) and an
+Arena case holds the observable `providers_considered` slice. Rollback is
+`git revert` of the single commit, or `output.fallback_depth: 5` in
+`config.local.json`.
+
+### D-168: The Effort Tier Carries Four Budgets, Not Five (2026-12-04)
+
+The effort tier shipped a `passes` value that no code path consumed: it was
+stored, validated, echoed in `meta.effort`, and documented, but nothing read
+it. The field was unreleased at decision time (no merge base reached
+`origin/main` or the `v2026.12.2` tag), so it is removed rather than migrated:
+the type, the shipped matrix, the config validation list, the three
+`config.json` tiers, the metadata echo, the tests, and every documentation
+claim change in one commit.
+
+Wiring it into verification was rejected. The verification requirement
+(REQ-026) is already 762 of its 800 allowed characters, so a new verification
+option would need its own requirement, and no consumer had asked for a fifth
+budget. The dial now advertises the four budgets it applies — provider
+fan-out, research variant count, deep-read page count, and read concurrency —
+and REQ-020l names only those. A user layer that still sets `passes` is inert:
+the validator ignores the extra nested key, the resolver never reads it, and
+no stored state depends on it. Rollback is `git revert` of the single commit.
+
 ### D-167: Wikiquote and Wikisource Are Adopted as Search-Only Reference Providers (2026-12-03)
 
 Wikiquote and Wikisource join as keyless `free_http` providers whose only

@@ -83,7 +83,7 @@ export const AUDIENCE_GROUPS = [1, 2, 3, 4, 5, 7] as const;
 /** Groups that are cross-cutting rather than a single audience. */
 export const CROSS_CUTTING_GROUPS = [6, 8, 9] as const;
 
-/** Config sections whose second-level keys the defaults register must cover. */
+/** Config sections whose paths the defaults register must cover. */
 export const REGISTER_SECTIONS = [
   "fetch",
   "expand",
@@ -98,9 +98,16 @@ export const REGISTER_SECTIONS = [
   "state",
   "kb",
   "preservation",
+  "quality",
+  "ranking",
+  "reserve",
 ] as const;
 
+/** Registered sections a register row may name as a bare backticked token. */
+const BARE_REGISTER_TOKENS = new Set(["reserve"]);
+
 const DOTTED_TOKEN = /`([a-z_]+(?:\.[a-z0-9_]+)+)`/g;
+const BARE_TOKEN = /`([a-z_]+)`/g;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -119,10 +126,13 @@ export function configPath(config: Record<string, unknown>, path: string): unkno
 /** Dotted config paths named in the register (config sections only). */
 export function registerPaths(text: string): string[] {
   const sections = new Set<string>(REGISTER_SECTIONS);
-  return [...text.matchAll(DOTTED_TOKEN)]
+  const dotted = [...text.matchAll(DOTTED_TOKEN)]
     .map((m) => m[1]!)
-    .filter((token) => sections.has(token.split(".")[0]!))
-    .sort();
+    .filter((token) => sections.has(token.split(".")[0]!));
+  const bare = [...text.matchAll(BARE_TOKEN)]
+    .map((m) => m[1]!)
+    .filter((token) => BARE_REGISTER_TOKENS.has(token));
+  return [...dotted, ...bare].sort();
 }
 
 export interface SpecFunctions {
@@ -190,6 +200,12 @@ export function registerableConfigPaths(config: Record<string, unknown>): string
   const paths: string[] = [];
   for (const section of REGISTER_SECTIONS) {
     const value = config[section];
+    if (Array.isArray(value)) {
+      // An array-valued section (`reserve`) has no second-level keys; the
+      // section row covers it.
+      paths.push(section);
+      continue;
+    }
     if (!isPlainObject(value)) continue;
     paths.push(section);
     for (const key of Object.keys(value)) paths.push(`${section}.${key}`);
