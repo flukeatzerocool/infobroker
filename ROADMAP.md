@@ -14,19 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 1 — Correctness defects (citation surname, entity boundary, Wikipedia language)
-
-- Key `get_citations` by the author's surname for both "Jane Doe" and
-  "Doe, Jane"; stop entity extraction joining a proper noun across a sentence
-  boundary while keeping `AT&T`, `Hewlett-Packard`, and multi-word names
-  intact; fetch the language edition named by a `*.wikipedia.org` URL instead
-  of always querying English.
-- Record the remaining capitalized-run heuristic limits as a `DECISIONS.md`
-  entry citing REQ-127, and add the three reader-facing CHANGELOG bullets.
-
-**Trigger:** starts the programme; closes when the focused tests,
-`version-sync`, and `validate-spec` pass and the increment is committed.
-
 ## Increment 2 — Stop shipping test helpers
 
 - Exclude `stub-provider`, `test-isolation`, and `test-tmp` from the build and
