@@ -14,15 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 2 — Stop shipping test helpers
-
-- Exclude `stub-provider`, `test-isolation`, and `test-tmp` from the build and
-  assert their absence in `check-pack`, keeping the entry allowlist and the
-  2 MB tarball cap.
-
-**Trigger:** starts after Increment 1; closes when a clean build emits none of
-the three helpers and `check-pack` passes.
-
 ## Increment 3 — Type the tool boundary
 
 - Replace the seven `params: any` handlers and `instrumentTool`'s `any`
