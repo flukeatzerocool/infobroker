@@ -35,7 +35,7 @@ import { readKeyFile, type ResolvedKey } from "./kb-crypto.js";
 import { normalizeReceiptInput, RECEIPT_LIMITS } from "./kb-receipt.js";
 import { checkContent, disposition, policyMode, policyMeta } from "./content-policy.js";
 import { audit } from "./audit-log.js";
-import type { ProviderConfig, SearchResult, ToolOkResponse, ToolErrorResponse, SearchOptions } from "./types.js";
+import type { ProviderConfig, SearchResult, ToolErrorResponse, SearchOptions } from "./types.js";
 import { assembleHealthReport } from "./provider-health.js";
 import { recordProviderSuccess, recordProviderError, recordSearchYield, bumpFailureStreak, providerHistory, providerSuccessRate } from "./provider-history.js";
 import { assessProvider, selectActiveRows, keyPoolRow, type ProviderStatusInput, type ProviderAssessment } from "./provider-status.js";
@@ -47,9 +47,9 @@ import { toolErrorEnvelope } from "./tool-wrapper.js";
 import { orderByRelevance, reconcileResults } from "./dedup.js";
 import { rankDocs } from "./embed.js";
 import { resolveTaskType, classifyTaskCandidates, MIN_SIGNAL_SCORE, SEARCHABLE_TASK_TYPES } from "./task-type.js";
-import { createLatencyTracker } from "./latency.js";
+import { ok, json, slugify, medianResponseBytes, latency } from "./tool-responses.js";
 import { newsRecencyMultipliers, DEFAULT_NEWS_HALF_LIFE_HOURS } from "./recency.js";
-import { compactMode, compactResults, CITATION_REQUIRED_META_KEYS, pickRequiredMeta } from "./verbosity.js";
+import { compactMode, CITATION_REQUIRED_META_KEYS } from "./verbosity.js";
 import { requestLimit } from "./normalizer.js";
 import { compileResearchGroups, resolveResearchBudget, resolveResearchConcurrency } from "./research.js";
 import { planQuery } from "./query-plan.js";
@@ -72,7 +72,7 @@ import { htmlToText, stripHtml } from "./lib/html.js";
 import { cacheHitPayload, shouldAutoIndex, shouldUseKbCache } from "./fetch-cache.js";
 import { createToolMetrics } from "./tool-metrics.js";
 import { sanitizeErrorMessage } from "./lib/sanitize-error.js";
-import { advertisedSchemaBytes, medianOfWindow, type RegisteredTool } from "./tool-footprint.js";
+import { advertisedSchemaBytes, type RegisteredTool } from "./tool-footprint.js";
 import { withTimeout } from "./lib/timeout.js";
 import { buildDirection, ambiguousRequirements, REPORT_AUDIENCES } from "./lib/direction.js";
 import { buildProcessing, processingEntry, processingForUrls } from "./processing.js";
@@ -102,14 +102,6 @@ function readPackageVersion(): string {
     return "unknown";
   }
 }
-const latency = createLatencyTracker(() => ({
-  size: getConfig().output.latency_window_size,
-  ms: getConfig().output.latency_window_ms,
-  strategy: getConfig().output.latency_window_strategy ?? "both",
-}));
-const responseBytes: number[] = [];
-const RESPONSE_WINDOW = 100;
-
 loadConfig();
 configureAllProviders(getConfig());
 loadQuotaState();
@@ -127,37 +119,6 @@ if (startupMigration) {
 configureUpdateCheck(getConfig().state?.update_check === true, BUILD_VERSION);
 
 startupHealthCheck();
-
-function ok(provider: string, results: SearchResult[], meta: Record<string, unknown> = {}): ToolOkResponse {
-  const compact = compactMode(getConfig());
-  const base: ToolOkResponse = {
-    status: "ok",
-    provider,
-    results: compact ? compactResults(results) : results,
-  };
-  if (!compact) {
-    base.meta = {
-      query_time_ms: 0,
-      fallback_used: false,
-      quota_remaining: undefined,
-      ...meta,
-    };
-  } else {
-    // REQ-079: compact responses omit optional metadata, but a field another
-    // REQ makes required survives (REQ-020i per_query, REQ-128 language report).
-    const required = pickRequiredMeta(meta);
-    if (Object.keys(required).length > 0) base.meta = required as unknown as NonNullable<ToolOkResponse["meta"]>;
-  }
-  return base;
-}
-
-function slugify(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80) || "report";
-}
 
 function saveReportToDisk(title: string, text: string, format: string): string {
   const base = getConfig().kb?.reports_dir || join(homedir(), ".local", "share", "infobroker", "reports");
@@ -178,17 +139,6 @@ function saveReportToDisk(title: string, text: string, format: string): string {
     // best effort
   }
   return fpath;
-}
-
-function json(data: unknown): string {
-  const text = JSON.stringify(data, null, 2);
-  responseBytes.push(text.length);
-  if (responseBytes.length > RESPONSE_WINDOW) responseBytes.shift();
-  return text;
-}
-
-function medianResponseBytes(): number {
-  return medianOfWindow(responseBytes, RESPONSE_WINDOW);
 }
 
 async function startupHealthCheck(): Promise<void> {
