@@ -13,6 +13,15 @@ describe("formatBibtex / citationFor (REQ-027)", () => {
     expect(bib).toContain("url = {https://example.org/x}");
   });
 
+  it("keys a citation by the first author's surname", () => {
+    const keyLine = (authors: string[]) =>
+      citationFor("A Great Paper", authors, "2024").split("\n")[0];
+    expect(keyLine(["Jane Doe"])).toBe("@article{doe2024,");
+    expect(keyLine(["Doe, Jane"])).toBe("@article{doe2024,");
+    expect(keyLine(["Doe-Smith"])).toBe("@article{doesmith2024,");
+    expect(keyLine(["Plato"])).toBe("@article{plato2024,");
+  });
+
   it("falls back to @misc when there are no authors", () => {
     const bib = citationFor("Anonymous Work", [], "2024", undefined, "https://example.org/y");
     expect(bib).toContain("@misc{");

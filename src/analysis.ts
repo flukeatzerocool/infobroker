@@ -95,7 +95,7 @@ export function extractTopics(results: SearchResult[], options: AnalysisOptions 
   return topN(ordered, max);
 }
 
-const PROPER_NOUN_RE = /\p{Lu}[\p{L}\p{N}'’.&-]*(?:\s+\p{Lu}[\p{L}\p{N}'’.&-]*){0,3}/gu;
+const PROPER_NOUN_RE = /\p{Lu}[\p{L}\p{N}'’&-]*(?:\.\p{Lu}[\p{L}\p{N}'’&-]*)*(?:[ \t]+\p{Lu}[\p{L}\p{N}'’&-]*(?:\.\p{Lu}[\p{L}\p{N}'’&-]*)*){0,3}/gu;
 const DATE_RE = /\b(?:19|20)\d{2}(?:-\d{2}(?:-\d{2})?)?\b/g;
 const ENTITY_STOPWORDS = new Set(["the", "a", "an", "this", "that", "these", "those", "it"]);
 

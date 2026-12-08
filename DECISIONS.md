@@ -2,6 +2,25 @@
 
 ## Active Decisions
 
+### D-170: Entity Extraction Keeps a Bounded Capitalized-Run Heuristic (2026-12-08)
+
+`search_web` entity extraction still derives proper-noun mentions from a
+bounded capitalized-run regex rather than a named-entity model. The increment
+that stopped a run crossing a sentence terminator or a line break (REQ-127)
+leaves three known limits in place, because the filters that would remove them
+also dropped real names in review:
+
+- an ordinary capitalized run still groups (`Company Grew However Many`);
+- a sentence-initial capitalized word before a name is included (`Then Doe`);
+- an abbreviation before a new sentence splits (`U.S. Army`).
+
+REQ-127 permits a bounded in-process heuristic and requires no additional
+outbound request, so the limits are recorded rather than repaired. A future
+change that adds a filter must keep the retention cases (`AT&T`,
+`Hewlett-Packard`, `The New York Times`, `Will Smith`) green in
+`src/analysis.test.ts`. Rollback is deleting this entry with the increment; no
+runtime behavior depends on it.
+
 ### D-169: The Shipped Fallback Depth Reaches the Full Academic Chain (2026-12-04)
 
 `output.fallback_depth` shipped as 5 while `dispatch.academic` lists seven

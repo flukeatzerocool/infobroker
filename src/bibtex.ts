@@ -19,10 +19,12 @@ function escapeLatex(text: string): string {
 }
 
 function citationKey(author?: string, year?: string): string {
-  const last = (author || "").split(/[,\s]+/)[0] || "anon";
-  const slug = last.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const value = (author || "").trim();
+  const comma = value.indexOf(",");
+  const surname = comma >= 0 ? value.slice(0, comma) : value.split(/\s+/).pop() || "";
+  const slug = surname.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
   const y = year || "nd";
-  return `${slug}${y}`;
+  return `${slug || "anon"}${y}`;
 }
 
 export function formatBibtex(fields: CitationFields): string {

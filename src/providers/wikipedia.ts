@@ -10,6 +10,22 @@ import { collectInfoboxRows, MAX_INFOBOX_ROWS } from "../lib/infobox.js";
 const DEFAULT_LANG = "en";
 const WIKI_API = "https://en.wikipedia.org/w/api.php";
 
+// A `https://<lang>.wikipedia.org/...` URL names its language edition; every
+// other host (bare title, malformed, `www`, a nested `de.m.` subdomain) uses
+// English. Non-language hosts must not be mistaken for an edition.
+function apiOrigin(url: string): string {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    const match = host.match(/^([a-z]{2,}(?:-[a-z]+)*)\.wikipedia\.org$/);
+    if (match && match[1] !== "www") {
+      return `https://${match[1]}.wikipedia.org/w/api.php`;
+    }
+  } catch {
+    // A bare title or malformed URL has no host; English is the fallback.
+  }
+  return WIKI_API;
+}
+
 async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const maxResults = options?.max_results ?? 10;
   const lang = options?.language || DEFAULT_LANG;
@@ -59,7 +75,7 @@ export async function fetchParseHtml(url: string, signal?: AbortSignal): Promise
     origin: "*",
   });
 
-  const resp = await infobrokerFetch(`${WIKI_API}?${params.toString()}`, { providerSlug: "wikipedia", signal });
+  const resp = await infobrokerFetch(`${apiOrigin(url)}?${params.toString()}`, { providerSlug: "wikipedia", signal });
 
   if (!resp.ok) {
     throw new RetryableError(`Wikipedia returned HTTP ${resp.status}`, resp.status);

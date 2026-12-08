@@ -1,12 +1,14 @@
 // @implements REQ-132 analysis-alternatives
 // @implements REQ-132 analysis-gaps
 // @implements REQ-132 analysis-no-likelihood
+// @implements REQ-127
 // analysis.test.ts — each judgment states its alternatives and gaps explicitly,
 // and never carries a per-claim likelihood.
 
 import { describe, expect, it } from "vitest";
 import { annotateAnalysis } from "./corroborate.js";
-import type { CorroborationFinding } from "./types.js";
+import { extractEntities } from "./analysis.js";
+import type { CorroborationFinding, SearchResult } from "./types.js";
 
 function finding(overrides: Partial<CorroborationFinding>): CorroborationFinding {
   return {
@@ -51,5 +53,38 @@ describe("annotateAnalysis", () => {
   it("never emits a per-claim likelihood", () => {
     const [out] = annotateAnalysis([finding({})], 0.8);
     expect("likelihood" in out!).toBe(false);
+  });
+});
+
+function snippetResult(snippet: string): SearchResult {
+  return { title: "", url: "", snippet };
+}
+
+function properNounTexts(snippet: string): string[] {
+  return extractEntities([snippetResult(snippet)], { max_entities: 50 })
+    .filter((entity) => entity.kind === "proper_noun")
+    .map((entity) => entity.text);
+}
+
+describe("extractEntities proper-noun boundaries (REQ-127)", () => {
+  it("does not join a proper noun across a sentence boundary", () => {
+    const texts = properNounTexts("Apple. In 2020 the Company Grew However Many");
+    expect(texts).toContain("Apple");
+    expect(texts).not.toContain("Apple. In");
+  });
+
+  it("keeps ampersands, hyphens, and multi-word names intact", () => {
+    const texts = properNounTexts(
+      "The New York Times said AT&T and Hewlett-Packard met Will Smith."
+    );
+    expect(texts).toEqual(
+      expect.arrayContaining(["The New York Times", "AT&T", "Hewlett-Packard", "Will Smith"])
+    );
+  });
+
+  it("does not join a proper noun across a line break", () => {
+    const texts = properNounTexts("Acme\nIn 2020 the Company Grew");
+    expect(texts).toContain("Acme");
+    expect(texts).not.toContain("Acme\nIn");
   });
 });

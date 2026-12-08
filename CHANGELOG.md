@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026.12.8 — Correctness fixes for citations, entities, and Wikipedia fetch
+
+- `get_citations` now keys each BibTeX entry by the first author's surname for
+  both the "Jane Doe" and "Doe, Jane" forms, so the same author no longer keys
+  as `jane2024` in one style and `doe2024` in the other. (REQ-027)
+- `search_web` entity extraction no longer joins a proper noun across a
+  sentence terminator or a line break, while ampersands, hyphens, and
+  multi-word names such as `AT&T`, `Hewlett-Packard`, and `The New York Times`
+  stay intact. The remaining heuristic limits are recorded as D-170.
+  (REQ-127)
+- `fetch_page`'s Wikipedia renderer now queries the language edition named by
+  a `https://<lang>.wikipedia.org/...` URL instead of always calling the
+  English API; a bare title, a malformed URL, `www`, and nested subdomains
+  still fall back to English. (REQ-021, REQ-128)
+
 ## 2026.12.4 — Routing contract and calibration accuracy
 
 - A query that only resembles a book, clinical-trial, quotation, or

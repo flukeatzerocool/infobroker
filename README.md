@@ -879,7 +879,7 @@ contradiction, and gaps. The bundled skills close the loop from raw
 research to finished writing. One server. Every source. Research that
 delivers.
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-08.
 
 ## Contribute
 
@@ -914,7 +914,7 @@ is a named non-commercial exception that commercial users can disable, and
 ## Spec
 
 The server is built from a single source specification, `infobroker.md`
-(v2026.12.4), which defines every requirement and the gates that verify it.
+(v2026.12.8), which defines every requirement and the gates that verify it.
 Each requirement traces to an implementation file, and `npm run check`
 reconciles the code, the spec, and this README so what is documented is what
 the server actually delivers. The routing gate resolves every cited tool and

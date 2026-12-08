@@ -1,6 +1,6 @@
 # Infobroker — Research & Writing Professional MCP Server
 
-**Spec version:** 2026.12.4
+**Spec version:** 2026.12.8
 
 ## Contents
 
