@@ -136,6 +136,24 @@ describe("REQ-080 tool defaults", () => {
     expect(schemaParam(schema, "search_web", "page")).toEqual({ default: 2 });
   });
 
+  it("stops a named object schema at its own closing brace", () => {
+    const schema = `const FETCH_PAGE_INPUT = z.object({
+  question: z.string().optional(),
+});
+const LATER_INPUT = z.object({
+  question: z.string().optional().default("later"),
+});
+
+instrumentTool(
+  "infobroker_fetch_page",
+  {
+    inputSchema: FETCH_PAGE_INPUT,
+  },
+  async () => {}
+);`;
+    expect(schemaParam(schema, "fetch_page", "question")).toEqual({});
+  });
+
   it("reconciles the shipped spec, registration source, and config", () => {
     const spec = readFileSync(join(ROOT, "infobroker.md"), "utf-8");
     const schemaSource = readFileSync(join(ROOT, "src", "index.ts"), "utf-8");

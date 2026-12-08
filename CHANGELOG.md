@@ -19,6 +19,11 @@
   `check-pack` fails if their compiled output reappears, and the tarball drops
   nine entries and 12,559 bytes (469 → 460 files, 610,146 → 597,587 bytes),
   still well under the 2 MB cap.
+- The REQ-080 tool-defaults reconciliation now resolves any named `z.object`
+  schema, with or without `.passthrough()`, and stops at that schema's own
+  closing brace instead of running into a later declaration, so the tool
+  boundary can be typed with named schemas without changing any declared
+  default. (REQ-080)
 
 ## 2026.12.4 — Routing contract and calibration accuracy
 

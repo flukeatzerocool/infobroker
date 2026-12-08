@@ -158,6 +158,23 @@ function coerce(token: string): unknown {
   return token;
 }
 
+/**
+ * The body of a named `const <name> = z.object({...})` declaration, from just
+ * after the opening brace to the schema's own closing brace at column 0. Accepts
+ * both a bare object and a `.passthrough()` object, and never runs past the
+ * declaration into a later schema.
+ */
+function namedSchemaBody(source: string, name: string): string | undefined {
+  const marker = `const ${name} = z.object({`;
+  const decl = source.indexOf(marker);
+  if (decl === -1) return undefined;
+  const open = decl + marker.length;
+  const closes = [source.indexOf("\n});", open), source.indexOf("\n}).passthrough();", open)]
+    .filter((index) => index !== -1);
+  if (closes.length === 0) return source.slice(open);
+  return source.slice(open, Math.min(...closes));
+}
+
 /** Readings of one parameter's zod chain in the registration source. */
 export function schemaParam(schemaSource: string, tool: string, param: string): SchemaParam | undefined {
   const blocks = schemaSource.split(/(?:server\.registerTool|instrumentTool)\(\s*"infobroker_/).slice(1);
@@ -166,14 +183,13 @@ export function schemaParam(schemaSource: string, tool: string, param: string): 
   let at = block.indexOf(`\n      ${param}:`);
   if (at === -1) {
     // A tool may register a named schema (`inputSchema: SEARCH_WEB_INPUT`)
-    // built as `z.object({...}).passthrough()`. Resolve the reference so the
-    // parameter chains are still read from the declaration.
+    // built as `z.object({...})`, with or without `.passthrough()`. Resolve
+    // the reference so the parameter chains are still read from the
+    // declaration, stopping at that declaration's own closing brace.
     const ref = /inputSchema:\s*([A-Za-z_][A-Za-z0-9_]*)\s*,/.exec(block);
-    const decl = ref ? schemaSource.indexOf(`const ${ref[1]} = z.object({`) : -1;
-    if (decl !== -1) {
-      const open = schemaSource.indexOf("{", decl) + 1;
-      const close = schemaSource.indexOf("\n}).passthrough()", open);
-      block = schemaSource.slice(open, close === -1 ? undefined : close);
+    const body = ref ? namedSchemaBody(schemaSource, ref[1]!) : undefined;
+    if (body !== undefined) {
+      block = body;
       at = block.indexOf(`\n      ${param}:`);
       if (at === -1) at = block.indexOf(`\n  ${param}:`);
     }
