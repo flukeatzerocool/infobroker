@@ -1,6 +1,8 @@
 // @implements REQ-001 REQ-002 REQ-004 REQ-013 REQ-015 REQ-020 REQ-020a REQ-020b REQ-020c REQ-020d REQ-020e REQ-020f REQ-020h REQ-020i REQ-020m REQ-076a REQ-120a REQ-021 REQ-021a REQ-021b REQ-021c REQ-021d REQ-021e REQ-021f REQ-024 REQ-024a REQ-024b REQ-024c REQ-026 REQ-027 REQ-028 REQ-030 REQ-031 REQ-032 REQ-034 REQ-035 REQ-036 REQ-040 REQ-060 REQ-060a REQ-060b REQ-060c REQ-060d REQ-060e REQ-060f REQ-060g REQ-064 REQ-065 REQ-066 REQ-067 REQ-070 REQ-074 REQ-075 REQ-076 REQ-079 REQ-081 REQ-083 REQ-086 REQ-097 REQ-098 REQ-099 REQ-102 REQ-105 REQ-060i REQ-110 REQ-111 REQ-111a REQ-111b REQ-112 REQ-113
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import type { AnySchema, SchemaOutput } from "@modelcontextprotocol/sdk/server/zod-compat.js";
+import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { writeFileSync, mkdirSync, existsSync, readFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
@@ -2508,12 +2510,28 @@ const TOOL_REQUIRED_META: Record<string, readonly string[]> = {
 };
 
 // --- search_web ---
-const instrumentTool = (name: string, config: any, handler: any) =>
-  server.registerTool(name, config, async (...args: any[]) => {
+interface ToolConfig {
+  title: string;
+  description: string;
+  inputSchema: AnySchema;
+  outputSchema: AnySchema;
+  annotations: ToolAnnotations;
+}
+
+interface TypedToolConfig<S extends AnySchema> extends ToolConfig {
+  inputSchema: S;
+}
+
+const instrumentTool = <S extends AnySchema>(
+  name: string,
+  config: TypedToolConfig<S>,
+  handler: (params: SchemaOutput<S>) => CallToolResult | Promise<CallToolResult>
+) =>
+  server.registerTool(name, config as ToolConfig, async (args: unknown) => {
     const start = Date.now();
     try {
       const budget = getConfig().output.request_budget_ms;
-      const work = Promise.resolve(handler(...args));
+      const work = Promise.resolve(handler(args as SchemaOutput<S>));
       const result = BUDGETED_TOOLS.has(name)
         ? await withTimeout(work, budget, () => `${name} exceeded its ${budget}ms request budget`)
         : await work;
@@ -2571,6 +2589,123 @@ const SEARCH_WEB_INPUT = z.object({
       audience: z.enum(REPORT_AUDIENCES).optional().describe("Who will read the result — executive, analyst, engineer, policy, legal, journalist, or investor — recorded in the direction block; the report standard defines the manifest audience field and uses it to set depth and emphasis, never facts."),
 }).passthrough();
 
+const FETCH_PAGE_INPUT = z.object({
+      url: z.union([z.string().describe("URL to fetch"), z.array(z.string()).max(5).describe("Multiple URLs to fetch in parallel (max 5)")]).describe("URL to fetch: a single URL, or up to five URLs fetched in parallel"),
+      renderer: z.enum(["jina", "native_fetch", "wikipedia", "internet_archive", "arxiv", "stack_exchange"]).optional().describe("Renderer: omit to run the configured content-fetch chain (`jina` primary, then native HTTP), or pin one of jina, native_fetch, wikipedia, internet_archive, arxiv, or stack_exchange"),
+      max_length: z.number().optional().default(50000).describe("Maximum characters to return (default 50000)"),
+      question: z.string().optional().describe("Question to extract ranked passages for, instead of returning the whole page"),
+      passage_size: z.number().optional().describe("Target words per passage (default from config)"),
+      max_passages: z.number().optional().describe("Number of passages to return (default from config)"),
+      detect_date: z.boolean().optional().describe("Detect and report the page's date (default from config; applies to plain, crawl, and extract responses — crawl and extract read document metadata, not headers)"),
+      crawl: z.boolean().optional().default(false).describe("Bounded same-origin crawl: recursively fetch same-origin pages up to config caps (default off)"),
+      extract: z.boolean().optional().default(false).describe("Return structured metadata (JSON-LD, OpenGraph, microdata) alongside the content (default off)"),
+      raw: z.boolean().optional().default(false).describe("Return the extracted page text directly instead of a JSON envelope (single URL; not with crawl or extract)"),
+      fresh: z.boolean().optional().default(false).describe("Bypass the knowledge-base cache and fetch live (default false). This is a cache bypass; search_web's `fresh` is a KB-recall mode, not a cache control"),
+});
+
+const INSPECT_PROVIDERS_INPUT = z.object({
+      action: z.enum(["list", "health", "spec", "pool", "probe", "reset"]).describe("Operation to perform: list, health, spec, pool, probe, or reset"),
+      provider: z.string().optional().describe("Provider slug (required for health and probe)"),
+      status: z.enum(["active", "all"]).optional().describe("Filter for list action"),
+});
+
+const VERIFY_CLAIMS_INPUT = z.object({
+      query: z.string().optional().describe("One claim to verify; the server splits it into up to five sub-claims. Supply either query or claims, not both"),
+      claims: z.array(z.string()).optional().describe("Independent claims to verify as a batch (bounded by corroboration.max_batch_claims, default 10); seeded verbatim and returned one finding per distinct claim in this order, with identical claims collapsed and every input index reported. Supply either query or claims, not both"),
+      max_iterations: z.number().min(1).max(10).optional().default(5).describe("Maximum search-refinement passes (1-10, default 5)"),
+      confidence_threshold: z.number().min(0).max(1).optional().default(0.8).describe("Minimum confidence to report a finding as confirmed (0-1, default 0.8)"),
+      providers: z.array(z.string()).optional().describe("Optional array of provider slugs to limit the search to"),
+      priority: z.enum(["speed", "quality", "privacy", "free_only"]).optional().describe("Route the corroboration pool by intent without leaving the provider list: privacy restricts it to non-forwarding providers, quality orders it by provider priority, free_only drops keyed and self-hosted tiers"),
+});
+
+const MANAGE_KB_INPUT = z.object({
+      action: z.enum(["search", "ingest", "list", "get", "stats", "delete", "encryption", "claims", "verify_report"]).describe("Operation to perform"),
+      operation: z.enum(["status", "generate_key", "verify", "backup", "rekey"]).optional().describe("Sub-operation for the 'encryption' action"),
+      key_file: z.string().optional().describe("Path to a key file (generate_key writes here and refuses an existing path; rekey reads the target key from here). Never pass the secret itself — only a file path."),
+      query: z.string().optional().describe("Search query (search action) or claim-text filter (claims action)"),
+      text: z.string().optional().describe("Raw text to index (for ingest action)"),
+      url: z.string().optional().describe("URL to fetch and index (for ingest action)"),
+      title: z.string().optional().describe("Document/report title"),
+      collection: z.string().optional().describe("Collection name"),
+      source_type: z.string().optional().describe("Source type (tag on ingest; filter on search/list)"),
+      freshness_tier: z.string().optional().describe("Freshness tier tag on ingest (e.g. 'report', 'evergreen')"),
+      last_updated: z.string().optional().describe("Source last-updated date to store (e.g. '2026-08-24'); auto-detected from fetched URLs when omitted"),
+      save_to: z.enum(["kb", "disk", "both"]).optional().describe("Where to save (ingest action): kb, disk, or both. Default kb"),
+      format: z.enum(["markdown", "text", "json"]).optional().default("markdown").describe("File format for disk save"),
+      source_url: z.string().optional().describe("Source URL filter (get/delete/claims action), the report identity for verify_report, or identity for ingest"),
+      max_results: z.number().min(1).max(50).optional().default(8).describe("Maximum results to return (search/claims action; 1-50, default 8)"),
+      receipt: z
+        .object({
+          claims: z
+            .array(
+              z.object({
+                claim: z.string(),
+                grade: z.string().optional(),
+                verdict: z.string().optional().describe("Fact-check verdict for this claim (for example True, Mostly True, Half True, Mostly False, False, Misleading, Unverifiable)"),
+                confidence: z.enum(["High", "Medium", "Low"]).optional().describe("Report-level confidence for this claim"),
+                likelihood: z.string().optional().describe("Calibrated likelihood term (for example almost certain, likely, roughly even chance, unlikely)"),
+                sources: z
+                  .array(
+                    z.object({
+                      url: z.string(),
+                      title: z.string().optional(),
+                      retrieved_at: z.string().optional(),
+                      snippet: z.string().max(RECEIPT_LIMITS.snippetChars).optional(),
+                    })
+                  )
+                  .optional(),
+              })
+            )
+            .optional(),
+          sources: z
+            .array(
+              z.object({
+                url: z.string(),
+                title: z.string().optional(),
+                retrieved_at: z.string().optional(),
+                snippet: z.string().max(RECEIPT_LIMITS.snippetChars).optional(),
+              })
+            )
+            .max(RECEIPT_LIMITS.reportSources)
+            .optional()
+            .describe("Report-level Source Register URLs, linked to the stored report (REQ-110)"),
+          report: z
+            .object({
+              shape: z.string().optional().describe("Workflow shape that produced the report"),
+              audience: z.string().optional().describe("Target audience profile"),
+              methodology: z.string().optional().describe("Methodology and scope summary"),
+              assumptions: z.array(z.string()).optional().describe("Key assumptions stated separately from evidence"),
+              alternatives: z.array(z.string()).optional().describe("Alternative hypotheses or options considered"),
+              gaps: z.array(z.string()).optional().describe("Questions left open"),
+              supersedes: z.string().optional().describe("Report identity this revision supersedes"),
+              revision: z.number().int().min(1).optional().describe("Report revision number"),
+            })
+            .optional()
+            .describe("Optional report-level manifest metadata (REQ-114), stored with the receipt"),
+        })
+        .optional()
+        .describe(
+          "Optional verification receipt for a report ingest (REQ-110): claims with cited sources, report-level Source Register URLs, and optional report metadata (REQ-114). The server computes the report hash, per-source hashes, and the digest; any caller hashes or digest are ignored. Requires source_type 'report' and KB storage."
+        ),
+});
+
+const RELOAD_CONFIG_INPUT = z.object({
+      patch: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe("Partial configuration merged into the user layer (config.local.json) as it exists on disk before reloading; only operational keys are accepted (provider enablement/priority/rate limits/timeouts/retries, response shape, update check), `null` removes a key, and the exact bytes read are backed up"),
+      migrate: z
+        .boolean()
+        .optional()
+        .default(false)
+        .describe("Back up and apply registered user-configuration-layer migrations before reloading (default false)"),
+});
+
+const GET_CITATIONS_INPUT = z.object({
+      query: z.string().describe("Search query"),
+      max_results: z.number().min(1).max(30).optional().default(8).describe("Maximum references to return (1-30, default 8)"),
+});
+
 instrumentTool(
   "infobroker_search_web",
   {
@@ -2585,7 +2720,7 @@ instrumentTool(
     },
     outputSchema: envelopeOutputSchema,
   },
-  async (params: any) => {
+  async (params: z.infer<typeof SEARCH_WEB_INPUT>) => {
     const declared = new Set(Object.keys(SEARCH_WEB_INPUT.shape));
     const extras = Object.keys(params).filter((key) => !declared.has(key));
     const content = await doWebSearch(
@@ -2630,19 +2765,7 @@ instrumentTool(
   {
     title: "Fetch Page Content",
     description: "Fetch a URL and extract clean content through the configured renderer chain (Jina Reader primary, native-HTTP fallback; Wikipedia, Internet Archive, arXiv, and Stack Exchange alternatives). Use when you have a URL and need readable text, passages ranked against a question, or the page's last-updated date. Do NOT use for topic search (use infobroker_search_web) or cross-source claim verification (use infobroker_verify_claims). `question` returns passages ranked against it, sized by `passage_size` and capped by `max_passages`; `crawl` bounds the same-origin crawl to config caps; `extract` adds JSON-LD, OpenGraph, and microdata; `renderer` pins a single backend, and when it is omitted the configured chain runs with native_fetch as the keyless fallback when Jina is slow, throttled, errors, or serves an anti-bot challenge. `max_length` truncates the returned text only; a truncated page is written in full to a temp file. Makes external HTTP calls and needs no API key. A fresh knowledge-base copy is returned before an outbound fetch when available; set `fresh` to bypass that cache and fetch live (search_web's `fresh` is a KB-recall mode, while fetch_page's `fresh` is a cache bypass). Fetched pages auto-index into the knowledge base unless the content policy flags them (see infobroker_manage_kb): flag mode returns without storage, block mode refuses. Unreachable URLs return an [ERROR] envelope with remediation; when a DOI resolves, a blocked page falls back to Crossref metadata or an open-access copy, then to an Internet Archive snapshot, and reports `meta.fallback_kind`. Paywalls, access restrictions, and anti-bot blocks return `access_blocked`; connectivity failures return `network_error`; a non-http(s) URL returns `invalid_input` naming the read tool. Success returns an [OK] envelope with status, provider, results, and meta.",
-    inputSchema: {
-      url: z.union([z.string().describe("URL to fetch"), z.array(z.string()).max(5).describe("Multiple URLs to fetch in parallel (max 5)")]).describe("URL to fetch: a single URL, or up to five URLs fetched in parallel"),
-      renderer: z.enum(["jina", "native_fetch", "wikipedia", "internet_archive", "arxiv", "stack_exchange"]).optional().describe("Renderer: omit to run the configured content-fetch chain (`jina` primary, then native HTTP), or pin one of jina, native_fetch, wikipedia, internet_archive, arxiv, or stack_exchange"),
-      max_length: z.number().optional().default(50000).describe("Maximum characters to return (default 50000)"),
-      question: z.string().optional().describe("Question to extract ranked passages for, instead of returning the whole page"),
-      passage_size: z.number().optional().describe("Target words per passage (default from config)"),
-      max_passages: z.number().optional().describe("Number of passages to return (default from config)"),
-      detect_date: z.boolean().optional().describe("Detect and report the page's date (default from config; applies to plain, crawl, and extract responses — crawl and extract read document metadata, not headers)"),
-      crawl: z.boolean().optional().default(false).describe("Bounded same-origin crawl: recursively fetch same-origin pages up to config caps (default off)"),
-      extract: z.boolean().optional().default(false).describe("Return structured metadata (JSON-LD, OpenGraph, microdata) alongside the content (default off)"),
-      raw: z.boolean().optional().default(false).describe("Return the extracted page text directly instead of a JSON envelope (single URL; not with crawl or extract)"),
-      fresh: z.boolean().optional().default(false).describe("Bypass the knowledge-base cache and fetch live (default false). This is a cache bypass; search_web's `fresh` is a KB-recall mode, not a cache control"),
-    },
+    inputSchema: FETCH_PAGE_INPUT,
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -2651,7 +2774,7 @@ instrumentTool(
     },
     outputSchema: envelopeOutputSchema,
   },
-  async (params: any) => {
+  async (params: z.infer<typeof FETCH_PAGE_INPUT>) => {
     const raw = Boolean(params.raw);
     const rawError = raw ? rawRequestError(params.url, params.crawl, params.extract) : undefined;
     if (rawError) {
@@ -2687,11 +2810,7 @@ instrumentTool(
   {
     title: "Inspect Providers",
     description: "Inspect configured search providers: list their state, run a live health check, report provider-pool circuit/latency/credential state, reset a circuit, or report build and spec identity. Use when searches return empty or slow results and you want provider status, quota, or latency, or when choosing which backend to trust. Do NOT use to search (use infobroker_search_web) or to read a page (use infobroker_fetch_page). It never modifies configuration or provider definitions; `reset` clears circuit state and `probe` records a persisted audit entry. `list` snapshots provider state (including each provider's derived privacy posture) and `status` filters it; `health` runs a live outbound probe against `provider` (required for the `health` action, and for `probe`; subject to that provider's rate limits, so it can be slow; for a `generic_http` provider with no `health_endpoint` the probe is a real search query and may consume provider quota or credits); `spec` reports build and spec identity plus local state health (config drift, backend capabilities, update status) and session counters. Returns an [OK] or [ERROR] JSON envelope with status, provider, and results.",
-    inputSchema: {
-      action: z.enum(["list", "health", "spec", "pool", "probe", "reset"]).describe("Operation to perform: list, health, spec, pool, probe, or reset"),
-      provider: z.string().optional().describe("Provider slug (required for health and probe)"),
-      status: z.enum(["active", "all"]).optional().describe("Filter for list action"),
-    },
+    inputSchema: INSPECT_PROVIDERS_INPUT,
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -2700,7 +2819,7 @@ instrumentTool(
     },
     outputSchema: envelopeOutputSchema,
   },
-  async (params: any) => {
+  async (params: z.infer<typeof INSPECT_PROVIDERS_INPUT>) => {
     const action = params.action as "list" | "health" | "spec" | "pool" | "probe" | "reset";
     let content: string;
     if (action === "list") {
@@ -2729,14 +2848,7 @@ instrumentTool(
   {
     title: "Verify Claims",
     description: "Verify one or more contested claims against independent sources and return confidence-scored findings. Use when a claim is high-stakes or contested and you need agreement, contradiction, and gaps surfaced with confidence scores, or when a finished draft needs a claim-by-claim fact-check in one call. Do NOT use for simple lookups or broad search (use infobroker_search_web) or citation formatting (use infobroker_get_citations). The loop recalls prior findings from the knowledge base, then searches providers and writes findings back; `max_iterations` bounds the refinement passes and per-provider rate limits apply, with one HTTP-call budget shared across a batch. Keyed providers need their configured API key; unkeyed tiers run without credentials. Supply exactly one of `query` (one claim, or a string the server splits into up to five) or `claims` (a list of independent claims seeded verbatim); a batch returns one finding per distinct claim in caller order, identical claims are collapsed and report every input index they cover, and a claim with no attributed source is reported unverified rather than dropped. `priority` routes the pool by intent (speed, quality, privacy, free_only); `providers` restricts the pool and omitting it uses the full dispatch chain; `confidence_threshold` sets the bar for confirmation, and findings below it are reported unverified. Each source carries a `span` locating its supporting sentence, a `support` label (entails, insufficient, contradicts) that gates whether it counts as corroboration, and an advisory `modality` (asserted, reported, speculative) that never changes confidence. Returns an [OK] or [ERROR] envelope listing confirmed, contested, and unverified findings with per-source claims, spans, and confidence scores. Every finding reports a `verdict_reason` naming why.",
-    inputSchema: {
-      query: z.string().optional().describe("One claim to verify; the server splits it into up to five sub-claims. Supply either query or claims, not both"),
-      claims: z.array(z.string()).optional().describe("Independent claims to verify as a batch (bounded by corroboration.max_batch_claims, default 10); seeded verbatim and returned one finding per distinct claim in this order, with identical claims collapsed and every input index reported. Supply either query or claims, not both"),
-      max_iterations: z.number().min(1).max(10).optional().default(5).describe("Maximum search-refinement passes (1-10, default 5)"),
-      confidence_threshold: z.number().min(0).max(1).optional().default(0.8).describe("Minimum confidence to report a finding as confirmed (0-1, default 0.8)"),
-      providers: z.array(z.string()).optional().describe("Optional array of provider slugs to limit the search to"),
-      priority: z.enum(["speed", "quality", "privacy", "free_only"]).optional().describe("Route the corroboration pool by intent without leaving the provider list: privacy restricts it to non-forwarding providers, quality orders it by provider priority, free_only drops keyed and self-hosted tiers"),
-    },
+    inputSchema: VERIFY_CLAIMS_INPUT,
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -2745,7 +2857,7 @@ instrumentTool(
     },
     outputSchema: envelopeOutputSchema,
   },
-  async (params: any) => {
+  async (params: z.infer<typeof VERIFY_CLAIMS_INPUT>) => {
     const invalidInput = (message: string) => ({
       content: [
         {
@@ -2848,76 +2960,7 @@ instrumentTool(
   {
     title: "Knowledge Base",
     description: "Manage the local knowledge base: search cached content, ingest text or URLs, list/get/delete entries, view stats, read persisted claim records, and manage at-rest encryption. Use when you need to archive a generated report (ingest with source_type 'report' and save_to 'kb'), revisit stored content, or manage encryption keys. Do NOT use for fresh external search (use infobroker_search_web) or to fetch a new page (use infobroker_fetch_page). The delete action is destructive and cannot be undone; a lost encryption key makes the store unrecoverable by design. URL ingest dispatches the fetch chain, so it consumes that chain's quota, rate limits, and configured API keys. Parameter semantics: `action` selects the operation; `query` for search, `text`/`url` plus `title` and `collection` for ingest, `source_url` for get/delete, and `operation` with `key_file` for the encryption sub-actions; `source_type` and `freshness_tier` tag an ingest and filter search/list; `save_to` defaults to 'kb', `format` to 'markdown', `max_results` to 8; `last_updated` is auto-detected from fetched URLs when omitted; `receipt` attaches a claim-to-source manifest to a report ingest and `verify_report` rechecks it offline. Responses carry an [OK] or [ERROR] envelope: search/list/get return entries, stats returns counts, delete reports the chunks removed.",
-    inputSchema: {
-      action: z.enum(["search", "ingest", "list", "get", "stats", "delete", "encryption", "claims", "verify_report"]).describe("Operation to perform"),
-      operation: z.enum(["status", "generate_key", "verify", "backup", "rekey"]).optional().describe("Sub-operation for the 'encryption' action"),
-      key_file: z.string().optional().describe("Path to a key file (generate_key writes here and refuses an existing path; rekey reads the target key from here). Never pass the secret itself — only a file path."),
-      query: z.string().optional().describe("Search query (search action) or claim-text filter (claims action)"),
-      text: z.string().optional().describe("Raw text to index (for ingest action)"),
-      url: z.string().optional().describe("URL to fetch and index (for ingest action)"),
-      title: z.string().optional().describe("Document/report title"),
-      collection: z.string().optional().describe("Collection name"),
-      source_type: z.string().optional().describe("Source type (tag on ingest; filter on search/list)"),
-      freshness_tier: z.string().optional().describe("Freshness tier tag on ingest (e.g. 'report', 'evergreen')"),
-      last_updated: z.string().optional().describe("Source last-updated date to store (e.g. '2026-08-24'); auto-detected from fetched URLs when omitted"),
-      save_to: z.enum(["kb", "disk", "both"]).optional().describe("Where to save (ingest action): kb, disk, or both. Default kb"),
-      format: z.enum(["markdown", "text", "json"]).optional().default("markdown").describe("File format for disk save"),
-      source_url: z.string().optional().describe("Source URL filter (get/delete/claims action), the report identity for verify_report, or identity for ingest"),
-      max_results: z.number().min(1).max(50).optional().default(8).describe("Maximum results to return (search/claims action; 1-50, default 8)"),
-      receipt: z
-        .object({
-          claims: z
-            .array(
-              z.object({
-                claim: z.string(),
-                grade: z.string().optional(),
-                verdict: z.string().optional().describe("Fact-check verdict for this claim (for example True, Mostly True, Half True, Mostly False, False, Misleading, Unverifiable)"),
-                confidence: z.enum(["High", "Medium", "Low"]).optional().describe("Report-level confidence for this claim"),
-                likelihood: z.string().optional().describe("Calibrated likelihood term (for example almost certain, likely, roughly even chance, unlikely)"),
-                sources: z
-                  .array(
-                    z.object({
-                      url: z.string(),
-                      title: z.string().optional(),
-                      retrieved_at: z.string().optional(),
-                      snippet: z.string().max(RECEIPT_LIMITS.snippetChars).optional(),
-                    })
-                  )
-                  .optional(),
-              })
-            )
-            .optional(),
-          sources: z
-            .array(
-              z.object({
-                url: z.string(),
-                title: z.string().optional(),
-                retrieved_at: z.string().optional(),
-                snippet: z.string().max(RECEIPT_LIMITS.snippetChars).optional(),
-              })
-            )
-            .max(RECEIPT_LIMITS.reportSources)
-            .optional()
-            .describe("Report-level Source Register URLs, linked to the stored report (REQ-110)"),
-          report: z
-            .object({
-              shape: z.string().optional().describe("Workflow shape that produced the report"),
-              audience: z.string().optional().describe("Target audience profile"),
-              methodology: z.string().optional().describe("Methodology and scope summary"),
-              assumptions: z.array(z.string()).optional().describe("Key assumptions stated separately from evidence"),
-              alternatives: z.array(z.string()).optional().describe("Alternative hypotheses or options considered"),
-              gaps: z.array(z.string()).optional().describe("Questions left open"),
-              supersedes: z.string().optional().describe("Report identity this revision supersedes"),
-              revision: z.number().int().min(1).optional().describe("Report revision number"),
-            })
-            .optional()
-            .describe("Optional report-level manifest metadata (REQ-114), stored with the receipt"),
-        })
-        .optional()
-        .describe(
-          "Optional verification receipt for a report ingest (REQ-110): claims with cited sources, report-level Source Register URLs, and optional report metadata (REQ-114). The server computes the report hash, per-source hashes, and the digest; any caller hashes or digest are ignored. Requires source_type 'report' and KB storage."
-        ),
-    },
+    inputSchema: MANAGE_KB_INPUT,
     annotations: {
       destructiveHint: true,
       readOnlyHint: false,
@@ -2926,7 +2969,7 @@ instrumentTool(
     },
     outputSchema: envelopeOutputSchema,
   },
-  async (params: any) => {
+  async (params: z.infer<typeof MANAGE_KB_INPUT>) => {
     if (!isKbConfigured()) {
       return { content: [{ type: "text" as const, text: `[ERROR] ${json(err("system", "config_error", "Knowledge base not configured", "Add a kb section to config.json"))}` }] };
     }
@@ -3261,17 +3304,7 @@ instrumentTool(
     title: "Reload Configuration",
     description:
       "Re-read the configuration file and apply provider, rate-limit, and knowledge-base changes without restarting; active connections are preserved. Use when you have edited config.json or config.local.json, or when passing `patch` to change configuration programmatically. Do NOT use to inspect configuration or provider state (use infobroker_inspect_providers). `patch` merges a partial config into the user layer (config.local.json) as it exists on disk, accepting only an allow-listed set of operational keys (provider enablement, priority, rate limits, timeouts and retries; response shape; the update check) and rejecting transport, credential, safety, and resource-bound keys — edit the file directly for those. It validates and activates the merged result before writing, backs up the exact bytes read, and rolls the layer back if activation fails; a `null` value removes that key from the layer. `migrate` true backs up and applies registered user-layer migrations before reloading. The call re-reads the startup configuration source and reports any user-layer schema drift. If the new configuration is invalid, the previous configuration stays active and an error is returned. Returns an [OK] or [ERROR] JSON envelope.",
-    inputSchema: {
-      patch: z
-        .record(z.string(), z.unknown())
-        .optional()
-        .describe("Partial configuration merged into the user layer (config.local.json) as it exists on disk before reloading; only operational keys are accepted (provider enablement/priority/rate limits/timeouts/retries, response shape, update check), `null` removes a key, and the exact bytes read are backed up"),
-      migrate: z
-        .boolean()
-        .optional()
-        .default(false)
-        .describe("Back up and apply registered user-configuration-layer migrations before reloading (default false)"),
-    },
+    inputSchema: RELOAD_CONFIG_INPUT,
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -3280,7 +3313,7 @@ instrumentTool(
     },
     outputSchema: envelopeOutputSchema,
   },
-  async (params: any) => {
+  async (params: z.infer<typeof RELOAD_CONFIG_INPUT>) => {
     try {
       let patchResult: { path: string; backup: string | null; changed: string[] } | null = null;
       if (params.patch && Object.keys(params.patch as Record<string, unknown>).length > 0) {
@@ -3410,10 +3443,7 @@ instrumentTool(
   {
     title: "Get Citations",
     description: "Return academic references for a query as BibTeX citations with title, authors, year, venue, DOI, and URL. Use when scholarly writing needs a reference list. Do NOT use for general web search (use infobroker_search_web) or contested-claim verification (use infobroker_verify_claims). `query` is a natural-language topic; `max_results` sets the reference count, and larger values take longer and span more sources. References are gathered from every enabled academic provider, deduplicated by DOI (title when absent), and each provider's status is reported in `meta.providers`; a zero-result answer names the providers tried. Needs no API key when at least one scholarly source is reachable; if every source fails it returns an [ERROR] envelope with remediation, and queries respect per-provider rate limits. Returns an [OK] or [ERROR] JSON envelope.",
-    inputSchema: {
-      query: z.string().describe("Search query"),
-      max_results: z.number().min(1).max(30).optional().default(8).describe("Maximum references to return (1-30, default 8)"),
-    },
+    inputSchema: GET_CITATIONS_INPUT,
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -3422,7 +3452,7 @@ instrumentTool(
     },
     outputSchema: envelopeOutputSchema,
   },
-  async (params: any) => {
+  async (params: z.infer<typeof GET_CITATIONS_INPUT>) => {
     try {
       const report = await searchCitations(String(params.query), Number(params.max_results));
       const results = report.citations.map((c) => ({
