@@ -14,16 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 3 — Type the tool boundary
-
-- Replace the seven `params: any` handlers and `instrumentTool`'s `any`
-  parameters with `z.infer` types and the SDK's own parameter types, keeping
-  every tool schema in `src/index.ts` so REQ-080 defaults still reconcile.
-
-**Trigger:** starts after Increment 2; closes when
-`grep -nE '^[^/]*: any\b' src/index.ts` prints nothing and the contract gates
-pass.
-
 ## Increment 4 — Extract shared responses and the search handler
 
 - Add `src/tool-responses.ts` (`ok`, `json`, `slugify`) and
