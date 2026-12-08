@@ -14,6 +14,11 @@
   a `https://<lang>.wikipedia.org/...` URL instead of always calling the
   English API; a bare title, a malformed URL, `www`, and nested subdomains
   still fall back to English. (REQ-021, REQ-128)
+- The published package no longer ships the test-only `stub-provider`,
+  `test-isolation`, and `test-tmp` helpers. The production build excludes them,
+  `check-pack` fails if their compiled output reappears, and the tarball drops
+  nine entries and 12,559 bytes (469 → 460 files, 610,146 → 597,587 bytes),
+  still well under the 2 MB cap.
 
 ## 2026.12.4 — Routing contract and calibration accuracy
 

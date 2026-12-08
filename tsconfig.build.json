@@ -3,5 +3,12 @@
   "compilerOptions": {
     "declaration": true
   },
-  "exclude": ["node_modules", "dist", "src/**/*.test.ts"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "src/**/*.test.ts",
+    "src/lib/stub-provider.ts",
+    "src/lib/test-isolation.ts",
+    "src/lib/test-tmp.ts"
+  ]
 }

@@ -52,6 +52,14 @@ const EXPECTED_TOOLS = [
 
 const MAX_TARBALL_BYTES = 2 * 1024 * 1024;
 
+// Test-only helpers under src/lib/. They stay in the source tree for vitest and
+// scripts (run through tsx), but must never reach the published artifact.
+const TEST_HELPER_OUTPUT_PREFIXES = [
+  "dist/lib/stub-provider.",
+  "dist/lib/test-isolation.",
+  "dist/lib/test-tmp.",
+];
+
 class CheckError extends Error {}
 
 function run(command: string, args: string[], cwd: string): void {
@@ -78,6 +86,10 @@ function forbidden(path: string): boolean {
     path.endsWith(".sqlite-wal") ||
     path.endsWith(".sqlite-shm")
   );
+}
+
+function shippedTestHelper(path: string): boolean {
+  return TEST_HELPER_OUTPUT_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
 function err(message: string): never {
@@ -115,6 +127,10 @@ function assertContents(report: PackReport): void {
   const forbiddenPaths = [...paths].filter(forbidden);
   if (forbiddenPaths.length > 0) {
     err(`tarball contains forbidden entries: ${forbiddenPaths.join(", ")}`);
+  }
+  const helperOutputs = [...paths].filter(shippedTestHelper);
+  if (helperOutputs.length > 0) {
+    err(`tarball contains test-helper build output: ${helperOutputs.join(", ")}`);
   }
   if (report.size > MAX_TARBALL_BYTES) {
     err(`tarball is ${report.size} bytes, above the ${MAX_TARBALL_BYTES}-byte cap`);
@@ -226,6 +242,9 @@ async function main(): Promise<void> {
 
   const scratch = mkdtempSync(join(tmpdir(), "infobroker-pack-"));
   try {
+    // tsc does not remove stale output; build from a clean dist so the gate
+    // tests exactly what a fresh publish would ship.
+    rmSync(join(ROOT, "dist"), { recursive: true, force: true });
     run("npm", ["run", "build"], ROOT);
     const report = pack(scratch);
     assertContents(report);
