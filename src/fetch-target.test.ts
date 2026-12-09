@@ -75,7 +75,7 @@ describe("withGuardedTarget refuses before dispatch (REQ-021a renderer-path)", (
 
 describe("renderer dispatch adopts the resolved-address guard (REQ-021a renderer-path)", () => {
   it("wraps the fetchPageContent body in withGuardedTarget", () => {
-    const source = readFileSync(join(REPO_ROOT, "src", "index.ts"), "utf-8");
+    const source = readFileSync(join(REPO_ROOT, "src", "search-handler.ts"), "utf-8");
     const start = source.indexOf("async function fetchPageContent(");
     expect(start).toBeGreaterThan(-1);
     const body = source.slice(start, start + 6000);
