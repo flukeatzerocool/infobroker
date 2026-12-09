@@ -14,14 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 6 — Split the configuration validator
-
-- Split the 893-line `validateConfig` into one validator per section in
-  `src/config-validation.ts`, keeping the call order and every message literal
-  verbatim.
-
-**Trigger:** starts after Increment 5; closes when `src/config.test.ts` and
-`check:fast` pass with no message literal changed.
 
 ## Increment 7 — Lint and coverage gates
 
