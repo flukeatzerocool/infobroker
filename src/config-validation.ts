@@ -222,7 +222,7 @@ export function validateProviders(config: Config, errors: string[]): void {
       }
       if (
         provider.auth_scheme !== undefined &&
-        (typeof provider.auth_scheme !== "string" || /[\u0000-\u001f\u007f]/.test(provider.auth_scheme))
+        (typeof provider.auth_scheme !== "string" || new RegExp("[\\u0000-\\u001f\\u007f]").test(provider.auth_scheme))
       ) {
         errors.push(`Provider "${slug}": "auth_scheme" must be a string without control characters when present`);
       }

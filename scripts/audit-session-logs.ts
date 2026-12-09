@@ -177,7 +177,8 @@ for (const part of parts) {
     duplicateGroups.set(key, (duplicateGroups.get(key) ?? 0) + 1);
   }
   if (part.start && part.end) {
-    (latencies[part.tool] ??= []).push((part.end - part.start) / 1000);
+    latencies[part.tool] ??= [];
+    latencies[part.tool].push((part.end - part.start) / 1000);
   }
 }
 

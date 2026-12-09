@@ -58,8 +58,7 @@ function parseManifest(specText: string): ManifestRow[] {
 
   const rows: ManifestRow[] = [];
   const rowRe = /^\|\s*(REQ-\d{3}[a-z]?)\s*\|[^|]*\|[^|]*\|\s*([^|]+?)\s*\|/gm;
-  let m: RegExpExecArray | null;
-  while ((m = rowRe.exec(section)) !== null) {
+  for (let m = rowRe.exec(section); m !== null; m = rowRe.exec(section)) {
     rows.push({ req: m[1], gates: (m[2].match(/G[0-3]/g) ?? []) });
   }
   return rows;

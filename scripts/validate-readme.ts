@@ -224,8 +224,7 @@ function checkVoiceDrift(text: string): Issue[] {
 
   for (const { line, content } of plines) {
     if (content.trim().startsWith(">")) continue;
-    let match: RegExpExecArray | null;
-    while ((match = firstPersonRe.exec(content)) !== null) {
+    for (let match = firstPersonRe.exec(content); match !== null; match = firstPersonRe.exec(content)) {
       const ctx = content.slice(Math.max(0, match.index - 20), match.index + match[0].length + 20);
       issues.push({
         line,

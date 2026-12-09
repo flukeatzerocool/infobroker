@@ -95,7 +95,8 @@
     "benchmark-direction": "npx tsx scripts/benchmark-direction.ts",
     "benchmark-processing": "npx tsx scripts/benchmark-processing.ts",
     "smoke:providers": "npx tsx scripts/provider-smoke.ts",
-    "benchmark-kb-sufficiency": "npx tsx scripts/benchmark-kb-sufficiency.ts"
+    "benchmark-kb-sufficiency": "npx tsx scripts/benchmark-kb-sufficiency.ts",
+    "lint:ts": "biome lint ."
   },
   "keywords": [
     "search",
@@ -112,6 +113,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/node": "^26.1.2",
     "js-yaml": "^5.2.3",
     "markdownlint-cli": "^0.50.0",

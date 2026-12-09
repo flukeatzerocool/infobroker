@@ -255,8 +255,7 @@ function check(root: string = ROOT): boolean {
   const dateRe = /^##\s+(\d{4})[.-](\d{1,2})[.-](\d{1,2})\b/gm;
   let maxDate: CalVerDate | null = null;
   let firstDate: CalVerDate | null = null;
-  let m: RegExpExecArray | null;
-  while ((m = dateRe.exec(changelog)) !== null) {
+  for (let m = dateRe.exec(changelog); m !== null; m = dateRe.exec(changelog)) {
     const date: CalVerDate = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
     if (firstDate === null) firstDate = date;
     if (maxDate === null || compareCalVer(date, maxDate) > 0) maxDate = date;

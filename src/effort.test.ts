@@ -231,10 +231,10 @@ describe("search_web effort response (REQ-020l)", () => {
     await withServer({ env: cfg.env }, async (call) => {
       const quality = await search(call, { query: "effort orthogonality probe", effort: "quick", priority: "quality" });
       expect(quality.meta?.quality).toBeDefined();
-      expect((quality.meta?.effort as { tier: string }).tier).toBe("quick");
+      expect((quality.meta?.effort as { tier: string } | undefined)?.tier).toBe("quick");
       const speed = await search(call, { query: "effort orthogonality probe", effort: "quick", priority: "speed" });
       expect(speed.meta?.quality).toBeUndefined();
-      expect((speed.meta?.effort as { tier: string }).tier).toBe("quick");
+      expect((speed.meta?.effort as { tier: string } | undefined)?.tier).toBe("quick");
     });
   });
 });

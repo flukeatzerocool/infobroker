@@ -47,7 +47,7 @@ export function createSessionStats(now: () => number = Date.now): SessionStats {
   let providers: Record<string, ProviderEntry> = {};
 
   function entry(provider: string): ProviderEntry {
-    return (providers[provider] ??= {
+    providers[provider] ??= {
       http_calls: 0,
       http_errors: 0,
       http_ms_total: 0,
@@ -57,7 +57,8 @@ export function createSessionStats(now: () => number = Date.now): SessionStats {
       errors: 0,
       cooldown_skips: 0,
       quota_skips: 0,
-    });
+    };
+    return providers[provider];
   }
 
   return {

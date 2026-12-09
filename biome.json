@@ -1,0 +1,17 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": { "includes": ["src/**/*.ts", "scripts/**/*.ts"] },
+  "formatter": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "a11y": { "preset": "none" },
+      "complexity": { "preset": "none" },
+      "nursery": { "preset": "none" },
+      "performance": { "preset": "none" },
+      "security": { "preset": "none" },
+      "style": { "preset": "none" }
+    }
+  }
+}

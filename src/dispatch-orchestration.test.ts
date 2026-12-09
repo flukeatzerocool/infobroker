@@ -646,7 +646,7 @@ describe("response truncation (REQ-004)", () => {
       expect(result.content[0].text).toContain("[truncated at 220 chars");
       expect(result.structuredContent?.truncated).toBe(true);
       expect(typeof result.structuredContent?.output_path).toBe("string");
-      expect((result.structuredContent?.results as unknown[]).length).toBeGreaterThan(0);
+      expect(((result.structuredContent?.results ?? []) as unknown[]).length).toBeGreaterThan(0);
     });
   });
 });

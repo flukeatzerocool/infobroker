@@ -109,7 +109,7 @@ describe("search response contract (REQ-131, REQ-133)", () => {
       const payload = await search(call, { query: "empty contract probe" });
       expectContract(payload);
       expect(payload.meta?.no_results).toBe(true);
-      expect((payload.meta?.processing as { results: unknown[] }).results).toEqual([]);
+      expect((payload.meta?.processing as { results: unknown[] } | undefined)?.results).toEqual([]);
     });
   });
 

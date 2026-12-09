@@ -70,7 +70,10 @@ export function doListProviders(filter?: string): string {
   // REQ-024a: supported task types per provider, derived from the dispatch table.
   const taskTypesBySlug: Record<string, string[]> = {};
   for (const [taskType, chain] of Object.entries(config.dispatch)) {
-    for (const slug of chain) (taskTypesBySlug[slug] ??= []).push(taskType);
+    for (const slug of chain) {
+      taskTypesBySlug[slug] ??= [];
+      taskTypesBySlug[slug].push(taskType);
+    }
   }
 
   const rows = entries.map(([slug, p]) => {

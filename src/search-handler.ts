@@ -934,7 +934,7 @@ export async function doWebSearch(
         config.fetch?.max_passages ?? 6,
         maxPages,
         async (url) => {
-          let fetched;
+          let fetched: Awaited<ReturnType<typeof fetchPageContent>>;
           try {
             fetched = await fetchPageContent(url, renderersForUrl(url, renderers), config.output.max_chars, allowPrivateDeep, true);
           } catch (e) {

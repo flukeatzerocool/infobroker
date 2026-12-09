@@ -56,8 +56,7 @@ function deriveToolSlugs(): string[] {
   const text = readFileSync(indexPath, "utf-8");
   const slugs = new Set<string>();
   const re = /(?:server\.registerTool|instrumentTool)\(\s*"infobroker_([a-z0-9_]+)"/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
     slugs.add(m[1]);
   }
   return [...slugs].sort();
@@ -83,8 +82,7 @@ function warn(msg: string): void {
 const specText = readFileSync(SPEC, "utf-8");
 const reqPattern = /\*\*REQ-(\d{3}[a-z]?)\b[^*]*\*\*/g;
 const allReqs = new Set<string>();
-let match: RegExpExecArray | null;
-while ((match = reqPattern.exec(specText)) !== null) {
+for (let match = reqPattern.exec(specText); match !== null; match = reqPattern.exec(specText)) {
   allReqs.add(`REQ-${match[1]}`);
 }
 
@@ -179,9 +177,8 @@ const body = specText.slice(s4Start >= 0 ? s4Start : 0, s5Start >= 0 ? s5Start :
 const reqBodyRe = /\*\*REQ-(\d{3}[a-z]?)\b[^*]*\*\*\n?/g;
 const reqBodies: { id: string; body: string }[] = [];
 {
-  let m: RegExpExecArray | null;
   let lastEnd = 0;
-  while ((m = reqBodyRe.exec(body)) !== null) {
+  for (let m = reqBodyRe.exec(body); m !== null; m = reqBodyRe.exec(body)) {
     if (reqBodies.length > 0) {
       reqBodies[reqBodies.length - 1].body = body.slice(lastEnd, m.index);
     }
@@ -200,8 +197,7 @@ const reqBodies: { id: string; body: string }[] = [];
 // indicates a malformed or truncated identifier. Flag every occurrence.
 {
   const malformedRe = /\bREQ-(\d+)([a-z]+)?\b/g;
-  let mm: RegExpExecArray | null;
-  while ((mm = malformedRe.exec(body)) !== null) {
+  for (let mm = malformedRe.exec(body); mm !== null; mm = malformedRe.exec(body)) {
     if (mm[1].length !== 3) {
       error(`Malformed REQ ID "REQ-${mm[1]}${mm[2] ?? ""}" — REQ numbers must be exactly three digits`);
     }
@@ -359,8 +355,7 @@ let clauseTagPairs = 0;
       } else if (entry.name.endsWith(".test.ts")) {
         const text = readFileSync(full, "utf-8");
         const re = /@implements\s+(.+)/g;
-        let m: RegExpExecArray | null;
-        while ((m = re.exec(text)) !== null) {
+        for (let m = re.exec(text); m !== null; m = re.exec(text)) {
           for (const [req, tags] of clauseTagsFromPayload(m[1])) {
             if (!clauseTagsByReq.has(req)) clauseTagsByReq.set(req, new Set());
             for (const t of tags) clauseTagsByReq.get(req)!.add(t);
@@ -492,8 +487,7 @@ function checkManifest(): Set<string> {
 
   const manifestReqs = new Set<string>();
   const rowRe = /^\|\s*(REQ-\d{3}[a-z]?)\s*\|/gm;
-  let m: RegExpExecArray | null;
-  while ((m = rowRe.exec(manifestSection)) !== null) {
+  for (let m = rowRe.exec(manifestSection); m !== null; m = rowRe.exec(manifestSection)) {
     manifestReqs.add(m[1]);
   }
 
@@ -519,8 +513,7 @@ const manifestReqs = checkManifest();
 // REQ-012 after it folded into REQ-011) is a spec defect the gate must catch.
 function checkDanglingCitations(manifest: Set<string>): void {
   const tokenRe = /\bREQ-(\d{3}[a-z]?)\b/g;
-  let m: RegExpExecArray | null;
-  while ((m = tokenRe.exec(specText)) !== null) {
+  for (let m = tokenRe.exec(specText); m !== null; m = tokenRe.exec(specText)) {
     if (!manifest.has(`REQ-${m[1]}`)) {
       error(`Dangling REQ citation "REQ-${m[1]}" — no such REQ in the §9.5 manifest`);
     }
@@ -552,8 +545,7 @@ function expandReservations(text: string): Set<string> {
     return " ";
   });
   const singleRe = /\b\d{3}[a-z]?\b/g;
-  let m: RegExpExecArray | null;
-  while ((m = singleRe.exec(residual)) !== null) ids.add(m[0]);
+  for (let m = singleRe.exec(residual); m !== null; m = singleRe.exec(residual)) ids.add(m[0]);
   return ids;
 }
 
@@ -1151,8 +1143,7 @@ for (const filePath of sourceFiles(SRC)) {
   const rel = filePath.slice(ROOT.length + 1);
   const text = readFileSync(filePath, "utf-8");
   const re = /config\.[A-Za-z0-9_.()]+\s*\?\?\s*[0-9]/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
     error(`${rel}: numeric fallback on a config lookup (${m[0].trim()}) — violates REQ-080`);
   }
 }
@@ -1256,8 +1247,7 @@ function checkAgentsDoc(): void {
   const configSlugs = Object.keys(config.providers).filter((slug) => !PROVIDER_EXCLUSIONS.has(slug));
   const listed = new Set<string>();
   const rowRe = /^\|\s*[^|]+\|\s*`src\/providers\/([a-z0-9_]+)\.ts`\s*\|/gm;
-  let m: RegExpExecArray | null;
-  while ((m = rowRe.exec(agents)) !== null) listed.add(m[1]);
+  for (let m = rowRe.exec(agents); m !== null; m = rowRe.exec(agents)) listed.add(m[1]);
 
   for (const slug of configSlugs) {
     if (!listed.has(slug)) {

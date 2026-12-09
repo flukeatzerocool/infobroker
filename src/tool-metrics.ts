@@ -32,7 +32,8 @@ export function createToolMetrics(windowSize = 200): ToolMetrics {
 
   return {
     record(name: string, durationMs: number, ok: boolean): void {
-      const entry = (tools[name] ??= { calls: 0, errors: 0, samples: [] });
+      tools[name] ??= { calls: 0, errors: 0, samples: [] };
+      const entry = tools[name];
       entry.calls++;
       calls++;
       if (!ok) entry.errors++;

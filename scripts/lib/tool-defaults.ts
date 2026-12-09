@@ -232,8 +232,7 @@ export function unreconciledSpecDefaults(spec: string): string[] {
     }
     const re = new RegExp(entry.declaration.source, entry.declaration.flags);
     let matches = 0;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(body.text)) !== null) {
+    for (let m = re.exec(body.text); m !== null; m = re.exec(body.text)) {
       matches += 1;
       // The entry's regex may start at the parameter name; the claim key is the
       // declaration's own "(" so it lines up with the discovery scan below.
@@ -249,8 +248,7 @@ export function unreconciledSpecDefaults(spec: string): string[] {
 
   for (const body of bodies) {
     const re = new RegExp(DECLARATION.source, DECLARATION.flags);
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(body.text)) !== null) {
+    for (let m = re.exec(body.text); m !== null; m = re.exec(body.text)) {
       if (!claimed.has(`${body.req}:${m.index}`)) {
         problems.push(
           `REQ-080: ${body.req} declares a default ${m[0].trim()}) that no declaration entry reconciles`,

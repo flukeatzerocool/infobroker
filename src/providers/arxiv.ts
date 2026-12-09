@@ -36,8 +36,7 @@ async function searchAt(base: string, query: string, options?: SearchOptions): P
   const xml = await resp.text();
   const raw: Array<Record<string, unknown>> = [];
   const entryRe = /<entry>([\s\S]*?)<\/entry>/g;
-  let entryMatch: RegExpExecArray | null;
-  while ((entryMatch = entryRe.exec(xml)) !== null) {
+  for (let entryMatch = entryRe.exec(xml); entryMatch !== null; entryMatch = entryRe.exec(xml)) {
     const entryXml = entryMatch[1];
     const title = tagContent(entryXml, "title");
     const id = tagContent(entryXml, "id");

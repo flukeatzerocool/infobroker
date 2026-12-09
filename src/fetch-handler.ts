@@ -284,7 +284,7 @@ export async function doFetchPage(
       if (visited.has(cur.url) || cur.depth > maxDepth) continue;
       visited.add(cur.url);
       attempts++;
-      let fetched;
+      let fetched: Awaited<ReturnType<typeof fetchPageContent>>;
       try {
         // REQ-004: the renderer layer is left uncapped so the stripped page text
         // below is the only thing bounded — one clipped page, one full-text file.
@@ -369,7 +369,7 @@ export async function doFetchPage(
   // microdata alongside the page content. Uses the raw native_fetch render so
   // the embedded metadata is still present.
   if (extract) {
-    let fetched;
+    let fetched: Awaited<ReturnType<typeof fetchPageContent>>;
     const extractFailures: FetchFailure[] = [];
     try {
       fetched = await fetchPageContent(url, ["native_fetch"], Number.MAX_SAFE_INTEGER, allowPrivate, false, (f) =>
@@ -438,7 +438,7 @@ export async function doFetchPage(
     })}`;
   }
 
-  let fetched;
+  let fetched: Awaited<ReturnType<typeof fetchPageContent>>;
   const failures: FetchFailure[] = [];
   try {
     fetched = await fetchPageContent(url, renderersForUrl(url, renderers), effectiveMax, allowPrivate, true, (failure) =>
@@ -675,7 +675,9 @@ export async function detectPageDate(url: string, allowPrivate: boolean): Promis
     await assertPublicUrlResolved(url, allowPrivate);
     const head = await infobrokerFetch(url, { method: "HEAD", redirect: "manual", providerSlug: "native_fetch" });
     const headerData: Record<string, string | string[] | undefined> = {};
-    head.headers.forEach((v, k) => (headerData[k] = v));
+    head.headers.forEach((v, k) => {
+      headerData[k] = v;
+    });
     let detected = detectDocumentDate("", headerData);
     if (detected) return detected;
 

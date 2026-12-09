@@ -22,7 +22,7 @@ function auditPath(): string {
  * cannot inject additional, forged entries into the append-only trail.
  */
 function sanitizeDetail(detail: string): string {
-  return detail.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ");
+  return detail.replace(/[\p{Cc}\u2028\u2029]+/gu, " ");
 }
 
 /**

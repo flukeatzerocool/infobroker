@@ -25,8 +25,7 @@ export function deriveToolNames(): string[] {
   const src = readFileSync(SRC_INDEX_PATH, "utf-8");
   const names: string[] = [];
   const re = /(?:server\.registerTool|instrumentTool)\(\s*"([^"]+)"/g;
-  let match;
-  while ((match = re.exec(src)) !== null) {
+  for (let match = re.exec(src); match !== null; match = re.exec(src)) {
     names.push(match[1]);
   }
   return names;
@@ -154,8 +153,7 @@ export function extractLinks(text: string): Link[] {
   const lines = text.split("\n");
   const linkRe = /\[([^\]]+)\]\(([^)]+)\)/g;
   for (let i = 0; i < lines.length; i++) {
-    let match;
-    while ((match = linkRe.exec(lines[i])) !== null) {
+    for (let match = linkRe.exec(lines[i]); match !== null; match = linkRe.exec(lines[i])) {
       links.push({ line: i + 1, text: match[1], url: match[2] });
     }
   }

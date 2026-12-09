@@ -75,14 +75,13 @@ for (const file of files) {
   }
 
   const emptyCatchRe = /catch\s*\{\s*\}/g;
-  let m: RegExpExecArray | null;
-  while ((m = emptyCatchRe.exec(content)) !== null) {
+  for (let m = emptyCatchRe.exec(content); m !== null; m = emptyCatchRe.exec(content)) {
     const lineNo = content.slice(0, m.index).split("\n").length;
     violations.push({ file: rel, line: lineNo, message: "empty catch block without a comment explaining why the error is safely ignored" });
   }
 
   const exitRe = /process\.exit\(\s*(\d+)\s*\)/g;
-  while ((m = exitRe.exec(content)) !== null) {
+  for (let m = exitRe.exec(content); m !== null; m = exitRe.exec(content)) {
     const code = Number(m[1]);
     if (code !== 0 && code !== 1 && code !== 2) {
       const lineNo = content.slice(0, m.index).split("\n").length;

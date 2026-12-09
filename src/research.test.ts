@@ -288,7 +288,7 @@ describe("search_web research plan (REQ-020m)", () => {
       };
       expect(plan.shape).toBe("comparison");
       expect(plan.variants.map((variant) => variant.origin)).toEqual(["original", "comparison", "comparison"]);
-      expect((payload.meta?.groups as unknown[]).length).toBe(3);
+      expect(((payload.meta?.groups ?? []) as unknown[]).length).toBe(3);
 
       const overridden = await search(call, {
         query: "postgres vs mysql for analytics",
@@ -302,7 +302,7 @@ describe("search_web research plan (REQ-020m)", () => {
         { query: "postgres analytics", origin: "caller" },
         { query: "mysql analytics", origin: "caller" },
       ]);
-      expect((overridden.meta?.groups as unknown[]).length).toBe(2);
+      expect(((overridden.meta?.groups ?? []) as unknown[]).length).toBe(2);
     });
   });
 });
