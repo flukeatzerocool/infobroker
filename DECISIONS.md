@@ -2,6 +2,25 @@
 
 ## Active Decisions
 
+### D-171: Lint and Coverage Are Fast Ratchet Gates (2026-12-08)
+
+Increment 7 of the old-layer remediation adds two gates. `npm run lint:ts` runs
+Biome 2.6.10 with `preset: recommended` restricted to the `correctness` and
+`suspicious` groups over `src/**/*.ts` and `scripts/**/*.ts`, with the
+formatter disabled; the other rule groups are opinionated style and are left
+out. The 42 errors the baseline surfaced were repaired in code rather than
+suppressed, and the 30 warnings stay non-fatal because Biome exits non-zero on
+errors only. A repo-wide reformat is out of scope and needs its own decision.
+
+`npm run coverage` ratchets v8 coverage over `src/**/*.ts` (excluding tests) at
+statements 79%, branches 71%, functions 85%, and lines 81%. The measured
+baseline was 79.65/71.64/86.03/81.64 (percent); the floors are the integer
+baseline, with the function floor one point lower to absorb the measured
+86.03–86.08% run-to-run variance. A legitimate coverage drop is repaired with
+tests, never by lowering a floor. Both gates need no network and no build
+artifact, so they are `fast` and run in `check` and `check:fast`. Rollback is
+`git revert` of the increment's commits.
+
 ### D-170: Entity Extraction Keeps a Bounded Capitalized-Run Heuristic (2026-12-08)
 
 `search_web` entity extraction still derives proper-noun mentions from a

@@ -33,6 +33,11 @@ export const GATES: readonly Gate[] = [
     fast: true,
   },
   {
+    name: "lint:ts",
+    description: "Biome correctness and suspicious lint over `src/` and `scripts/` (formatting off)",
+    fast: true,
+  },
+  {
     name: "version-sync",
     description: "Every version reference matches `package.json`",
     fast: true,
@@ -106,6 +111,11 @@ export const GATES: readonly Gate[] = [
   {
     name: "test",
     description: "Vitest unit and integration tests",
+    fast: true,
+  },
+  {
+    name: "coverage",
+    description: "v8 coverage ratchet over `src/` against the D-171 baseline",
     fast: true,
   },
   {

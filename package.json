@@ -96,7 +96,8 @@
     "benchmark-processing": "npx tsx scripts/benchmark-processing.ts",
     "smoke:providers": "npx tsx scripts/provider-smoke.ts",
     "benchmark-kb-sufficiency": "npx tsx scripts/benchmark-kb-sufficiency.ts",
-    "lint:ts": "biome lint ."
+    "lint:ts": "biome lint .",
+    "coverage": "vitest run --coverage"
   },
   "keywords": [
     "search",
@@ -115,6 +116,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@types/node": "^26.1.2",
+    "@vitest/coverage-v8": "4.1.10",
     "js-yaml": "^5.2.3",
     "markdownlint-cli": "^0.50.0",
     "marked": "^18.1.2",

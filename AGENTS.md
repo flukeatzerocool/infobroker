@@ -287,6 +287,7 @@ the table.
 | Gate | What it checks |
 |---|---|
 | `npm run typecheck` | TypeScript type checking (`tsc --noEmit`) |
+| `npm run lint:ts` | Biome correctness and suspicious lint over `src/` and `scripts/` (formatting off) |
 | `npm run version-sync` | Every version reference matches `package.json` |
 | `npm run validate-spec` | Spec-code traceability, REQ body hygiene, bidirectional coverage |
 | `npm run validate-readme` | README structure, tool/provider reconciliation, links, comparison table |
@@ -301,6 +302,7 @@ the table.
 | `npm run check-gate-coverage` | Every G1 REQ is backed by a test citation or a recorded exemption (REQ-055) |
 | `npm run check-skill-harness` | Skill-check and event-stream evaluators: advisory exclusion, gating, intermediate-message tokens |
 | `npm run test` | Vitest unit and integration tests |
+| `npm run coverage` | v8 coverage ratchet over `src/` against the D-171 baseline |
 | `npm run benchmark-answers` | Answer-level accuracy lane: answer recall, extractive accuracy, citation support, and abstention against the committed baseline (REQ-130a) |
 | `npm run test-push-pipeline` | Hermetic push-pipeline harness: staging, commit, tag policy, atomic push, resume, and dry-run against a disposable bare remote |
 | `npm run check-pack` | Published tarball allowlist/denylist and an MCP handshake from an empty config-less directory |

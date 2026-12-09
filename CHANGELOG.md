@@ -25,6 +25,26 @@
   boundary can be typed with named schemas without changing any declared
   default. (REQ-080)
 
+### Structural cleanup and gates
+
+The old-layer remediation programme ran as seven increments, all in this
+release:
+
+1. Correctness fixes for citation keys, entity extraction, and the Wikipedia
+   renderer (bullets above).
+2. Test-only helpers excluded from the published tarball (bullet above).
+3. A typed tool boundary and shared response helpers over the handler surface.
+4. The `search_web` handler extraction.
+5. The `fetch_page` and provider extraction.
+6. The configuration validator split into section validators.
+7. A Biome 2.6.10 correctness/suspicious lint gate with formatting off, and a
+   v8 coverage ratchet at statements 79%, branches 71%, functions 85%, and
+   lines 81%; both run as fast gates in `check` and `check:fast`. Policy and
+   measured numbers are recorded as D-171.
+
+`src/index.ts` fell from 3,560 to 1,259 lines across the programme; the
+remaining split is scheduled on `ROADMAP.md`.
+
 ## 2026.12.4 — Routing contract and calibration accuracy
 
 - A query that only resembles a book, clinical-trial, quotation, or

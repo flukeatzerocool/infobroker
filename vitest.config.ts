@@ -12,5 +12,12 @@ export default defineConfig({
     // load-sensitive failures.
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts'],
+      reporter: ['text-summary'],
+      thresholds: { statements: 79, branches: 71, functions: 85, lines: 81 },
+    },
   },
 });
