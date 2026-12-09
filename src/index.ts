@@ -6,46 +6,39 @@ import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/
 import { z } from "zod";
 import { writeFileSync, mkdirSync, existsSync, readFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir, homedir } from "node:os";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { loadConfig, reloadConfig, getConfig, providerUsable, isOperational, classifyCredential, getUserConfigDrift, migrateUserConfigLayer, patchUserConfigLayer, rollbackUserConfigLayer, getStartupConfigIssue, getStartupMigration } from "./config.js";
+import { loadConfig, reloadConfig, getConfig, getUserConfigDrift, migrateUserConfigLayer, patchUserConfigLayer, rollbackUserConfigLayer, getStartupConfigIssue, getStartupMigration } from "./config.js";
 import { configureAllProviders } from "./rate-limiter.js";
-import { checkQuota, loadQuotaState, getQuotaStatePath } from "./quota.js";
+import { loadQuotaState } from "./quota.js";
 import { resolveProvider, resetGenericProviderCache } from "./providers/index.js";
 import { corroborate, UnusableProviderError } from "./corroborate.js";
-import { inCooldown, cooldownRemainingMs, activeCooldowns, circuitState, resetCircuit } from "./cooldown.js";
-import { recordTool, callLogTarget } from "./call-log.js";
-import { sessionStats } from "./session-stats.js";
+import { recordTool } from "./call-log.js";
 import { initKb, isKbConfigured, kbSearch, publicSearchResults, kbIngest, kbStats, kbDelete, kbList, kbGet, kbGetReportSources, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, autoIndex, flushKbWrites, stopKbMaintenance, getKbLockError, getKbEncryptionState, sealReportBytes, generateKeyFile, verifyStoreKey, backupKeyFile, kbEncryptionStatus, rekeyStoreTo, resolveKeyFile, kbRecordClaims, kbClaims, kbPutReportReceipt, kbVerifyReport } from "./kb.js";
 import { KbStaleWriteError } from "./kb-store.js";
 import { readKeyFile, type ResolvedKey } from "./kb-crypto.js";
 import { normalizeReceiptInput, RECEIPT_LIMITS } from "./kb-receipt.js";
 import { audit } from "./audit-log.js";
-import type { ProviderConfig, SearchResult } from "./types.js";
-import { assembleHealthReport } from "./provider-health.js";
-import { recordProviderError, providerHistory, providerSuccessRate } from "./provider-history.js";
-import { assessProvider, selectActiveRows, keyPoolRow, type ProviderStatusInput, type ProviderAssessment } from "./provider-status.js";
+import type { SearchResult } from "./types.js";
 import { maybeTruncate } from "./truncate.js";
 import { parseEnvelope } from "./batch.js";
 import { err, providerRemediation } from "./error-envelope.js";
 import { toolErrorEnvelope } from "./tool-wrapper.js";
 import { SEARCHABLE_TASK_TYPES } from "./task-type.js";
-import { json, slugify, medianResponseBytes, latency } from "./tool-responses.js";
+import { json, slugify, latency } from "./tool-responses.js";
 import { doWebSearch } from "./search-handler.js";
 import { doFetchPage } from "./fetch-handler.js";
+import { doListProviders, doProviderPool, doProviderReset, doProviderHealth, doSpecHealth } from "./provider-tools.js";
 import { compactMode, CITATION_REQUIRED_META_KEYS } from "./verbosity.js";
-import { keyPoolStatus } from "./key-pool.js";
 import { envelopeOutputSchema } from "./output-schema.js";
 import { finalizeToolResult, mergeIgnoredParams, parseEnvelopeObject, rawRequestError, rawTextFromEnvelope } from "./structured-output.js";
-import { derivePrivacy } from "./privacy.js";
 import { searchCitations } from "./cite.js";
 import { createToolMetrics } from "./tool-metrics.js";
 import { sanitizeErrorMessage } from "./lib/sanitize-error.js";
-import { advertisedSchemaBytes, type RegisteredTool } from "./tool-footprint.js";
 import { withTimeout } from "./lib/timeout.js";
 import { REPORT_AUDIENCES } from "./lib/direction.js";
 import { applyFactsToEnvelope, enrichStructuredFacts } from "./structured-fact.js";
-import { collectNotices, computeStateHealth, injectNotices } from "./state-health.js";
+import { collectNotices, injectNotices } from "./state-health.js";
 import { configureUpdateCheck } from "./update-check.js";
 
 export { renderersForUrl } from "./fetch-handler.js";
@@ -140,248 +133,6 @@ async function startupHealthCheck(): Promise<void> {
   }
 
   await Promise.allSettled(checks);
-}
-
-// REQ-011/REQ-104/REQ-013/REQ-024a: one assessment, built from the same
-// credential classification dispatch uses, so the list, the spec counts, and
-// the active filter cannot disagree about a missing or exhausted credential.
-function providerStatusInput(slug: string, p: ProviderConfig): ProviderStatusInput {
-  const config = getConfig();
-  const quota = checkQuota(slug, p.rate_limit);
-  return {
-    enabled: p.enabled,
-    urlPresent: !p.url_env || Boolean(process.env[p.url_env]),
-    credential: classifyCredential(slug, p),
-    quotaExhausted: quota.exhausted,
-    quotaWarning: quota.warning,
-    avgLatencyMs: latency.avg(slug) || undefined,
-    degradedLatencyMs: p.degraded_latency_ms ?? config.output.degraded_latency_ms,
-    cooldownMs: inCooldown(slug) ? cooldownRemainingMs(slug) : undefined,
-  };
-}
-
-function providerAssessment(slug: string, p: ProviderConfig): ProviderAssessment {
-  return assessProvider(providerStatusInput(slug, p));
-}
-
-/** Non-secret host of a generic provider's endpoint, for diagnostics only. */
-function endpointHost(endpoint?: string): string | undefined {
-  if (!endpoint) return undefined;
-  try {
-    return new URL(endpoint).hostname;
-  } catch {
-    return undefined;
-  }
-}
-
-function doListProviders(filter?: string): string {
-  const config = getConfig();
-  const entries = Object.entries(config.providers);
-
-  // REQ-024a: supported task types per provider, derived from the dispatch table.
-  const taskTypesBySlug: Record<string, string[]> = {};
-  for (const [taskType, chain] of Object.entries(config.dispatch)) {
-    for (const slug of chain) (taskTypesBySlug[slug] ??= []).push(taskType);
-  }
-
-  const rows = entries.map(([slug, p]) => {
-    const quota = checkQuota(slug, p.rate_limit);
-    const cooldownRemaining = inCooldown(slug) ? cooldownRemainingMs(slug) : undefined;
-    // REQ-104: report pool health (index + availability), never key material.
-    const keyPool = keyPoolRow(keyPoolStatus(slug));
-    // REQ-013/REQ-024a: one assessment yields both the reported status and the
-    // reason, so the active filter selects exactly the rows it reports active.
-    const assessment = providerAssessment(slug, p);
-    // REQ-024a: native_fetch is an inline tool-handler fallback, not a
-    // standalone provider module — marked so it is excluded from provider counts.
-    const inlineFallback = slug === "native_fetch";
-    return {
-      slug,
-      tier: p.tier,
-      capabilities: p.capabilities,
-      task_types: taskTypesBySlug[slug] ?? [],
-      ...(p.tier === "generic_http"
-        ? {
-            endpoint_host: endpointHost(p.endpoint),
-            results_path: p.results_path ?? null,
-          }
-        : {}),
-      rate_limit: p.rate_limit,
-      enabled: p.enabled,
-      status: assessment.status,
-      ...(inlineFallback ? { inline_fallback: true } : {}),
-      ...(assessment.inactive_reason ? { inactive_reason: assessment.inactive_reason } : {}),
-      ...(cooldownRemaining !== undefined ? { cooldown_remaining_ms: cooldownRemaining } : {}),
-      ...(keyPool ? { key_pool: keyPool } : {}),
-      quota_used: quota.daily.used,
-      quota_remaining: quota.daily.remaining,
-      quota_warning: quota.warning,
-      quota_exhausted: quota.exhausted,
-      priority: p.priority,
-      // REQ-129: report the derived privacy posture for every listed provider.
-      privacy: derivePrivacy(p),
-    };
-  });
-
-  return `[OK] ${json({
-    status: "ok",
-    provider: "system",
-    results: filter === "active" ? selectActiveRows(rows) : rows,
-  })}`;
-}
-
-// REQ-111b: the pool action reports circuit, latency, success, and credential
-// state in one place. `probe` stays a live health check (quota-consuming) and
-// `reset` clears circuit state; neither exposes credential material.
-function doProviderPool(provider?: string): string {
-  const config = getConfig();
-  const slugs = provider ? [provider] : Object.keys(config.providers);
-  const results = slugs
-    .filter((slug) => config.providers[slug])
-    .map((slug) => ({
-      provider: slug,
-      circuit: circuitState(slug),
-      cooldown_remaining_ms: cooldownRemainingMs(slug),
-      success_rate: Number(providerSuccessRate(slug).toFixed(3)),
-      p95_ms: Math.round(latency.p95(slug)),
-      key_pool: keyPoolRow(keyPoolStatus(slug)) ?? [],
-    }));
-  if (provider && results.length === 0) {
-    return `[ERROR] ${json(err(provider, "invalid_input", `Provider "${provider}" not found in config`, "Use the list action to see providers"))}`;
-  }
-  return `[OK] ${json({ status: "ok", provider: "system", results })}`;
-}
-
-function doProviderReset(provider?: string): string {
-  resetCircuit(provider);
-  audit("provider_circuit_reset", provider ?? "all");
-  return `[OK] ${json({
-    status: "ok",
-    provider: "system",
-    results: [{ title: "circuit reset", url: "", snippet: provider ? `Cleared circuit state for ${provider}.` : "Cleared circuit state for every provider." }],
-  })}`;
-}
-
-async function doProviderHealth(providerSlug: string): Promise<string> {
-  const config = getConfig();
-  const p = config.providers[providerSlug];
-  if (!p) {
-    return `[ERROR] ${json(err(providerSlug, "invalid_input", `Provider "${providerSlug}" not found in config`, "Use the providers tool (action list) to see available providers"))}`;
-  }
-
-  const quota = checkQuota(providerSlug, p.rate_limit);
-  const registeredProvider = resolveProvider(providerSlug);
-  // REQ-024b: probe eligibility is one decision — the provider can operate
-  // (the same truth table dispatch and the list use) and has a probe target.
-  // A disabled provider, or an inline fallback with no target, is never probed.
-  const probeEligible = isOperational({
-    enabled: p.enabled,
-    urlPresent: !p.url_env || Boolean(process.env[p.url_env]),
-    credential: classifyCredential(providerSlug, p),
-  }) && Boolean(registeredProvider);
-
-  let probeStatus: "active" | "degraded" | "inactive" | undefined;
-  let probeLatencyMs: number | undefined;
-  if (probeEligible && registeredProvider) {
-    try {
-      const h = await registeredProvider.health();
-      probeStatus = h.status as "active" | "degraded" | "inactive";
-      probeLatencyMs = h.avgLatencyMs;
-      // REQ-024b: the live probe must not overwrite the recorded last-success
-      // timestamp — last_success reflects operational history, not this probe.
-    } catch (e) {
-      recordProviderError(providerSlug, e instanceof Error ? e.message : String(e));
-      probeStatus = "degraded";
-    }
-  }
-
-  // REQ-036: report the server's bounded time-window latency when a local
-  // history exists, falling back to the provider's own live measurement.
-  const historyLatency = latency.avg(providerSlug);
-  const avgLatencyMs = probeEligible ? (historyLatency || probeLatencyMs) : (historyLatency || 0);
-
-  // REQ-013/REQ-024b: the health action reports through the same assessment the
-  // list and spec actions use, supplying the probe result it just observed.
-  const assessment = assessProvider({
-    ...providerStatusInput(providerSlug, p),
-    probeStatus,
-    avgLatencyMs: probeEligible ? avgLatencyMs : latency.avg(providerSlug) || undefined,
-  });
-
-  const report = assembleHealthReport({
-    slug: providerSlug,
-    tier: p.tier,
-    capabilities: p.capabilities,
-    assessment,
-    quota,
-    avgLatencyMs,
-    authOk: providerUsable(providerSlug, config),
-    history: providerHistory(providerSlug),
-    cooldownRemainingMs: inCooldown(providerSlug) ? cooldownRemainingMs(providerSlug) : undefined,
-  });
-
-  return `[OK] ${json({
-    status: "ok",
-    provider: providerSlug,
-    results: [report],
-  })}`;
-}
-
-function doSpecHealth(): string {
-  const config = getConfig();
-  // REQ-024c: provider counts exclude inline renderer fallbacks (REQ-024a), and
-  // distinguish enabled providers from those whose assessed status is active.
-  const providers = Object.entries(config.providers).filter(([slug]) => slug !== "native_fetch");
-  const enabledCount = providers.filter(([, p]) => p.enabled).length;
-  const activeCount = providers.filter(([slug, p]) => providerAssessment(slug, p).status === "active").length;
-  const kbStatsData = isKbConfigured() ? kbStats() : null;
-
-  const toolCount = Object.keys((server as any)._registeredTools).length;
-
-  const registered = (server as any)._registeredTools as Record<string, RegisteredTool> | undefined;
-  const toolSchemaBytes = advertisedSchemaBytes(registered);
-
-  return `[OK] ${json({
-    status: "ok",
-    provider: "system",
-    results: [{
-      build_version: BUILD_VERSION,
-      provider_count: providers.length,
-      enabled_provider_count: enabledCount,
-      active_provider_count: activeCount,
-      tool_count: toolCount,
-      token_footprint: {
-        tool_schema_bytes: toolSchemaBytes,
-        tool_schema_tokens: Math.ceil(toolSchemaBytes / 4),
-        median_response_bytes: medianResponseBytes(),
-        median_response_tokens: Math.ceil(medianResponseBytes() / 4),
-      },
-      kb: kbStatsData ? {
-        chunk_count: kbStatsData.chunk_count,
-        collections: kbStatsData.collections,
-        freshness_tiers: kbStatsData.freshness_tiers,
-        last_ingestion: kbStatsData.last_ingestion,
-      } : undefined,
-      uptime_seconds: Math.floor((Date.now() - START_TIME) / 1000),
-      total_requests_served: toolMetrics.totalCalls(),
-      tool_metrics: toolMetrics.snapshot(),
-      session: {
-        ...sessionStats.snapshot(),
-        cooldowns_active: activeCooldowns(),
-        call_log: callLogTarget(),
-      },
-      last_spec_review: new Date(SPEC_REVIEW_TIME).toISOString(),
-      quota_state_path: getQuotaStatePath(),
-      config_path: process.env["INFOBROKER_CONFIG"] || "./config.json",
-      kb_storage_path: config.kb
-        ? (config.kb.storage_path.startsWith("~/")
-            ? join(homedir(), config.kb.storage_path.slice(2))
-            : config.kb.storage_path)
-        : undefined,
-      truncation_dir: join(tmpdir(), "infobroker"),
-      state_health: computeStateHealth(),
-    }],
-  })}`;
 }
 
 const startupNoticeList = collectNotices();
@@ -754,7 +505,7 @@ instrumentTool(
     } else if (action === "reset") {
       content = doProviderReset(params.provider as string | undefined);
     } else {
-      content = doSpecHealth();
+      content = doSpecHealth({ server, toolMetrics, startedAt: START_TIME, specReviewTime: SPEC_REVIEW_TIME, buildVersion: BUILD_VERSION });
     }
     return { content: [{ type: "text" as const, text: content }] };
   }
