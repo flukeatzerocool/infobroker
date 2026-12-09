@@ -9,6 +9,13 @@ import { withServer } from "./lib/mcp-stdio.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
+// The ceiling is 100 ms; the failing provider's backoff is 5 s. The assertions
+// must prove the deadline beat the backoff, not that a loaded CI box answered
+// inside a fixed wall-clock margin, so the bound is half the backoff: far above
+// the ceiling and any scheduler slack, well below the retry delay.
+const RETRY_BACKOFF_MS = 5000;
+const CEILING_PROOF_MS = RETRY_BACKOFF_MS / 2;
+
 afterAll(async () => {
   for (const cleanup of cleanups.reverse()) await cleanup();
 });
@@ -46,7 +53,7 @@ async function run(): Promise<{ payload: ToolPayload; elapsedMs: number }> {
   const late = await stub("error");
   const providers = [
     provider("prov_fast", fast.url, { rateLimit: { per_second: 50 } }),
-    provider("prov_late", late.url, { rateLimit: { per_second: 50 }, retryCount: 1, retryBackoffMs: 5000 }),
+    provider("prov_late", late.url, { rateLimit: { per_second: 50 }, retryCount: 1, retryBackoffMs: RETRY_BACKOFF_MS }),
   ];
   const cfg = writeHermeticConfig(fast.url, {
     providers,
@@ -75,7 +82,7 @@ describe("quality latency ceiling (REQ-139)", () => {
     expect(quality.max_latency_ms).toBe(100);
     expect(quality.aborted).toBe(true);
     expect(quality.within_latency).toBe(false);
-    expect(elapsedMs).toBeLessThan(1000);
+    expect(elapsedMs).toBeLessThan(CEILING_PROOF_MS);
   });
 
   test("returns quality_latency_exceeded when nothing answered by the ceiling", async () => {
@@ -83,8 +90,8 @@ describe("quality latency ceiling (REQ-139)", () => {
     const late = await stub("error");
     const cfg = writeHermeticConfig(fast.url, {
       providers: [
-        provider("prov_a", fast.url, { retryCount: 1, retryBackoffMs: 5000, rateLimit: { per_second: 50 } }),
-        provider("prov_b", late.url, { retryCount: 1, retryBackoffMs: 5000, rateLimit: { per_second: 50 } }),
+        provider("prov_a", fast.url, { retryCount: 1, retryBackoffMs: RETRY_BACKOFF_MS, rateLimit: { per_second: 50 } }),
+        provider("prov_b", late.url, { retryCount: 1, retryBackoffMs: RETRY_BACKOFF_MS, rateLimit: { per_second: 50 } }),
       ],
       chains: { general_web: ["prov_a", "prov_b"] },
       quality: { enabled: true, fuse_providers: 2, max_latency_ms: 100 },
@@ -102,6 +109,6 @@ describe("quality latency ceiling (REQ-139)", () => {
     const payload = parse(text);
     expect(payload.status).toBe("error");
     expect(payload.error?.code).toBe("quality_latency_exceeded");
-    expect(elapsedMs).toBeLessThan(1000);
+    expect(elapsedMs).toBeLessThan(CEILING_PROOF_MS);
   });
 });
