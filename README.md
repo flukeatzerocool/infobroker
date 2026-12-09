@@ -120,14 +120,14 @@ README DESIGN:
 
 **One server. Every source. Research that delivers.**
 
-Infobroker is a multi-provider MCP server that unifies web search,
-structured knowledge, academic, archive, and content-extraction APIs
-behind a single tool surface. Twenty-six zero-config providers ship in the
-box — search the web, look up facts, fetch articles — with nothing to
-configure. Two more providers unlock with an API key or self-hosting.
-A built-in corroboration engine cross-references independent sources to
-separate established facts from contested claims. Bundled client skills
-transform raw research into polished writing. Free first. Privacy always.
+Infobroker turns a question into a cited, verified answer — and a finished
+draft when you need one. It unifies web search, structured knowledge,
+academic, archive, and content-extraction APIs behind one tool surface;
+twenty-six zero-config providers ship in the box, with two more providers
+unlocked by an API key or self-hosting. A built-in corroboration engine cross-references
+independent sources to separate established facts from contested claims, and
+bundled client skills turn the findings into polished writing. Free first.
+Privacy always.
 
 [![infobroker MCP server](https://glama.ai/mcp/servers/flukeatzerocool/infobroker/badges/card.svg)](https://glama.ai/mcp/servers/flukeatzerocool/infobroker)
 [![M8ven Live Monitored](https://m8ven.ai/badge/mcp/flukeatzerocool-infobroker-1q5c6g)](https://m8ven.ai/mcp/flukeatzerocool-infobroker-1q5c6g)
@@ -155,67 +155,70 @@ the loop.
 
 ## Quick Start
 
+Requires Node.js 24+.
+
 ```sh
 npx -y infobroker
 ```
 
-The npm package ships its default configuration. The server resolves it from
-the installed package, so no environment variable is required. Your own
-overrides live at `~/.config/infobroker/config.local.json`, or at a path set
-by `INFOBROKER_CONFIG_LOCAL`.
-
-To run from a clone instead:
-
-```sh
-cd Infobroker && npm install && npm run start
-```
-
-The configuration below is written for OpenCode. Other MCP clients connect the same way — a local server command plus the instruction and skill paths — but their config keys and file locations differ, so adapt the block to your client's schema.
+The package ships its default configuration; the server resolves it from the
+installed package, so no environment variable is required. Your own overrides
+live at `~/.config/infobroker/config.local.json`, or at a path set by
+`INFOBROKER_CONFIG_LOCAL`.
 
 Add this to your OpenCode config (`~/.config/opencode/opencode.json`):
 
 ```json
 {
   "instructions": [
-    "<path-to-Infobroker>/instructions/search-preferences.md"
+    "node_modules/infobroker/instructions/search-preferences.md"
   ],
   "skills": {
     "paths": [
-      "<path-to-Infobroker>/skills",
+      "node_modules/infobroker/skills",
       "<path-to-opencode-config>/skills"
     ]
   },
   "mcp": {
     "infobroker": {
       "type": "local",
-      "command": ["node_modules/.bin/tsx", "src/index.ts"],
-      "cwd": "<path-to-Infobroker>",
-      "environment": {
-        "INFOBROKER_CONFIG": "<path-to-Infobroker>/config.json"
-      }
+      "command": ["npx", "-y", "infobroker"]
     }
   }
 }
 ```
 
-For an npm install, point `instructions` and `skills.paths` at
-`node_modules/infobroker/...` and use `["npx", "-y", "infobroker"]` as the
-command. On Windows, quote paths containing backslashes.
+The `mcp` block starts the server and works with `npx` alone. The
+`instructions` and `skills` blocks activate the bundled client skills and need
+a stable package path: install the package locally (`npm install infobroker`)
+so `node_modules/infobroker/...` resolves, or clone the repository and point at
+it. Without those blocks the skills ship with the package but stay inert.
+Other MCP clients connect the same way — a local server command plus the
+instruction and skill paths — but their config keys and file locations differ,
+so adapt the block to your client's schema.
 
-The `mcp` block starts the server; the `instructions` and `skills` blocks
-are what activate the bundled client skills. Without them the skills ship
-with the package but stay inert.
+Restart your client and ask *Show server health*. You should see every
+provider and its quota. Then try *Search for the latest WHO guidance on air
+quality, and cite the sources* — the next section explains what the server did
+with that.
 
-Most free providers work immediately; DuckDuckGo is the free general-web
-primary with Wiby as the second source. Tavily stays available on its free
-tier for synthesis when enabled, and a self-hosted SearXNG instance puts the
-search path on infrastructure you operate:
+To run from a clone instead, point the instruction and skill paths at the
+repository and use this `mcp` block:
 
-```bash
-export INFOBROKER_TAVILY_API_KEY="your-key"
+```json
+{
+  "mcp": {
+    "infobroker": {
+      "type": "local",
+      "command": ["node_modules/.bin/tsx", "src/index.ts"],
+      "cwd": "<path-to-Infobroker>"
+    }
+  }
+}
 ```
 
-Requirements: Node.js 24+.
+Free providers work immediately; [Providers](#providers) covers the keyed and
+self-hosted options. On Windows, escape backslashes in JSON paths.
 
 ## MCP Server
 
@@ -243,33 +246,26 @@ the [feature taxonomy](infobroker.md#d-appendix-feature-taxonomy) in the spec.
 
 `search_web` sends a query to the providers that can answer it — DuckDuckGo,
 Wikipedia, academic databases, news, code repositories — or picks the best
-source from your task description. Ask for
-`priority: quality` and the leading providers' rankings are fused, so a page
-several sources agree on ranks first; an opt-in rerank step can reorder that fused head. Common operators
-(`site:`, `filetype:`, quoted phrases) reach the engines whose dialect supports
-them, date, domain and file-type constraints are translated into a provider's
-native parameters where one exists, a preferred language is honored where a
-provider allows it, and anything the serving provider drops — or the server
-applies itself, like a content-type filter — is reported rather than hidden.
-Pass an array to batch several searches. A deep read or a research
-compile fetches the top results, ranks each page's passages against your query,
-searches query variants concurrently under a configured cap, and returns the
-answering text instead of links. Research decomposes the question into one query per sub-question or compared option. Pass
-`analyze: true` and the same response carries topic terms, entity mentions,
-semantic clusters, and a dated timeline derived from those results — computed
-in-process, with no extra request. A query that names a measurable attribute —
-attendance, population, area, elevation, a percentage, a date — resolves a
-sourced `facts` entry from Wikidata or a Wikipedia infobox/table ahead of the
-prose results. `include_domains` narrows a search to the sources you trust —
-`restrict` returns only those hosts, `prefer` ranks them ahead without
-excluding the rest — on top of the configured blocklist, and the response
-reports the matched and excluded counts. When two task types are equally
-supported and would reach different providers, the tool offers both instead of
-guessing: you get the candidates and an empty result list, then re-issue with
-`task_type`.
+source from your task description. Ask for `priority: quality` and the leading
+providers' rankings are fused, so a page several sources agree on ranks first.
+Common operators (`site:`, `filetype:`, quoted phrases) and date, domain, and
+file-type constraints reach each provider's native parameters where one exists;
+anything a provider drops is reported, not hidden. Pass an array to batch
+searches. A deep read or research compile ranks each page's passages against
+the query, searches variants concurrently under a configured cap, and returns
+the answering text instead of links. Pass `analyze: true` and the same response
+carries topics, entities, clusters, and a dated timeline, computed in-process.
+A measurable question — attendance, population, a date — returns a sourced
+`facts` entry from Wikidata or a Wikipedia infobox ahead of the prose.
+`include_domains` narrows a search to trusted hosts, and `effort` sets the
+budget tier. When two task types are equally supported and would reach
+different providers, the tool offers both instead of guessing; re-issue with
+`task_type` to settle it.
+
 Failed providers fall back silently through a configurable chain, so you get
-results, not errors. Other tools lock you to one engine; Infobroker routes around failure. Every tool
-returns the same machine-readable envelope, so clients read fields, not text.
+results, not errors. Other tools lock you to one engine; Infobroker routes
+around failure. Have a URL? [Content Extraction](#content-extraction-read)
+turns it into clean text.
 
 ### Provider Intelligence — Choose the Source
 
@@ -293,7 +289,8 @@ calling it active. The generated `skills/infobroker/references/provider-privacy.
 documents query forwarding, retention, account requirements, and resale for
 every provider, marking what configuration cannot establish as unknown rather
 than assuming privacy. No other search MCP server gives you operational
-visibility into every backend.
+visibility into every backend. Once you have chosen a source,
+[Content Extraction](#content-extraction-read) reads it.
 
 ### Content Extraction — Read
 
@@ -309,9 +306,10 @@ renderers for source-specific extraction. Ask a page a question — pass
 `question` to `fetch_page` and it returns the passages that answer it, each
 scored and ranked, instead of the whole document. Fetch several URLs at once
 and each result keeps its own renderer, ranked passages, and top score. Pass
-`raw: true` to get the page text directly, without the JSON wrapper. Long
-pages are truncated to 50,000 characters by default; set `max_length` to
-change the cap. Set `crawl` to walk same-origin links from a page: a crawl is
+`raw: true` to get the page text directly, without the JSON wrapper. Pass
+`extract: true` for structured metadata — JSON-LD, OpenGraph, and microdata —
+alongside the content. Long pages are truncated to 50,000 characters by
+default; set `max_length` to change the cap. Set `crawl` to walk same-origin links from a page: a crawl is
 bounded by configurable page-count and depth caps, and the page-count cap
 counts outbound attempts, so a page full of dead links cannot multiply
 requests.
@@ -325,78 +323,82 @@ bot-blocked, `fetch_page` reports `access_blocked` and falls back to Crossref
 metadata or an open-access copy for a DOI, and to an Internet Archive
 snapshot when no metadata record exists. An offline answer benchmark checks that a supporting
 passage is returned, that a deterministic extractor recovers the answer, and
-that each cited span contains it.
+that each cited span contains it. Need a reference list instead of a page?
+[Citations](#citations-cite) formats one.
 
 ### Citations — Cite
 
 > "Give me BibTeX references for papers on hyperdrive field dynamics."
 > "Cite the paper that first described the hyperdrive field equations."
 
-`get_citations` searches scholarly sources and returns each reference as a formatted
-BibTeX entry with its fields — title, authors, year, venue, and URL — ready
-to paste into a reference list.
+`get_citations` turns a topic into a reference list. It searches every enabled
+scholarly source — Crossref, OpenAlex, Semantic Scholar, arXiv, Europe PMC,
+DOAJ, and OpenAIRE — and deduplicates the results by DOI, falling back to title
+when no DOI exists. Each reference comes back as a formatted BibTeX entry with
+title, authors, year, venue, DOI, and URL, ready to paste into a manuscript.
+Provider status travels in `meta.providers`, so a thin result tells you which
+sources answered. Other tools hand you links; Infobroker hands you a
+bibliography. When a claim in that bibliography matters,
+[Multi-Source Verification](#multi-source-verification-check) checks it.
 
 ### Multi-Source Verification — Check
 
 > "Verify whether the Empire really destroyed Alderaan."
 > "Find the consensus on who fired first — Han or Greedo."
 
-`verify_claims` runs a multi-pass truth-finding loop: broad
-search across your highest-authority providers — search engines,
-encyclopedias, and scholarly indexes — then claim extraction,
-cross-source reconciliation, and targeted follow-up for gaps, dispatched
-in parallel and stopping early once the truth is pinned down. Hand it a draft
-and it returns one finding per distinct claim in your order, with every input
-index for a repeat and an explicit `unverified` row for an unsupported claim. Claims
-corroborated across independent sources score high
-confidence, weighted
-by each source's authority — an unrecognized source type scores below
-generic web, and recency lowers confidence only for current-events
-queries; every source is bound to the claim it
-supports, with a span locating the supporting sentence and the claim's
-modality (`asserted`, `reported`, `speculative`) so a hedged source is never
-rendered as flat fact. A source's span is checked against the claim: a sentence whose numbers, named entities, or negation disagree is labeled insufficient or contradicting and cannot count; a True or Mostly True claim must carry that sentence as `support_span`. A source sharing too little with the claim is not attributed, and a fragment too short to support it cannot count. A report that repeats a hedged claim must carry that
-attribution in its body. Republished wire copy and mirrors are collapsed into one source
-family, so confidence counts origins, not hosts, and a secondary-only
-finding is capped rather than overstated. Contradictions are surfaced with
-all perspectives. Gaps trigger refined queries that broaden to the rest of
-your providers. It also remembers: prior findings in your knowledge base
-participate as corroborating sources before it queries the network, but a
-finding is marked `confirmed` only when its confidence clears the threshold and
-at least one agreeing source comes from outside your knowledge base. You get a
-structured report — confirmed, contested, and unverified findings — with
-source provenance, per-source claims and spans, and confidence scores, and every finding names its verdict in `verdict_reason`. Every
-other search tool returns a list of links; Infobroker finds the truth and
-tells you how sure it is.
+`verify_claims` runs a multi-pass truth-finding loop: broad search across your
+highest-authority providers — search engines, encyclopedias, and scholarly
+indexes — then claim extraction, cross-source reconciliation, and targeted
+follow-up for gaps, dispatched in parallel and stopping early once the truth is
+pinned down. Hand it a draft and it returns one finding per distinct claim in
+your order, with every input index for a repeat and an explicit `unverified`
+row for an unsupported claim. Claims corroborated across independent sources
+score high confidence, weighted by each source's authority — an unrecognized
+source type scores below generic web, and recency lowers confidence only for
+current-events queries; every source is bound to the claim it supports, with a
+span locating the supporting sentence and the claim's modality (`asserted`,
+`reported`, `speculative`) so a hedged source is never rendered as flat fact.
+Numbers, named entities, or negation that disagree with the claim label a
+source insufficient or contradicting, and a True claim must carry its
+supporting sentence as `support_span`. Republished wire copy and mirrors are
+collapsed into one source family, so confidence counts origins, not hosts, and
+a secondary-only finding is capped rather than overstated. Contradictions are
+surfaced with all perspectives. Gaps trigger refined queries that broaden to
+the rest of your providers. It also remembers: prior findings in your knowledge
+base participate before it queries the network, but a finding is confirmed only
+when its confidence clears the threshold and at least one agreeing source comes
+from outside your knowledge base. You get a structured report — confirmed,
+contested, and unverified findings — with source provenance, per-source claims
+and spans, and confidence scores, and every finding names its verdict in
+`verdict_reason`. Every other search tool returns a list of links; Infobroker
+finds the truth and tells you how sure it is. Want to keep the finding?
+[Knowledge Base](#knowledge-base-keep) archives it with a receipt.
 
 ### Knowledge Base — Keep
 
 > "Search what you already found about the Rebel Alliance fleet."
 > "Ingest this article so it's cached for next time."
 
-Every search, fetch, and corroboration run is cached; `manage_kb` checks the
-cache before external providers, falling back when results aren't fresh or
-relevant, and ingests, reports, or removes content. Content is age-scored,
-expired on a schedule, and deduplicated by source and meaning. Retrieval runs
-locally with a configurable embedding model; your content never leaves the
-machine. `manage_kb` archives reports: ingest with `source_type: "report"` and
-a receipt, and it returns a `report_id`. Revisit them with `manage_kb` list/get,
-or write them to a local directory. `search_web` scopes recall to a named
+Your research should not evaporate between sessions. Every search, fetch, and
+corroboration run is cached; `manage_kb` checks the cache before external
+providers, falling back when results aren't fresh or relevant, and ingests,
+reports, or removes content. Content is age-scored, expired on a schedule, and
+deduplicated. Retrieval runs locally with a configurable embedding model; your
+content never leaves the machine. `manage_kb` archives reports: ingest with
+`source_type: "report"` and a receipt, and it returns a `report_id`. Revisit
+them with `manage_kb` list/get. `search_web` scopes recall to a named
 `collection`, and `fresh: "blend"` keeps cached results beside fresh ones.
 
 Corroboration results are also kept as claim records, one per finding, linked
 to their sources' retrieval times. Cited sources are copied in as retrievable,
-hashed snapshots, so a report can be rechecked after the page changes. Deep reading reports a snapshot hash and freshness tier per page;
-each snapshot reports its basis (document or snippet) and truncation. An
-archived report must carry a receipt, and the receipt is graded: structural
-failures plus the share of claims backed by a stored document rather than a
-snippet. No stored sources means ungraded, not ungrounded.
-`preservation.archive: false` keeps snapshots and disables Wayback archiving,
-which is bounded and overlapped with snapshot storage, so a slow capture never
-delays the response.
-Read them with `manage_kb` action=claims, filtered by `query` or `source_url`
-and capped by `max_results` (default 8, max 50). The ledger is sealed at rest
-when encryption is on.
+hashed snapshots, so a report can be rechecked after the page changes. Deep
+reading reports a snapshot hash and freshness tier per page; each snapshot
+reports its basis (document or snippet) and truncation. An archived report must
+carry a receipt, and the receipt is graded: structural failures plus the share
+of claims backed by a stored document rather than a snippet. No stored sources
+means ungraded, not ungrounded. Read them with `manage_kb` action=claims,
+filtered by `query` or `source_url` and capped by `max_results` (default 8, max
+50). The ledger is sealed at rest when encryption is on.
 
 A watchlist runner records due-topic claim deltas, retains a topic's claims
 across a failed or empty result, and advances `last_run`; cron owns the
@@ -404,10 +406,12 @@ schedule. A report can carry a verification receipt: ingest claims, cited
 sources, and the Source Register, which the server hashes. `verify_report`
 rechecks it offline and reports a `state_reason` beside its state: report drift,
 source drift, an uncached report or source, or a tampered manifest. The
-manifest carries report
-metadata and a revision chain. `monitor-delta --receipt` revalidates a baseline
-before comparing and marks a receiptless run unverified. The manifest is sealed
-at rest, and encryption transitions reseal it.
+manifest carries report metadata and a revision chain.
+`npm run monitor-delta -- --receipt` revalidates a baseline before comparing
+and marks a receiptless run unverified. The manifest is sealed at rest, and encryption transitions
+reseal it. Other servers forget between sessions; Infobroker remembers,
+rechecks, and seals the record. Ready to write?
+[Research Pipeline](#research-pipeline-write) turns the evidence into a report.
 
 ### Research Pipeline — Write
 
@@ -421,19 +425,20 @@ out the other end. Everything lives in the repository — no external paths
 or separate install. The full pipeline — the six skills, the workflow
 shapes, and the escalation path — is detailed in the [Skills
 section](#skills). Other search MCP servers produce search results;
-Infobroker produces finished work.
+Infobroker produces finished work. Want to see the engine?
+[Operational Visibility](#operational-visibility-run) shows it.
 
 ### Operational Visibility — Run
 
 > "Show server health."
 > "Hot-reload my config without restarting."
 
-Quota counters persist to disk and survive restarts. Rate limits are
-enforced per-provider, not globally. Configuration is hot-reloadable
+Your search server should not be a black box. Quota counters persist to disk
+and survive restarts. Rate limits are enforced per-provider, not globally. Configuration is hot-reloadable
 via `reload_config` — change providers, adjust chains, or tweak
 thresholds without dropping connections, or pass a `patch` to merge a
-change into your user layer with a backup. `search_web` doubles as
-DuckDuckGo query autocomplete. `inspect_providers` reports the server's build
+change into your user layer with a backup. `search_web` with `suggest: true`
+returns query autocomplete. `inspect_providers` reports the server's build
 health, request stats, and local state health — configuration drift,
 pending migrations, backend capabilities, and update status. Its `pool` action
 reports each provider's circuit state, cooldown remaining, recent success rate,
@@ -446,9 +451,7 @@ layer does not stay invisible. Any response carrying retrieved text also
 carries a top-level `content_trust` marker naming that text as untrusted
 external content, so an agent reading a page body can tell data from
 instructions; the marker is additive and never alters a retrieved body. You always know what your search server is
-doing and how much capacity remains. The `check-tdqs` gate reports each tool's
-parameter counts, schema description coverage, invocation cost, and definition
-size, and fails when a definition breaks the deterministic TDQS bar.
+doing and how much capacity remains.
 
 ## Skills
 
@@ -933,4 +936,6 @@ Each requirement traces to an implementation file, and `npm run check`
 reconciles the code, the spec, and this README so what is documented is what
 the server actually delivers. The routing gate resolves every cited tool and
 operation against the live schema, and requires each registered tool to be
-cited at least once.
+cited at least once. The `check-tdqs` gate reports each tool's parameter
+counts, schema description coverage, invocation cost, and definition size, and
+fails when a definition breaks the deterministic TDQS bar.
