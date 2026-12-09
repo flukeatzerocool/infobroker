@@ -30,7 +30,7 @@ README DESIGN:
     Hero; validate-readme enforces TOC↔heading sync.
 
   Audience split: §2 is for developers who want to start the server.
-    §3 describes what users can do with it. The Skills section (§3.5)
+    §3 describes what users can do with it. The Skills section
     describes the bundled client skills and instructions. §4-5 are
     configuration. §6 is competitive context. §7-9 are
     contributor/license/spec.
@@ -61,8 +61,9 @@ README DESIGN:
     individual products. Prose paragraph below synthesizes the table;
     it never repeats a row's content verbatim.
 
-  Hero: Exactly three elements — h1 heading, bold tagline, one prose
-    paragraph. No sub-headings, bullet lists, or preamble paragraphs.
+  Hero: h1 heading, bold tagline, and one prose paragraph — three text
+    elements — followed by the badge row and TOC. No sub-headings, bullet
+    lists, or preamble paragraphs.
     The tagline uses short declarative fragments separated by periods
     — never a sentence or question. Enforced maximum 200 words
     (validate-readme). The tagline "One server. Every source. Research
@@ -227,7 +228,7 @@ corroboration engine. The tour follows the reader's research journey — ask,
 choose, read, cite, check, keep, write, run — which mirrors the intelligence
 cycle, with the knowledge base closing the loop. Each section says what you
 can ask and what comes back. The complete feature inventory is documented in
-the [feature taxonomy](infobroker.md#d-appendix-feature-taxonomy) in the spec.
+the [feature taxonomy](https://git.gay/flukeatzerocool/Infobroker/src/branch/main/infobroker.md#d-appendix-feature-taxonomy) in the spec.
 
 - [Unified Search — Ask](#unified-search-ask)
 - [Provider Intelligence — Choose the Source](#provider-intelligence-choose-the-source)
@@ -400,11 +401,11 @@ means ungraded, not ungrounded. Read them with `manage_kb` action=claims,
 filtered by `query` or `source_url` and capped by `max_results` (default 8, max
 50). The ledger is sealed at rest when encryption is on.
 
-A watchlist runner records due-topic claim deltas, retains a topic's claims
-across a failed or empty result, and advances `last_run`; cron owns the
+`npm run monitor-watchlist` records due-topic claim deltas, retains a topic's
+claims across a failed or empty result, and advances `last_run`; cron owns the
 schedule. A report can carry a verification receipt: ingest claims, cited
-sources, and the Source Register, which the server hashes. `verify_report`
-rechecks it offline and reports a `state_reason` beside its state: report drift,
+sources, and the Source Register, which the server hashes. The `manage_kb`
+action `verify_report` rechecks it offline and reports a `state_reason` beside its state: report drift,
 source drift, an uncached report or source, or a tampered manifest. The
 manifest carries report metadata and a revision chain.
 `npm run monitor-delta -- --receipt` revalidates a baseline before comparing
@@ -470,9 +471,8 @@ machine-readable manifest and a graded Source Register; a validation gate
 checks its sections, citations, and manifest values before delivery, and a
 shared reference fixes one confidence, likelihood, and source-grade scale.
 Four writing sub-skills execute the writing phases: `summarization`
-condenses findings before writing, `technical-writing` drafts reports and
-docs, `proofreading` polishes language, and `translation` produces
-multilingual output.
+condenses findings before writing, `technical-writing` drafts reports,
+`proofreading` polishes language, and `translation` localizes.
 
 The writing pipeline requires a client that loads bundled skills; without
 skill loading, Infobroker provides tool-level research, not a finished report.
@@ -491,7 +491,7 @@ when the cache falls short. Wire it and the skills directory into your
 OpenCode config once — the Quick Start section shows the exact snippet —
 and every research request follows the pipeline automatically.
 
-Validated reports export as HTML, JSON, or CSV for reading and archiving. Write your own skill into `skills/` to add a workflow shape of your own.
+`npm run render-report` exports a validated report as HTML, JSON, or CSV for reading and archiving. Write your own skill into `skills/` to add a workflow shape of your own.
 The pipeline diagram lives in `references/pipeline-map.md` and the
 workflow-shape definitions in `references/workflows.md`. Other search MCP
 servers return links; Infobroker ships the writers that turn them into
@@ -531,6 +531,8 @@ Twenty-eight providers. Twenty-six work with zero configuration.
 | Wiby | Built-in | Small web | No |
 | Tavily | Keyed HTTP | Synthesis | Yes |
 | SearXNG | Self-hosted | Self-hosted search backend | Yes (self) |
+
+*The table excludes the internal `native_fetch` fallback renderer, which ships enabled and needs no key. "Optional" means the provider works keyless at lower limits; "Yes (self)" means you host the backend.*
 
 Built-in providers and most free-HTTP providers are active out of the box.
 No paid provider is required. Tavily ships disabled; set `"enabled": true`
@@ -730,7 +732,7 @@ to disable both ranking and blocklisting.
 ### Going deeper
 
 The deep configuration reference lives in the [configuration
-docs](https://github.com/flukeatzerocool/infobroker/tree/main/docs/configuration):
+docs](https://git.gay/flukeatzerocool/Infobroker/src/branch/main/docs/configuration):
 at-rest encryption, key management, and recovery; declaring a `generic_http`
 provider and appending it to a dispatch chain; and the hedge window and
 per-provider rate-limit cooldowns. Content policy, source quality, and
@@ -760,22 +762,33 @@ Last updated: 2026-12-08.
 
 ## Contribute
 
-- **Node.js 24+.** `node --version`. Get it at
-  [nodejs.org](https://nodejs.org).
-- `npm install && npm run typecheck`
-- Bundle your own skill in `skills/` to extend the research pipeline.
-- Validate README structure: `npm run validate-readme`
+- **Node.js 24+.** `node --version`. Get it at [nodejs.org](https://nodejs.org).
+- `npm install && npm run typecheck`; run the full gate with `npm run check`
+  before a pull request.
+- Bundle your own skill in `skills/` to extend the research pipeline; the
+  [skill-authoring reference](https://git.gay/flukeatzerocool/Infobroker/src/branch/main/skills/infobroker/references/skill-authoring.md)
+  covers the shape.
+- Validate README structure: `npm run validate-readme`.
 - **Versioning:** CalVer (`YYYY.M.D`, no leading zeros). `npm run version-bump`
   stamps today's date into the package, server manifest, and version stamps so
   the package, tag, and npm-published version all name the same release; update
   the spec stamp and README citation alongside it. Pre-commit hooks verify
   consistency. `npm run push` checks, tags, and pushes.
+- **Where to contribute:** the canonical repository is
+  [git.gay/flukeatzerocool/Infobroker](https://git.gay/flukeatzerocool/Infobroker).
+  File issues and pull requests in the
+  [issue tracker](https://git.gay/flukeatzerocool/Infobroker/issues); the GitHub
+  repository is a read-only mirror. Read
+  [CONTRIBUTING.md](https://git.gay/flukeatzerocool/Infobroker/src/branch/main/CONTRIBUTING.md),
+  [CODE_OF_CONDUCT.md](https://git.gay/flukeatzerocool/Infobroker/src/branch/main/CODE_OF_CONDUCT.md),
+  [CHANGELOG.md](https://git.gay/flukeatzerocool/Infobroker/src/branch/main/CHANGELOG.md),
+  [DECISIONS.md](https://git.gay/flukeatzerocool/Infobroker/src/branch/main/DECISIONS.md),
+  and [ROADMAP.md](https://git.gay/flukeatzerocool/Infobroker/src/branch/main/ROADMAP.md)
+  before you start.
 - MCP protocol: [modelcontextprotocol.io](https://modelcontextprotocol.io)
 - Providers: [DuckDuckGo](https://duckduckgo.com) ·
   [Jina Reader](https://jina.ai/reader) ·
   [Wikipedia API](https://en.wikipedia.org/w/api.php)
-
-Canonical origin: [git.gay/flukeatzerocool/Infobroker](https://git.gay/flukeatzerocool/Infobroker). This GitHub repository is a read-only mirror.
 
 ## License
 
@@ -790,7 +803,8 @@ is a named non-commercial exception that commercial users can disable, and
 
 ## Spec
 
-The server is built from a single source specification, `infobroker.md`
+The server is built from a single source specification,
+[`infobroker.md`](https://git.gay/flukeatzerocool/Infobroker/src/branch/main/infobroker.md)
 (v2026.12.8), which defines every requirement and the gates that verify it.
 Each requirement traces to an implementation file, and `npm run check`
 reconciles the code, the spec, and this README so what is documented is what

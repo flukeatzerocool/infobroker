@@ -2043,7 +2043,7 @@ with no reported CHANGELOG entry is retried and then fails the run.
 
 ## §D Appendix: Feature Taxonomy
 
-This appendix groups every feature of the server into nine thematic areas.
+This appendix groups every feature of the server into eleven thematic areas.
 Each area is a self-contained unit of work — a sprint-sized chunk — defined by
 the tools it surfaces and the requirements that govern it. The group-to-tool
 mapping lets a maintainer plan an improvement sprint as "harden the Knowledge
