@@ -122,14 +122,15 @@ README DESIGN:
 **One server. Every source. Research that delivers.**
 
 Infobroker turns a question into a cited, verified answer — and a finished
-draft when you need one. It unifies web search, structured knowledge,
-academic, archive, and content-extraction APIs behind one tool surface;
-twenty-six zero-config providers ship in the box, with two more providers
-unlocked by an API key or self-hosting. A built-in corroboration engine cross-references
-independent sources to separate established facts from contested claims, and
-bundled client skills turn the findings into polished writing. Free first.
-Privacy always.
+draft when you need one. One MCP server unifies twenty-six zero-config
+sources — web search, reference data, academic literature, archives, and
+content extraction — with two more providers unlocked by a key or
+self-hosting. A corroboration engine cross-checks independent sources and
+scores every claim; bundled client skills turn the findings into polished
+writing. Free first. Privacy always.
 
+[![npm version](https://img.shields.io/npm/v/infobroker.svg)](https://www.npmjs.com/package/infobroker)
+[![CI](https://github.com/flukeatzerocool/infobroker/actions/workflows/check.yml/badge.svg)](https://github.com/flukeatzerocool/infobroker/actions/workflows/check.yml)
 [![infobroker MCP server](https://glama.ai/mcp/servers/flukeatzerocool/infobroker/badges/card.svg)](https://glama.ai/mcp/servers/flukeatzerocool/infobroker)
 [![M8ven Live Monitored](https://m8ven.ai/badge/mcp/flukeatzerocool-infobroker-1q5c6g)](https://m8ven.ai/mcp/flukeatzerocool-infobroker-1q5c6g)
 
