@@ -156,6 +156,24 @@ instrumentTool(
     expect(schemaParam(schema, "fetch_page", "question")).toEqual({});
   });
 
+  it("refuses a named schema whose closing form it does not recognise", () => {
+    const schema = `const FETCH_PAGE_INPUT = z.object({
+  question: z.string().optional(),
+}).strict();
+const LATER_INPUT = z.object({
+  question: z.string().optional().default("later"),
+});
+
+instrumentTool(
+  "infobroker_fetch_page",
+  {
+    inputSchema: FETCH_PAGE_INPUT,
+  },
+  async () => {}
+);`;
+    expect(schemaParam(schema, "fetch_page", "question")).toBeUndefined();
+  });
+
   it("reconciles the shipped spec, registration source, and config", () => {
     const spec = readFileSync(join(ROOT, "infobroker.md"), "utf-8");
     const schemaSource = readToolRegistrationSource(ROOT);

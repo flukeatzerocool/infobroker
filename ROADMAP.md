@@ -14,7 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`

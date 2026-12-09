@@ -3,7 +3,7 @@
 ## Layer Map
 
 ```
-src/types.ts  →  src/config.ts  →  src/rate-limiter.ts  →  src/quota.ts  →  src/normalizer.ts  →  src/providers/ (→ src/corroborate.ts)  →  src/index.ts
+src/types.ts  →  src/config.ts (→ src/config-validation.ts)  →  src/rate-limiter.ts  →  src/quota.ts  →  src/normalizer.ts  →  src/providers/ (→ src/corroborate.ts)  →  src/tool-responses.ts / src/tool-registration.ts  →  src/search-handler.ts / src/fetch-handler.ts / src/provider-tools.ts  →  src/startup.ts  →  src/tools/ (one module per tool)  →  src/index.ts (composition root; D-172)
 
 Knowledge base: src/kb.ts (tool logic) → src/kb-store.ts (seam + artifact predicates) → src/kb-sqlite.ts (only backend) → src/kb-prefilter.ts (in-memory lexical prefilter); src/kb-migrate.ts (one-way legacy JSON migration), src/kb-row-crypto.ts, src/kb-crypto.ts.
 ```
@@ -183,7 +183,8 @@ in sync with the project:
   voice, structure, word budget, non-goals, and a 10-item binary style
   checklist. Edit the style guide here, not in prose elsewhere.
 - **Validator**: `scripts/validate-readme.ts` (`npm run validate-readme`).
-  It derives the tool surface and provider registry from `src/index.ts` and
+  It derives the tool surface and provider registry from the concatenated
+  tool registration source (`src/index.ts` plus `src/tools/`) and
   `config.json` at validate time (single source of truth — never hardcoded),
   then checks structure, voice, links, comparison table, and that every tool
   and provider is referenced. It also reconciles the README's §MCP Server

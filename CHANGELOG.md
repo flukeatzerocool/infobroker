@@ -21,9 +21,10 @@
   still fall back to English. (REQ-021, REQ-128)
 - The published package no longer ships the test-only `stub-provider`,
   `test-isolation`, and `test-tmp` helpers. The production build excludes them,
-  `check-pack` fails if their compiled output reappears, and the tarball drops
-  nine entries and 12,559 bytes (469 → 460 files, 610,146 → 597,587 bytes),
-  still well under the 2 MB cap.
+  `check-pack` fails if their compiled output reappears, and that increment
+  alone dropped nine entries and 12,559 bytes (469 → 460 files). The release
+  tarball remains under the 2 MB cap; `check-pack` prints its current entry
+  count and size on every run.
 - The REQ-080 tool-defaults reconciliation now resolves any named `z.object`
   schema, with or without `.passthrough()`, and stops at that schema's own
   closing brace instead of running into a later declaration, so the tool
@@ -47,8 +48,9 @@ release:
    lines 81%; both run as fast gates in `check` and `check:fast`. Policy and
    measured numbers are recorded as D-171.
 
-`src/index.ts` fell from 3,560 to 1,259 lines across the programme; the
-remaining split is scheduled on `ROADMAP.md`.
+`src/index.ts` fell from 3,560 lines at the start of the programme to 1,259
+after the extraction increments, and the composition-root split took it to 37
+(D-172).
 
 ## 2026.12.4 — Routing contract and calibration accuracy
 

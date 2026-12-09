@@ -8,8 +8,9 @@ README DESIGN:
     SHALL update the README before or alongside the code change. A README
     that promises something the server does not deliver is a defect.
     Every numeric claim (tool count, provider count, zero-config count,
-    skill count) reconciles against src/index.ts, config.json, and skills/
-    — the validator enforces this (Numeric claims check).
+    skill count) reconciles against the tool registration source (`src/index.ts`
+    plus `src/tools/`), config.json, and skills/ — the validator enforces this
+    (Numeric claims check).
 
   Voice: Professional, confident, benefit-first. Direct address ("you").
     No first-person ("we", "I", "our"). Short declarative fragments in the
@@ -93,8 +94,9 @@ README DESIGN:
   Validator. Rules marked "(validate-readme)" SHALL be checked by
     scripts/validate-readme.ts. Other rules are enforced by author/AI
     discipline. Adding an enforceable rule requires a corresponding
-    validator check. Tool and provider names are derived from
-    src/index.ts and config.json at validate time — never hardcoded.
+    validator check. Tool and provider names are derived from the tool
+    registration source (the entry point plus `src/tools/`) and config.json
+    at validate time — never hardcoded.
 
   Binary style checklist (applies to every AI edit of this file):
     1. Second person ("you"), never first-person.
@@ -106,7 +108,8 @@ README DESIGN:
        delivers." appears exactly twice (Hero + comparison closing).
     5. No bullet list of features in prose.
     6. Exactly two tables (Providers, Comparison), no others.
-    7. Every numeric claim reconciles to src/index.ts + config.json.
+    7. Every numeric claim reconciles to the tool registration source +
+      config.json.
     8. ATX headings only, no setext.
     9. One story vector per section, no near-duplicate sentences.
    10. "Last updated: YYYY-MM-DD." matches package.json version date.

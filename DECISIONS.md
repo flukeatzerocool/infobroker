@@ -2,6 +2,29 @@
 
 ## Active Decisions
 
+### D-173: Two Accepted Limits of the Post-Split Drift Repair (2026-12-09)
+
+The drift repair that followed the composition-root split closes most of its
+review findings in text; two are recorded rather than changed, because each
+fix would cost more than the exposure it removes.
+
+- **Coverage re-runs the suite.** `npm run check` runs `test` and then
+  `coverage`, so the vitest suite executes twice. The duplication is
+  deliberate: a coverage ratchet that skipped its own tests would report a
+  number for a suite that never ran, and merging the two would change the gate
+  contract recorded in D-171. The measured cost is about thirty seconds per
+  full check.
+- **Edition detection is syntactic.** `apiOrigin` in the Wikipedia renderer
+  treats any two-letter-or-longer host label before `.wikipedia.org` as a
+  language edition, excluding only `www`. A non-edition subdomain of that shape
+  is therefore tried as an edition and fails through the renderer chain instead
+  of falling back to English. A language-code allowlist would close the gap but
+  adds a maintained list for a case that only arises when a caller supplies a
+  non-edition Wikipedia subdomain by hand.
+
+Rollback is deleting this entry with the change; no runtime behavior depends on
+it.
+
 ### D-172: The Entry Point Is a Composition Root (2026-12-08)
 
 `src/index.ts` is a thin composition root: it reads the build version through

@@ -1,6 +1,7 @@
 #!/usr/bin/env npx tsx
 // validate-readme.ts — gate: README structure, voice, links, comparison table,
-// and tool/provider reconciliation against src/index.ts and config.json.
+// and tool/provider reconciliation against the tool registration source
+// (`src/index.ts` plus `src/tools/`) and config.json.
 // Wired into `npm run check`.
 //
 // Exit codes: 0 = all checks pass; 1 = errors found.
@@ -444,16 +445,16 @@ function checkTocSync(text: string): Issue[] {
 
 function checkSurfaceReconciliation(text: string): Issue[] {  const issues: Issue[] = [];
 
-  // Every tool in src/index.ts must have either its full name or its
-  // shorthand (sans `infobroker_` prefix) recognized, so a renamed or
-  // removed tool can never silently fall out of sync. The README favors
+  // Every tool in the tool registration source must have either its full
+  // name or its shorthand (sans `infobroker_` prefix) recognized, so a
+  // renamed or removed tool can never silently fall out of sync. The README favors
   // shorthand over full names per the design comment, so both are accepted.
   for (const tool of toolNames) {
     const short = tool.replace(/^infobroker_/, "");
     if (!text.includes(tool) && !text.includes(short)) {
       issues.push({
         error: true,
-        msg: `Tool '${tool}' registered in src/index.ts but absent from README (neither full name nor '${short}') — reconcile the tool surface`,
+        msg: `Tool '${tool}' registered in the tool registration source but absent from README (neither full name nor '${short}') — reconcile the tool surface`,
       });
     }
   }

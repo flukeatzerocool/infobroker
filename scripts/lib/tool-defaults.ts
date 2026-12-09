@@ -162,17 +162,25 @@ function coerce(token: string): unknown {
  * The body of a named `const <name> = z.object({...})` declaration, from just
  * after the opening brace to the schema's own closing brace at column 0. Accepts
  * both a bare object and a `.passthrough()` object, and never runs past the
- * declaration into a later schema.
+ * declaration into a later schema. An unrecognised closing form returns
+ * `undefined` so the caller treats the declaration as unresolved and the
+ * reconciliation fails loudly instead of reading a later schema's defaults.
  */
 function namedSchemaBody(source: string, name: string): string | undefined {
   const marker = `const ${name} = z.object({`;
   const decl = source.indexOf(marker);
   if (decl === -1) return undefined;
   const open = decl + marker.length;
-  const closes = [source.indexOf("\n});", open), source.indexOf("\n}).passthrough();", open)]
-    .filter((index) => index !== -1);
-  if (closes.length === 0) return source.slice(open);
-  return source.slice(open, Math.min(...closes));
+  // The first column-0 closing brace ends the declaration, whatever its
+  // suffix. A suffix other than `;` or `.passthrough();` is not a schema form
+  // this reader understands, so it returns undefined rather than slicing on
+  // into a later declaration.
+  const close = source.indexOf("\n})", open);
+  if (close === -1) return undefined;
+  const lineEnd = source.indexOf("\n", close + 3);
+  const suffix = source.slice(close + 3, lineEnd === -1 ? undefined : lineEnd).trim();
+  if (suffix !== ";" && suffix !== ".passthrough();") return undefined;
+  return source.slice(open, close);
 }
 
 /** Readings of one parameter's zod chain in the registration source. */

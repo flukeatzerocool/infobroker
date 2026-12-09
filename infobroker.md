@@ -1918,7 +1918,8 @@ Provenance for deleted REQs is maintained by the CHANGELOG.
 
 **What belongs elsewhere:**
 
-- Parameter shapes and tool signatures → tool registration in `src/index.ts`
+- Parameter shapes and tool signatures → tool registration in `src/tools/`
+  (one module per tool) plus the entry point `src/index.ts`
   (`zod` schemas are the live contracts)
 - Internal sort orders, algorithms, and scraping heuristics → builder's
   implementation judgment; verified by G1 integration tests. Ordering the

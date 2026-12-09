@@ -13,7 +13,8 @@ git-history facts a gate cannot see:
    describe the deletion are not findings.
 2. Stale identifiers on recent refs — an identifier (REQ id, `infobroker_*`
    tool, provider slug) present on a tag or branch in the current CalVer line
-   but absent from current infobroker.md, src/index.ts, and config.json.
+   but absent from current infobroker.md, the tool registration source
+   (`src/index.ts` and `src/tools/`), and config.json.
    Older release tags are historical and not findings.
 
 For each finding, report: file:line, what is dead or outdated, and the
