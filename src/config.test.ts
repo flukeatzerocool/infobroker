@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Config } from "./types.js";
 import { validateConfig } from "./config.js";
+import { VALIDATION_SECTIONS } from "./config-validation.js";
 import { markKeyRejected, resetKeyPoolStateForTests } from "./key-pool.js";
 
 const BASE: Config = {
@@ -1484,4 +1485,32 @@ describe("circuit, quality and reserve validation (REQ-037, REQ-040)", () => {
     cfg.reserve = ["searxng"];
     expect(errorsOf(cfg)).toBe("");
   });
+});
+
+it("runs the section validators in the original order", () => {
+  expect(VALIDATION_SECTIONS.map((validate) => validate.name)).toEqual([
+    "validateConfigVersion",
+    "validateState",
+    "validateProviders",
+    "validateDefaults",
+    "validateDispatch",
+    "validateDispatchAppend",
+    "validateCorroboration",
+    "validatePreservation",
+    "validateCorroborationFirstPass",
+    "validateOutput",
+    "validateSourceQuality",
+    "validateRanking",
+    "validateOutputCircuit",
+    "validateQuality",
+    "validateReserve",
+    "validateContentPolicy",
+    "validateFetch",
+    "validateExpand",
+    "validateResearch",
+    "validateDeep",
+    "validateSearch",
+    "validateAnalysis",
+    "validateKnowledgeBase",
+  ]);
 });
