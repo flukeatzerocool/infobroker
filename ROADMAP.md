@@ -15,16 +15,6 @@
 -->
 
 
-## Split `src/index.ts` below 1,000 lines
-
-- Registration, startup, and notices remain in `src/index.ts` after increments
-  4–5; extract them into dedicated modules.
-- Keep the tool registration surface, startup wiring, and notice assembly
-  separate so the entry point stays a thin composition root.
-
-**Trigger:** the entry point measures 1,259 lines after the old-layer
-remediation; the remaining split is scheduled here.
-
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`

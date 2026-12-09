@@ -2,6 +2,11 @@
 
 ## 2026.12.8 — Correctness fixes for citations, entities, and Wikipedia fetch
 
+- `src/index.ts` is now a 37-line composition root. Tool registration lives in
+  `src/tools/` (one module per tool plus a `registerAllTools` barrel) and
+  startup wiring lives in `src/startup.ts`; the spec, README, and defaults
+  gates read the concatenated tool source (D-172). (REQ-089, REQ-090, REQ-092)
+
 - `get_citations` now keys each BibTeX entry by the first author's surname for
   both the "Jane Doe" and "Doe, Jane" forms, so the same author no longer keys
   as `jane2024` in one style and `doe2024` in the other. (REQ-027)

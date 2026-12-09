@@ -2,6 +2,20 @@
 
 ## Active Decisions
 
+### D-172: The Entry Point Is a Composition Root (2026-12-08)
+
+`src/index.ts` is a thin composition root: it reads the build version through
+`bootstrap()`, assembles startup notices into the `McpServer` instructions,
+calls `registerAllTools`, installs the SIGHUP handler, and starts the stdio
+transport. Tool registration lives under `src/tools/` (one module per tool,
+plus a `registerAllTools` barrel) and startup wiring lives in
+`src/startup.ts`. The spec, README, and tool-defaults gates read the
+concatenated source from `scripts/lib/tool-source.ts` (the entry point plus
+every non-test module under `src/tools/`), so a new tool module is picked up
+without another gate edit. This supersedes the "derived from `src/index.ts`"
+source-location wording of D-017, D-020, D-027, and D-042; those historical
+entries are not rewritten. Rollback is `git revert` of the split commits.
+
 ### D-171: Lint and Coverage Are Fast Ratchet Gates (2026-12-08)
 
 Increment 7 of the old-layer remediation adds two gates. `npm run lint:ts` runs
