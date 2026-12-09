@@ -50,10 +50,11 @@ README DESIGN:
     current tool landscape without naming individual competitors; it
     answers "why this beats what you're used to."
 
-  MCP server order: Features under §3 follow a research workflow —
-    Search → Extract → Verify → Write → Manage. New features
-    insert at the workflow point they serve; reorder the section
-    to restore the workflow after every addition or removal.
+  MCP server order: Features under §3 follow the reader's research
+    journey — Ask → Choose → Read → Cite → Check → Keep → Write → Run —
+    which mirrors the intelligence cycle. New features insert at the
+    journey point they serve; reorder to restore the journey after every
+    addition or removal.
 
   Comparison table: Three columns (Tool name | What you're used to |
     How Infobroker differs). One row per competitor category, never
@@ -219,12 +220,22 @@ Requirements: Node.js 24+.
 ## MCP Server
 
 Your research backend. Seven tools, twenty-eight providers, one
-corroboration engine. The complete feature inventory is documented in the
-[feature taxonomy](infobroker.md#d-appendix-feature-taxonomy) in the
-spec. Each tool and requirement has exactly one home there, and each area's
-gate column matches its requirements' declared gates.
+corroboration engine. The tour follows the reader's research journey — ask,
+choose, read, cite, check, keep, write, run — which mirrors the intelligence
+cycle, with the knowledge base closing the loop. Each section says what you
+can ask and what comes back. The complete feature inventory is documented in
+the [feature taxonomy](infobroker.md#d-appendix-feature-taxonomy) in the spec.
 
-### Unified Search
+- [Unified Search — Ask](#unified-search-ask)
+- [Provider Intelligence — Choose the Source](#provider-intelligence-choose-the-source)
+- [Content Extraction — Read](#content-extraction-read)
+- [Citations — Cite](#citations-cite)
+- [Multi-Source Verification — Check](#multi-source-verification-check)
+- [Knowledge Base — Keep](#knowledge-base-keep)
+- [Research Pipeline — Write](#research-pipeline-write)
+- [Operational Visibility — Run](#operational-visibility-run)
+
+### Unified Search — Ask
 
 > "Search for the location of the second Death Star."
 > "Find scholarly papers on hyperspace travel theories."
@@ -260,7 +271,31 @@ Failed providers fall back silently through a configurable chain, so you get
 results, not errors. Other tools lock you to one engine; Infobroker routes around failure. Every tool
 returns the same machine-readable envelope, so clients read fields, not text.
 
-### Content Extraction
+### Provider Intelligence — Choose the Source
+
+> "Which source should I use to research the Death Star's weakness?"
+> "Show me all available sources and their quota status."
+
+The server knows its own capabilities. `search_web` auto-selects the
+best backend for your task, weighing capability, quota, and latency —
+or routes by your intent when you ask for privacy, speed, or free-only
+sources. When the automatic choice misses, pass `task_type` to force a
+dispatch chain (for example `academic`), and `meta.task_type` reports the
+chain that served the query. `inspect_providers` surfaces every configured
+source, reports its
+derived privacy posture, and drills into a single provider's uptime and error
+history; a provider that has served traffic also reports its last result count,
+whether the last attempt yielded `ok` or `zero`, and the consecutive
+zero-result streak, so a silently drifting parser is visible before the fallback
+chain is exhausted. The list marks a provider in a rate-limit cooldown
+`degraded` with the `cooling_down` cause and the remaining cooldown instead of
+calling it active. The generated `skills/infobroker/references/provider-privacy.md`
+documents query forwarding, retention, account requirements, and resale for
+every provider, marking what configuration cannot establish as unknown rather
+than assuming privacy. No other search MCP server gives you operational
+visibility into every backend.
+
+### Content Extraction — Read
 
 > "Fetch the article on the Battle of Yavin and summarize it."
 > "Get the text of that page about the Death Star plans."
@@ -292,7 +327,7 @@ snapshot when no metadata record exists. An offline answer benchmark checks that
 passage is returned, that a deterministic extractor recovers the answer, and
 that each cited span contains it.
 
-### Citations
+### Citations — Cite
 
 > "Give me BibTeX references for papers on hyperdrive field dynamics."
 > "Cite the paper that first described the hyperdrive field equations."
@@ -301,31 +336,7 @@ that each cited span contains it.
 BibTeX entry with its fields — title, authors, year, venue, and URL — ready
 to paste into a reference list.
 
-### Provider Intelligence
-
-> "Which source should I use to research the Death Star's weakness?"
-> "Show me all available sources and their quota status."
-
-The server knows its own capabilities. `search_web` auto-selects the
-best backend for your task, weighing capability, quota, and latency —
-or routes by your intent when you ask for privacy, speed, or free-only
-sources. When the automatic choice misses, pass `task_type` to force a
-dispatch chain (for example `academic`), and `meta.task_type` reports the
-chain that served the query. `inspect_providers` surfaces every configured
-source, reports its
-derived privacy posture, and drills into a single provider's uptime and error
-history; a provider that has served traffic also reports its last result count,
-whether the last attempt yielded `ok` or `zero`, and the consecutive
-zero-result streak, so a silently drifting parser is visible before the fallback
-chain is exhausted. The list marks a provider in a rate-limit cooldown
-`degraded` with the `cooling_down` cause and the remaining cooldown instead of
-calling it active. The generated `skills/infobroker/references/provider-privacy.md`
-documents query forwarding, retention, account requirements, and resale for
-every provider, marking what configuration cannot establish as unknown rather
-than assuming privacy. No other search MCP server gives you operational
-visibility into every backend.
-
-### Multi-Source Verification
+### Multi-Source Verification — Check
 
 > "Verify whether the Empire really destroyed Alderaan."
 > "Find the consensus on who fired first — Han or Greedo."
@@ -358,7 +369,7 @@ source provenance, per-source claims and spans, and confidence scores, and every
 other search tool returns a list of links; Infobroker finds the truth and
 tells you how sure it is.
 
-### Knowledge Base
+### Knowledge Base — Keep
 
 > "Search what you already found about the Rebel Alliance fleet."
 > "Ingest this article so it's cached for next time."
@@ -398,7 +409,7 @@ metadata and a revision chain. `monitor-delta --receipt` revalidates a baseline
 before comparing and marks a receiptless run unverified. The manifest is sealed
 at rest, and encryption transitions reseal it.
 
-### Research Pipeline
+### Research Pipeline — Write
 
 > "Research the construction of the Death Star, then draft a summary."
 > "Fact-check these claims about Darth Vader's origin."
@@ -412,7 +423,7 @@ shapes, and the escalation path — is detailed in the [Skills
 section](#skills). Other search MCP servers produce search results;
 Infobroker produces finished work.
 
-### Operational Visibility
+### Operational Visibility — Run
 
 > "Show server health."
 > "Hot-reload my config without restarting."

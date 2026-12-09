@@ -37,6 +37,17 @@ Skill stuff.
 `;
 }
 
+const TOUR_TITLES = [
+  "Unified Search — Ask",
+  "Provider Intelligence — Choose the Source",
+  "Content Extraction — Read",
+  "Citations — Cite",
+  "Multi-Source Verification — Check",
+  "Knowledge Base — Keep",
+  "Research Pipeline — Write",
+  "Operational Visibility — Run",
+];
+
 describe("deriveFeatureAreas", () => {
   it("parses all eight §D groups with names", () => {
     const areas = deriveFeatureAreas(SPEC_TAXONOMY);
@@ -53,37 +64,18 @@ describe("reconcileReadmeFeatures", () => {
   const areas = deriveFeatureAreas(SPEC_TAXONOMY);
 
   it("passes when every user-facing group is covered by a mapped section", () => {
-    const text = readme([
-      "Unified Search",
-      "Content Extraction",
-      "Citations",
-      "Provider Intelligence",
-      "Multi-Source Verification",
-      "Knowledge Base",
-      "Research Pipeline",
-      "Operational Visibility",
-    ]);
+    const text = readme(TOUR_TITLES);
     expect(reconcileReadmeFeatures(text, areas)).toEqual([]);
   });
 
   it("flags a feature section with no §D group (invented feature)", () => {
-    const text = readme([
-      "Unified Search",
-      "Content Extraction",
-      "Citations",
-      "Provider Intelligence",
-      "Multi-Source Verification",
-      "Knowledge Base",
-      "Research Pipeline",
-      "Operational Visibility",
-      "Teleportation",
-    ]);
+    const text = readme([...TOUR_TITLES, "Teleportation"]);
     const issues = reconcileReadmeFeatures(text, areas);
     expect(issues.some((i) => /Teleportation/.test(i.msg) && i.error)).toBe(true);
   });
 
   it("flags a user-facing §D group that the README does not cover", () => {
-    const text = readme(["Unified Search", "Content Extraction", "Citations", "Provider Intelligence"]);
+    const text = readme(TOUR_TITLES.slice(0, 4));
     const issues = reconcileReadmeFeatures(text, areas);
     const missing = issues.filter((i) => /not covered by the README feature tour/.test(i.msg));
     expect(missing.map((i) => i.msg)).toEqual(

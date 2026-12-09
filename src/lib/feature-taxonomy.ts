@@ -169,14 +169,14 @@ export const USER_FACING_GROUPS: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 7
 
 // README §MCP Server subsection title → §D feature-area group.
 export const README_FEATURE_GROUPS: Readonly<Record<string, number>> = {
-  "Unified Search": 1,
-  "Content Extraction": 1,
-  Citations: 1,
-  "Provider Intelligence": 2,
-  "Multi-Source Verification": 3,
-  "Knowledge Base": 4,
-  "Operational Visibility": 5,
-  "Research Pipeline": 7,
+  "Unified Search — Ask": 1,
+  "Provider Intelligence — Choose the Source": 2,
+  "Content Extraction — Read": 1,
+  "Citations — Cite": 1,
+  "Multi-Source Verification — Check": 3,
+  "Knowledge Base — Keep": 4,
+  "Research Pipeline — Write": 7,
+  "Operational Visibility — Run": 5,
 };
 
 // Parse the §D feature taxonomy table out of the spec text, returning one entry
