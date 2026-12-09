@@ -8,6 +8,9 @@ import {
   parseFeatureTaxonomy,
   parseManifestGates,
   reconcileReadmeFeatures,
+  reconcileReadmeTourOrder,
+  reconcileReadmeTourToc,
+  README_TOUR_ORDER,
   USER_FACING_GROUPS,
 } from "./feature-taxonomy.js";
 
@@ -91,6 +94,81 @@ describe("reconcileReadmeFeatures", () => {
   it("does not require the maintainer-only groups 6 and 8", () => {
     expect(USER_FACING_GROUPS.has(6)).toBe(false);
     expect(USER_FACING_GROUPS.has(8)).toBe(false);
+  });
+});
+
+describe("tour order and TOC", () => {
+  const EXPECTED_TOC = [
+    { title: "Unified Search — Ask", anchor: "#unified-search-ask" },
+    { title: "Provider Intelligence — Choose the Source", anchor: "#provider-intelligence-choose-the-source" },
+    { title: "Content Extraction — Read", anchor: "#content-extraction-read" },
+    { title: "Citations — Cite", anchor: "#citations-cite" },
+    { title: "Multi-Source Verification — Check", anchor: "#multi-source-verification-check" },
+    { title: "Knowledge Base — Keep", anchor: "#knowledge-base-keep" },
+    { title: "Research Pipeline — Write", anchor: "#research-pipeline-write" },
+    { title: "Operational Visibility — Run", anchor: "#operational-visibility-run" },
+  ];
+
+  it("declares the eight-title Ask-to-Run order", () => {
+    expect(README_TOUR_ORDER).toEqual(EXPECTED_TOC.map((entry) => entry.title));
+  });
+
+  it("passes when the h3 order matches", () => {
+    expect(reconcileReadmeTourOrder(readme(TOUR_TITLES))).toEqual([]);
+  });
+
+  it("flags a swapped order", () => {
+    const swapped = [...TOUR_TITLES];
+    [swapped[0], swapped[1]] = [swapped[1], swapped[0]];
+    const issues = reconcileReadmeTourOrder(readme(swapped));
+    expect(issues).toHaveLength(1);
+    expect(issues[0].msg).toContain("position 1");
+  });
+
+  it("flags a missing section", () => {
+    const issues = reconcileReadmeTourOrder(readme(TOUR_TITLES.slice(1)));
+    expect(issues[0].msg).toContain("missing");
+  });
+
+  it("passes when the tour TOC matches", () => {
+    const text = `# Infobroker
+
+## MCP Server
+
+${EXPECTED_TOC.map((entry) => `- [${entry.title}](${entry.anchor})`).join("\n")}
+
+### Unified Search — Ask
+
+Body.
+
+## Skills
+
+Skill stuff.
+`;
+    expect(reconcileReadmeTourToc(text, EXPECTED_TOC)).toEqual([]);
+  });
+
+  it("flags a swapped TOC", () => {
+    const swapped = [EXPECTED_TOC[1], EXPECTED_TOC[0]];
+    const text = `# Infobroker
+
+## MCP Server
+
+${swapped.map((entry) => `- [${entry.title}](${entry.anchor})`).join("\n")}
+
+### Unified Search — Ask
+
+Body.
+
+## Skills
+
+Skill stuff.
+`;
+    const issues = reconcileReadmeTourToc(text, swapped);
+    expect(issues).toEqual([]);
+    const wrong = reconcileReadmeTourToc(text, [EXPECTED_TOC[0], EXPECTED_TOC[1]]);
+    expect(wrong).toHaveLength(1);
+    expect(wrong[0].msg).toContain("position 1");
   });
 });
 

@@ -12,6 +12,11 @@ export interface FeatureArea {
   name: string;
 }
 
+export interface TourTocEntry {
+  title: string;
+  anchor: string;
+}
+
 // One §D table row. Columns are `# | Feature area | Tools | Primary REQs | Gate`;
 // tools are the backticked names in the THIRD cell only (placeholder text such
 // as `(all 7 tools)` yields none), REQs the fourth, gates the fifth.
@@ -167,17 +172,25 @@ export function checkFeatureTaxonomyCoverage(
 // (Processing & Provenance), which is cross-cutting and has no tour section.
 export const USER_FACING_GROUPS: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 7]);
 
+// README §MCP Server subsection title → §D feature-area group, in tour order.
+// One ordered source of truth: the map, the order check, and the TOC check all
+// derive from it.
+const README_TOUR: ReadonlyArray<{ title: string; group: number }> = [
+  { title: "Unified Search — Ask", group: 1 },
+  { title: "Provider Intelligence — Choose the Source", group: 2 },
+  { title: "Content Extraction — Read", group: 1 },
+  { title: "Citations — Cite", group: 1 },
+  { title: "Multi-Source Verification — Check", group: 3 },
+  { title: "Knowledge Base — Keep", group: 4 },
+  { title: "Research Pipeline — Write", group: 7 },
+  { title: "Operational Visibility — Run", group: 5 },
+];
+
+export const README_TOUR_ORDER: readonly string[] = README_TOUR.map((s) => s.title);
+
 // README §MCP Server subsection title → §D feature-area group.
-export const README_FEATURE_GROUPS: Readonly<Record<string, number>> = {
-  "Unified Search — Ask": 1,
-  "Provider Intelligence — Choose the Source": 2,
-  "Content Extraction — Read": 1,
-  "Citations — Cite": 1,
-  "Multi-Source Verification — Check": 3,
-  "Knowledge Base — Keep": 4,
-  "Research Pipeline — Write": 7,
-  "Operational Visibility — Run": 5,
-};
+export const README_FEATURE_GROUPS: Readonly<Record<string, number>> =
+  Object.fromEntries(README_TOUR.map((s) => [s.title, s.group]));
 
 // Parse the §D feature taxonomy table out of the spec text, returning one entry
 // per distinct group number (name trimmed, deduplicated by group).
@@ -248,4 +261,101 @@ export function reconcileReadmeFeatures(
   }
 
   return issues;
+}
+
+// Extract the text between the two section headings that bound the tour.
+function readmeTourText(readmeText: string): { tour: string } | { error: string } {
+  const mcpStart = readmeText.indexOf("## MCP Server");
+  const skillsStart = readmeText.indexOf("## Skills");
+  if (mcpStart === -1) return { error: "README is missing '## MCP Server'" };
+  if (skillsStart === -1) return { error: "README is missing '## Skills'" };
+  return { tour: readmeText.slice(mcpStart, skillsStart) };
+}
+
+// The §3 h3 sequence must match README_TOUR_ORDER exactly.
+export function reconcileReadmeTourOrder(readmeText: string): FeatureReconcileIssue[] {
+  const found = readmeTourText(readmeText);
+  if ("error" in found) return [{ error: true, msg: found.error }];
+
+  const titles = [...found.tour.matchAll(/^###\s+(.+)$/gm)].map((m) => m[1].trim());
+  const missing = README_TOUR_ORDER.filter((title) => !titles.includes(title));
+  const extra = titles.filter((title) => !README_TOUR_ORDER.includes(title));
+  if (missing.length > 0 || extra.length > 0) {
+    return [{
+      error: true,
+      msg: `README feature tour is missing [${missing.join(", ")}] and has extra [${extra.join(", ")}] — expected the Ask→Run sequence`,
+    }];
+  }
+
+  for (let i = 0; i < README_TOUR_ORDER.length; i++) {
+    if (titles[i] !== README_TOUR_ORDER[i]) {
+      return [{
+        error: true,
+        msg: `README feature tour position ${i + 1} is '${titles[i]}', expected '${README_TOUR_ORDER[i]}' — restore the Ask→Run order`,
+      }];
+    }
+  }
+
+  return [];
+}
+
+// The §3 anchor TOC is a second copy of the tour and must match in order.
+export function reconcileReadmeTourToc(
+  readmeText: string,
+  expected: readonly TourTocEntry[],
+): FeatureReconcileIssue[] {
+  const found = readmeTourText(readmeText);
+  if ("error" in found) return [{ error: true, msg: found.error }];
+
+  const lines = found.tour.split("\n");
+  const firstH3 = lines.findIndex((line) => /^###\s+/.test(line));
+  const intro = firstH3 === -1 ? lines : lines.slice(0, firstH3);
+  const bullet = /^-\s+\[([^\]]+)\]\(#([^)]+)\)\s*$/;
+
+  let start = -1;
+  for (let i = 0; i < intro.length; i++) {
+    if (bullet.test(intro[i].trim())) {
+      start = i;
+      break;
+    }
+  }
+  if (start === -1) {
+    return [{
+      error: true,
+      msg: "README §MCP Server has no tour anchor list — add the eight anchor links",
+    }];
+  }
+
+  const entries: TourTocEntry[] = [];
+  for (let i = start; i < intro.length; i++) {
+    const line = intro[i].trim();
+    if (line === "") continue;
+    const match = line.match(bullet);
+    if (!match) break;
+    entries.push({ title: match[1].trim(), anchor: `#${match[2]}` });
+  }
+
+  const missing = expected.filter(
+    (entry) => !entries.some((candidate) => candidate.title === entry.title && candidate.anchor === entry.anchor),
+  );
+  const extra = entries.filter(
+    (entry) => !expected.some((candidate) => candidate.title === entry.title && candidate.anchor === entry.anchor),
+  );
+  if (missing.length > 0 || extra.length > 0) {
+    return [{
+      error: true,
+      msg: `README tour TOC is missing [${missing.map((e) => e.title).join(", ")}] and has extra [${extra.map((e) => e.title).join(", ")}] — expected the Ask→Run sequence`,
+    }];
+  }
+
+  for (let i = 0; i < expected.length; i++) {
+    if (entries[i].title !== expected[i].title || entries[i].anchor !== expected[i].anchor) {
+      return [{
+        error: true,
+        msg: `README tour TOC position ${i + 1} is '${entries[i].title}' → '${entries[i].anchor}', expected '${expected[i].title}' → '${expected[i].anchor}'`,
+      }];
+    }
+  }
+
+  return [];
 }
