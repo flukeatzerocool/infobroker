@@ -10,21 +10,18 @@ import { ignoredOperators, parseQuery } from "./query.js";
 import { compileQuery } from "./query-dialects.js";
 import { academicFanoutSlugs, mergeAcademicGroups } from "./academic-merge.js";
 import { snowballFromSeed } from "./snowball.js";
-import { shouldCooldown, markCooldown, inCooldown, cooldownDurationMs, circuitState, circuitOpenCount, markCircuitSuccess, panicPick } from "./cooldown.js";
+import { markCooldown, inCooldown, circuitState, circuitOpenCount, markCircuitSuccess, panicPick } from "./cooldown.js";
 import { decideCircuit, DEFAULT_CIRCUIT_POLICY, type CircuitErrorClass, type CircuitPolicyConfig } from "./circuit-policy.js";
 import { recordAttempt } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
 import { filterBlocked, isBlocked, qualityScore } from "./source-quality.js";
-import { assertPublicUrlResolved, fetchFollowRedirects, SsrRefusalError, type FetchLike } from "./lib/url-guard.js";
-import { isBotChallenge } from "./lib/bot-challenge.js";
-import { withGuardedTarget } from "./lib/fetch-target.js";
+import { SsrRefusalError } from "./lib/url-guard.js";
 import { isKbConfigured, kbSearch, autoIndex } from "./kb.js";
 import { partitionBySufficiency, sufficiencyThresholds } from "./kb-sufficiency.js";
 import { checkContent, disposition, policyMode, policyMeta } from "./content-policy.js";
 import { audit } from "./audit-log.js";
 import type { SearchResult, ToolErrorResponse, SearchOptions } from "./types.js";
 import { recordProviderSuccess, recordProviderError, recordSearchYield, bumpFailureStreak, providerSuccessRate } from "./provider-history.js";
-import { maybeTruncate } from "./truncate.js";
 import { blendResponseMeta, capInputs, coerceStringArray, mergeItems, mergeKnowledgeBaseResults, type KbRecallState } from "./batch.js";
 import { settleBatch } from "./batch-run.js";
 import { err, chainExhaustion, providerRemediation } from "./error-envelope.js";
@@ -43,11 +40,8 @@ import { deepRead } from "./deep-search.js";
 import type { DeepFetchResult } from "./deep-search.js";
 import { effortMeta, resolveDeepBudget, resolveEffort, resolveProviderFanout, selectSearchShape } from "./effort.js";
 import { analyzeResults } from "./analysis.js";
-import { detectDocumentDate } from "./datetime.js";
 import { deriveExpansions } from "./expand.js";
 import { computeHedgeDelay, raceFirstSuccess } from "./hedge.js";
-import { infobrokerFetch } from "./http.js";
-import { htmlToText } from "./lib/html.js";
 import { shouldAutoIndex } from "./fetch-cache.js";
 import { sanitizeErrorMessage } from "./lib/sanitize-error.js";
 import { withTimeout } from "./lib/timeout.js";
@@ -56,7 +50,8 @@ import { buildProcessing, processingEntry, processingForUrls } from "./processin
 import { fuseResults } from "./fusion.js";
 import { raceWithDeadline } from "./deadline.js";
 import { applyDomainPolicy, matchesPolicy, type DomainPolicy } from "./source-quality.js";
-import { classifyFailure, isCancellation, type FetchFailure } from "./fetch-fallback.js";
+import { isCancellation } from "./fetch-fallback.js";
+import { fetchPageContent, detectPageDate, renderersForUrl } from "./fetch-handler.js";
 
 // Server-side content-type classification by URL pattern. Providers cannot all
 // honor a content_type filter natively, so Infobroker applies it as a
@@ -1185,241 +1180,3 @@ export async function doWebSearch(
   });
 }
 
-// REQ-021c: best-effort last-updated detection. Reads the last-modified header
-// via a manual-redirect HEAD, then falls back to parsing HTML metadata via a
-// manual-redirect GET. Manual redirects avoid following a hop to a new host,
-// so the SSRF guard (already asserted for the requested URL) is not bypassed.
-export async function detectPageDate(url: string, allowPrivate: boolean): Promise<{ date: string; source: string; confidence: string; kind: "modified" | "published" } | undefined> {
-  try {
-    // REQ-021a: the date-detection requests also resolve the target so a
-    // rebinding hostname cannot reach a private address via this path.
-    await assertPublicUrlResolved(url, allowPrivate);
-    const head = await infobrokerFetch(url, { method: "HEAD", redirect: "manual", providerSlug: "native_fetch" });
-    const headerData: Record<string, string | string[] | undefined> = {};
-    head.headers.forEach((v, k) => (headerData[k] = v));
-    let detected = detectDocumentDate("", headerData);
-    if (detected) return detected;
-
-    // F-R4-C-6: a manual-redirect HEAD answers 3xx with no body, so the metadata
-    // read must follow the redirect chain rather than be skipped. The walk
-    // re-applies the SSRF guard at each hop and is bounded by the configured
-    // cap, so document metadata is reachable for redirected pages without
-    // opening an unguarded hop.
-    const html = (
-      await fetchFollowRedirects(url, allowPrivate, fetch, getConfig().output.max_redirect_hops)
-    ).slice(0, 200000);
-    detected = detectDocumentDate(html);
-    if (detected) return detected;
-    return undefined;
-  } catch {
-    // An unreachable, refused, or non-HTML target leaves the date undetermined.
-    return undefined;
-  }
-}
-
-// Shared fetch path for fetch_page and search_web deep reading. Walks the
-// content_fetch renderer chain, applying throttle, timeout, retry, and
-// truncation, and returns the first successful render. Returns null when every
-// renderer is exhausted. Date detection, auto-indexing, and response shaping
-// remain the caller's responsibility.
-// REQ-021a: resolve the target and refuse a private/internal address before any
-// renderer receives it. The native path re-guards every redirect hop inside
-// fetchFollowRedirects, but every other renderer would dereference the URL on
-// our behalf after only the string-level check, so the resolved-address guard
-// runs once here, ahead of cooldown checks, throttling, hedging, and dispatch.
-export async function fetchPageContent(
-  url: string,
-  renderers: string[],
-  maxChars: number,
-  allowPrivate: boolean,
-  cleanHtml = false,
-  onFailure?: (failure: FetchFailure) => void,
-): Promise<{ slug: string; content: string; truncated: ReturnType<typeof maybeTruncate>; elapsed: number } | null> {
-  return withGuardedTarget(url, allowPrivate, () =>
-    fetchPageContentInner(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure)
-  );
-}
-
-async function fetchPageContentInner(
-  url: string,
-  renderers: string[],
-  maxChars: number,
-  allowPrivate: boolean,
-  cleanHtml = false,
-  onFailure?: (failure: FetchFailure) => void,
-): Promise<{ slug: string; content: string; truncated: ReturnType<typeof maybeTruncate>; elapsed: number } | null> {
-  const config = getConfig();
-  const attempt = async (slug: string, signal?: AbortSignal) => {
-    // REQ-021: a renderer cancelled before it starts records nothing — not even
-    // a cooldown attempt.
-    if (signal?.aborted) return null;
-    // REQ-038: a throttled renderer in cooldown is skipped without a new call.
-    if (inCooldown(slug)) {
-      sessionStats.recordAttempt(slug, "cooldown");
-      recordAttempt(slug, "cooldown");
-      return null;
-    }
-    // REQ-033: the fetch path honours the same per-provider quota as search.
-    if (checkQuota(slug, config.providers[slug]?.rate_limit).exhausted) {
-      sessionStats.recordAttempt(slug, "quota");
-      recordAttempt(slug, "quota");
-      recordProviderError(slug, "quota exhausted");
-      return null;
-    }
-    let start = 0;
-    try {
-      const doCall = async (): Promise<string> => {
-        if (slug === "native_fetch") {
-          // REQ-021a: follow redirects hop-by-hop, re-applying the SSRF guard.
-          // REQ-021: the cancellation signal rides on every hop, so a losing
-          // renderer stops at the next request instead of finishing its walk.
-          const boundFetch: FetchLike = (target, init) => fetch(target, { ...init, signal });
-          return fetchFollowRedirects(url, allowPrivate, boundFetch, config.output.max_redirect_hops);
-        }
-        const provider = resolveProvider(slug);
-        if (!provider?.fetchPage) {
-          throw new Error(`Provider ${slug} has no fetchPage function`);
-        }
-        return await provider.fetchPage(url, signal);
-      };
-
-      const timeoutMs = config.providers[slug]?.timeout;
-      // REQ-030: each attempt is throttled, and the wait stays outside the
-      // timeout race so a minimum interval cannot manufacture a timeout.
-      const timedCall = async (): Promise<string> => {
-        await throttle(slug);
-        // REQ-021: a renderer cancelled while waiting for its throttle slot
-        // never dispatches.
-        signal?.throwIfAborted();
-        start = Date.now();
-        return withTimeout(doCall(), timeoutMs, () => `Provider ${slug} timed out after ${timeoutMs}ms`);
-      };
-      // REQ-032: retry backoff and count are configurable per provider.
-      const raw = await retryWithBackoff(timedCall, config.providers[slug]);
-      // REQ-021: a call that lost the race while its body was being read is
-      // discarded without spending quota or recording a serving attempt.
-      if (signal?.aborted) return null;
-
-      // REQ-021f: a renderer that returns an anti-bot challenge rather than the
-      // target page is treated as failed, so the chain falls through to the
-      // next renderer instead of serving the verification page as content.
-      if (isBotChallenge(raw)) {
-        // REQ-021h: keep the challenge distinct from a provider failure so the
-        // caller can report access_blocked with cause anti_bot.
-        onFailure?.({ renderer: slug, kind: "anti_bot", message: "anti-bot challenge" });
-        sessionStats.recordAttempt(slug, "error", "anti_bot");
-        recordAttempt(slug, "error", Date.now() - start, "anti_bot");
-        return null;
-      }
-
-      // native_fetch returns the raw body. Convert HTML to text before it
-      // reaches the caller, the passage ranker, or the truncation file.
-      const content = cleanHtml && slug === "native_fetch" ? htmlToText(raw) : raw;
-
-      const elapsed = Date.now() - start;
-      increment(slug, config.providers[slug]?.rate_limit);
-      latency.track(slug, elapsed);
-      recordProviderSuccess(slug);
-      sessionStats.recordAttempt(slug, "ok");
-      recordAttempt(slug, "ok", elapsed);
-      return { slug, content, truncated: maybeTruncate(content, maxChars), elapsed };
-    } catch (e) {
-      // REQ-021a: a safety refusal must surface with its distinct code, not
-      // as a generic provider failure.
-      if (e instanceof SsrRefusalError) throw e;
-      // REQ-021: a cancelled renderer is not a provider failure — no cooldown,
-      // no error record, no failure classification.
-      if (signal?.aborted || isCancellation(e)) return null;
-      // REQ-021h: keep each renderer's failure reason so the caller can
-      // distinguish a paywall from an anti-bot gate from a network failure.
-      const failure = classifyFailure(e, slug);
-      onFailure?.(failure);
-      recordProviderError(slug, e instanceof Error ? e.message : String(e));
-      // REQ-038: a persistent 5xx/timeout is cooled down like a 429, so a
-      // permanently broken provider is not re-hammered on every request.
-      const status = (e as { status?: unknown }).status;
-      if (typeof status !== "number" || status >= 500) {
-        if (bumpFailureStreak(slug) >= 3) {
-          markCooldown(slug, cooldownDurationMs(config.output.rate_limit_cooldown_ms));
-        }
-      }
-      if (shouldCooldown(e)) {
-        markCooldown(slug, cooldownDurationMs(config.output.rate_limit_cooldown_ms));
-      }
-      sessionStats.recordAttempt(slug, "error", failure.kind);
-      recordAttempt(slug, "error", start > 0 ? Date.now() - start : 0, failure.kind);
-      return null;
-    }
-  };
-
-  const hedgeConf = config.output;
-  const hedgeEnabled = hedgeConf.hedge_enabled !== false;
-
-  if (hedgeEnabled && renderers.length > 1) {
-    // REQ-021 (hedged renderer dispatch): prefer the primary renderer. Hedge a
-    // fallback after the primary's latency window and race, giving the primary
-    // a short grace window so a marginally-slow primary still serves rather
-    // than a lower-quality fallback.
-    const primarySlug = renderers[0];
-    const hedgeMinMs = hedgeConf.hedge_min_delay_ms ?? 200;
-    const hedgeMaxMs = hedgeConf.hedge_max_delay_ms ?? 1500;
-    const hedgeGraceMs = hedgeConf.hedge_grace_ms ?? 300;
-    const hedgeDelay = computeHedgeDelay(latency.avg(primarySlug), { minMs: hedgeMinMs, maxMs: hedgeMaxMs });
-
-    // REQ-021: one cancellation handle per renderer, so the race can abort the
-    // losers the moment it settles.
-    const controllers = new Map(renderers.map((slug) => [slug, new AbortController()]));
-    const signalFor = (slug: string): AbortSignal => controllers.get(slug)!.signal;
-
-    const primaryPromise = attempt(primarySlug, signalFor(primarySlug));
-    const primaryOutcome = await raceWithDeadline(primaryPromise, hedgeDelay);
-
-    if (primaryOutcome.settled && primaryOutcome.value !== null) {
-      return primaryOutcome.value;
-    }
-
-    try {
-      const winner = await raceFirstSuccess([
-        { slug: primarySlug, run: () => primaryPromise },
-        ...renderers.slice(1).map((slug) => ({ slug, run: () => attempt(slug, signalFor(slug)) })),
-      ], {
-        prefer: primarySlug,
-        graceMs: hedgeGraceMs,
-        signals: renderers.map((slug) => ({ slug, controller: controllers.get(slug)! })),
-      });
-      return winner.value;
-    } catch {
-      return null;
-    }
-  }
-
-  for (const slug of renderers) {
-    const result = await attempt(slug);
-    if (result !== null) return result;
-  }
-  return null;
-}
-
-// REQ-021: route well-known hosts to their structured renderer before the
-// generic Jina/native chain, so Wikipedia/arXiv/Archive/Stack Exchange pages
-// do not depend on scraping the rendered HTML.
-export function renderersForUrl(url: string, fallback: string[]): string[] {
-  let host: string;
-  try {
-    host = new URL(url).hostname.toLowerCase();
-  } catch {
-    return fallback;
-  }
-  const special =
-    host === "wikipedia.org" || host.endsWith(".wikipedia.org")
-      ? "wikipedia"
-      : host === "arxiv.org" || host.endsWith(".arxiv.org")
-        ? "arxiv"
-        : host === "archive.org" || host.endsWith(".archive.org")
-          ? "internet_archive"
-          : host.endsWith("stackexchange.com") || host.endsWith("stackoverflow.com")
-            ? "stack_exchange"
-            : undefined;
-  if (!special) return fallback;
-  return [special, ...fallback.filter((r) => r !== special)];
-}
