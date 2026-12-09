@@ -622,7 +622,9 @@ exactly one feature area's own list, and a group that restates the full tool set
 as a cross-cutting concern SHALL use a non-name placeholder rather than naming
 them. Each area's verification gate SHALL equal the union of the gates its
 primary REQs declare in the REQ manifest. The client-facing README SHALL link to
-the taxonomy.
+the taxonomy. The README's feature-tour order, named commands, relative links,
+and provider table cells SHALL reconcile with the live repository and the
+published package.
 _Check:_ G3.
 
 **REQ-080 — Tool Default Consistency**

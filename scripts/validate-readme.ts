@@ -1,8 +1,8 @@
 #!/usr/bin/env npx tsx
 // validate-readme.ts — gate: README structure, voice, links, comparison table,
-// and tool/provider reconciliation against the tool registration source
-// (`src/index.ts` plus `src/tools/`) and config.json.
-// Wired into `npm run check`.
+// tour order and TOC, named npm commands, npm-safe links, and tool/provider
+// reconciliation against the tool registration source (`src/index.ts` plus
+// `src/tools/`) and config.json. Wired into `npm run check`.
 //
 // Exit codes: 0 = all checks pass; 1 = errors found.
 
@@ -11,13 +11,25 @@ import { resolve } from "node:path";
 import {
   readReadme, extractHeadings, extractLinks,
   extractBulletLists, proseOnly, proseLines, slugify,
-  deriveToolNames, deriveProviderSlugs, deriveSurfaceCounts,
+  deriveToolNames, deriveSurfaceCounts,
 } from "./lib/parse-readme.js";
-import { deriveFeatureAreas, reconcileReadmeFeatures } from "../src/lib/feature-taxonomy.js";
+import {
+  deriveFeatureAreas,
+  reconcileReadmeFeatures,
+  reconcileReadmeTourOrder,
+  reconcileReadmeTourToc,
+  README_TOUR_ORDER,
+} from "../src/lib/feature-taxonomy.js";
+import {
+  npmCommandIssues,
+  npmLinkIssues,
+  providerTableIssues,
+} from "../src/lib/readme-contract.js";
 
 const toolNames = deriveToolNames();
-const providerSlugs = deriveProviderSlugs();
 const SPEC_PATH = resolve(process.cwd(), "infobroker.md");
+const PKG = JSON.parse(readFileSync(resolve(process.cwd(), "package.json"), "utf-8"));
+const CONFIG = JSON.parse(readFileSync(resolve(process.cwd(), "config.json"), "utf-8"));
 
 interface Issue {
   line?: number;
@@ -459,19 +471,6 @@ function checkSurfaceReconciliation(text: string): Issue[] {  const issues: Issu
     }
   }
 
-  // Every provider in config.json must appear in the README provider table,
-  // matched by display name (slug with underscores as spaces) or raw slug.
-  for (const slug of providerSlugs) {
-    const display = slug.replace(/_/g, " ");
-    const re = new RegExp(`\\b${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b|\\b${display.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
-    if (!re.test(text)) {
-      issues.push({
-        error: true,
-        msg: `Provider '${slug}' in config.json but absent from README provider table — reconcile the provider registry`,
-      });
-    }
-  }
-
   return issues;
 }
 
@@ -715,6 +714,11 @@ function main(): void {
     { name: "Taxonomy link", run: checkTaxonomyLink, severity: "hard" },
     { name: "Surface reconciliation", run: checkSurfaceReconciliation, severity: "hard" },
     { name: "Feature-area reconciliation", run: checkFeatureAreaReconciliation, severity: "hard" },
+    { name: "Tour order", run: (t) => reconcileReadmeTourOrder(t), severity: "hard" },
+    { name: "Tour TOC", run: (t) => reconcileReadmeTourToc(t, README_TOUR_ORDER.map((title) => ({ title, anchor: `#${slugify(title)}` }))), severity: "hard" },
+    { name: "npm commands", run: (t) => npmCommandIssues(t, PKG.scripts ?? {}), severity: "hard" },
+    { name: "npm-safe links", run: (t) => npmLinkIssues(extractLinks(t), PKG.files ?? [], process.cwd()), severity: "hard" },
+    { name: "Provider table cells", run: (t) => providerTableIssues(t, CONFIG), severity: "hard" },
     { name: "Spec version parity", run: checkSpecVersion, severity: "hard" },
     { name: "Numeric claims", run: checkNumericClaims, severity: "hard" },
     { name: "Design limits", run: checkDesignLimits, severity: "hard" },
