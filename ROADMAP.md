@@ -14,15 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 5 — Extract fetch and provider tools
-
-- Add `src/fetch-handler.ts` and `src/provider-tools.ts` for the fetch and
-  provider handlers, leaving `src/index.ts` with registration, startup, and
-  `main` only.
-
-**Trigger:** starts after Increment 4; closes when the suite and Arena pass and
-`src/index.ts` is under 1,000 lines, or the stop-and-report clause is recorded.
-
 ## Increment 6 — Split the configuration validator
 
 - Split the 893-line `validateConfig` into one validator per section in
