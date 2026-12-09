@@ -15,15 +15,15 @@
 -->
 
 
-## Increment 7 — Lint and coverage gates
+## Split `src/index.ts` below 1,000 lines
 
-- Add a Biome correctness/suspicious lint gate with formatting off, and a v8
-  coverage ratchet at the measured baseline; regenerate the gate table and move
-  the shipped increments into the CHANGELOG.
+- Registration, startup, and notices remain in `src/index.ts` after increments
+  4–5; extract them into dedicated modules.
+- Keep the tool registration surface, startup wiring, and notice assembly
+  separate so the entry point stays a thin composition root.
 
-**Trigger:** starts after Increment 6; closes when `lint:ts`, `coverage`,
-`check:fast`, `audit`, and `check-gate-table` pass and the CHANGELOG records
-all seven increments.
+**Trigger:** the entry point measures 1,259 lines after the old-layer
+remediation; the remaining split is scheduled here.
 
 ## Non-goals
 
