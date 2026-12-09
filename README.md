@@ -625,87 +625,15 @@ override in the file. The server reports the offending key and the invalid
 value, and the fix belongs in `config.local.json`; a key the current schema no
 longer recognizes is reported as drift rather than silently dropped.
 
-`state.update_check` (off by default) enables an update-availability check
-against the published npm package. When enabled, the check runs in the
-background, caches its result for a day, and never downloads or applies an
-update. The result appears in `inspect_providers` action `spec` and, when a
-newer release exists, as a notice.
+`state.update_check` (off by default) checks the published npm package in the
+background, caches the result for a day, and never downloads or applies an
+update; `inspect_providers` action `spec` reports it.
 
 The knowledge base ships empty. Retrieval runs on a configurable in-process
-embedding model selected by `kb.embedding_model`. By default, the store
-writes to a user-scoped path (`~/.local/share/infobroker/knowledge-base`)
-outside the repository, so the content you research and cache stays on your
-machine and is never committed. Each deployed instance accumulates its own
-store. A legacy `vector-store.json` store is migrated automatically on first
-open and preserved as `vector-store.json.migrated-<timestamp>`; when encryption
-is enabled the plaintext archive is removed instead. There is no legacy backend
-to roll back to: recover with a key backup or rekey.
-
-### Knowledge base encryption
-
-Research reports and cached pages can be sensitive, and the knowledge
-base stores them in a SQLite database (plus `-wal`/`-shm` sidecars) in your
-home directory. Enable optional
-at-rest encryption by adding a `kb.encryption` block and supplying a key:
-
-```json
-{
-  "kb": {
-    "encryption": { "enabled": true, "key_file": "~/.config/infobroker/kb.key" }
-  }
-}
-```
-
-The key file (plain, 0600) is the most reliable source across MCP clients
-and operating systems; `INFOBROKER_KB_KEY` (a 32-byte key) or
-`INFOBROKER_KB_PASSPHRASE` (a passphrase) also work. Generate a key with
-`openssl rand -base64 32`. Encryption protects the store and disk-saved
-reports from anyone who obtains the files without the key — device theft,
-backup or cloud-sync leaks, other local accounts. It does not protect
-against a malicious MCP client on the same machine, or malware, which
-full-disk encryption covers.
-
-Two rules keep this safe. First, encryption is your opt-in: if the key is
-missing or wrong, the knowledge base locks and reports an error rather
-than touching your data — so back up the key (a forgotten key or
-passphrase means the store is unrecoverable by design). Second, the server
-never writes a partial file: every save is atomic, and an unrecognized or
-newer store format is never overwritten.
-
-The `manage_kb` tool's `encryption` action is the day-to-day surface for this
-journey, and it never echoes secret material — `generate_key` and `backup`
-return file paths, and `rekey` reads a key file rather than a raw key.
-`generate_key` refuses a key-file path that already exists, so it can never
-overwrite the only copy of a key.
-
-**Enable** by generating a key, backing it up, adding the `kb.encryption`
-block, and reloading; the store is encrypted in place immediately.
-**Disable** by removing the block and reloading; the store is decrypted to
-plaintext immediately (keep the key available during the transition so the
-server can read the store to decrypt it). **Recover** a locked store with
-`status` to see the state, `verify` to confirm a candidate key before
-committing it, `backup` to restore a copy of your key file, and `rekey` to
-move to a new key without losing content. After re-keying, point
-`kb.encryption.key_file` at the new key, reload, then run `verify` again to
-confirm the new key opens the store.
-
-```
-infobroker_manage_kb action=encryption operation=generate_key key_file=~/.local/share/infobroker/keys/kb.key
-infobroker_manage_kb action=encryption operation=backup    key_file=~/.local/share/infobroker/keys/kb.key.bak
-infobroker_reload_config
-```
-
-Tool-surface key operations (`generate_key`, `backup`, `rekey`'s target)
-are confined to the keys directory: `kb.keys_dir` when configured, else the
-`keys` sibling of the knowledge base storage path
-(`~/.local/share/infobroker/keys` by default). A path outside that
-directory is refused. The `kb.encryption.key_file` *configuration* value is
-operator-owned and not subject to the confinement.
-
-Add the `kb.encryption` block to `config.local.json` before reloading to
-enable, or remove it before reloading to disable. When the store is locked,
-`status`, `verify`, and `rekey` remain reachable so you can recover without
-first unlocking.
+embedding model selected by `kb.embedding_model`. By default, the store writes
+to a user-scoped path (`~/.local/share/infobroker/knowledge-base`) outside the
+repository, so the content you research and cache stays on your machine and is
+never committed. Each deployed instance accumulates its own store.
 
 ### Content policy
 
@@ -757,63 +685,6 @@ Set `output.call_log` to `"stderr"` (the default), `"file"`, or
 session summary, and a successful response carries a `provider_cooldown`
 notice while a provider is held off after a rate limit.
 
-### Bring your own endpoint
-
-Any HTTP search endpoint can become an Infobroker provider without
-touching the source tree. Declare it in `config.local.json` as a
-`generic_http` provider, then append it to a dispatch chain: `dispatch_append`
-adds the slug after the shipped providers instead of replacing the chain.
-
-```json
-{
-  "providers": {
-    "my_search": {
-      "tier": "generic_http",
-      "capabilities": ["web_search"],
-      "enabled": true,
-      "priority": 20,
-      "endpoint": "https://api.example.com/search",
-      "query_param": "q",
-      "results_path": "data.items",
-      "health_endpoint": "https://api.example.com/health",
-      "auth_env": "INFOBROKER_MYSEARCH_API_KEY",
-      "field_map": { "title": "name", "url": "link", "snippet": "summary" }
-    }
-  },
-  "dispatch_append": { "general_web": ["my_search"] }
-}
-```
-
-The server GETs `endpoint?query_param=<query>`, walks `results_path`
-(dot-separated into the response JSON), and maps each result to the
-common shape using `field_map`. `field_map` values are dot paths; besides
-`title`, `url`, `snippet`, `published_date`, `source_type`, and
-`original_source`, it accepts the scholarly keys `authors` (a string or
-array), `doi`, `venue`, `abstract`, and `citation_count`. Relative result
-URLs resolve against the endpoint.
-
-Set `auth_env` to an environment variable name to send its value as
-`Authorization: Bearer …`; the key never appears in configuration. For an API
-that expects a different header or no scheme, set `auth_header` (default
-`Authorization`) and `auth_scheme` (default `Bearer`; set `""` to send the raw
-key). For example, `{"auth_header": "X-API-Key", "auth_scheme": ""}` sends the
-key alone in `X-API-Key`. Set
-`health_endpoint` to a query-free URL so `inspect_providers` health does
-not spend a real search against a metered API — without it the probe is a
-search query. A generic provider's capabilities must be `web_search` or a
-search task type such as `academic`; `suggest` and `content_fetch` are not
-implemented by the shared generic backend. A slug that matches a built-in
-provider is rejected. Add the entry to `config.local.json` and call
-`reload_config` to use it immediately.
-
-`priority` routes the `verify_claims` pool by intent without leaving the
-provider list: `privacy` restricts it to providers that do not forward queries
-to third parties, `quality` orders it by configured provider priority, `speed`
-orders it by recent response latency with an unmeasured provider placed after
-the measured ones, and `free_only` drops the keyed and self-hosted tiers. A
-list that satisfies no intent is used unchanged. It does not reorder
-`search_web`, which follows dispatch-chain order.
-
 ### Per-provider status and provenance
 
 Two optional keys tune per-provider behavior in `config.json`:
@@ -856,27 +727,16 @@ knowledge-base recall used to answer a search, and does not apply to
 Set `weight` to `0` to keep pure semantic ordering, or `enabled` to `false`
 to disable both ranking and blocklisting.
 
-### Hedged fallback
+### Going deeper
 
-`search_web` and `fetch_page` fall back with a hedge instead of waiting
-out a slow provider's full timeout: the primary (first-choice) provider
-runs alone for a latency-derived window, then the remaining providers
-race and the first result wins. The common path uses one provider call;
-the hedge fires only when the primary is slow or failing. `fetch_page`
-additionally prefers the primary renderer in a short grace window so a
-marginally slow `jina` is not displaced by a lower-quality `native_fetch`.
-A renderer whose content is an anti-bot challenge page (a CAPTCHA or
-verification interstitial rather than the target page) is treated as a
-failed render, so `fetch_page` falls through to the next renderer instead
-of serving the challenge as content. When a `fetch_page` renderer race
-settles, the losing renderer is cancelled, so it makes no further request
-and spends no quota.
-Tune the window with `output.hedge_enabled`, `hedge_min_delay_ms`,
-`hedge_max_delay_ms`, and `hedge_grace_ms`; set `hedge_enabled` to
-`false` for the sequential chain. A provider that returns a rate-limit
-or anti-bot response is held in a per-provider cooldown (`output.rate_limit_cooldown_ms`)
-so a burst of requests stops re-hammering it, and when a non-`general_web`
-chain exhausts, the server retries the `general_web` chain before failing.
+The deep configuration reference lives in the [configuration
+docs](https://github.com/flukeatzerocool/infobroker/tree/main/docs/configuration):
+at-rest encryption, key management, and recovery; declaring a `generic_http`
+provider and appending it to a dispatch chain; and the hedge window and
+per-provider rate-limit cooldowns. Content policy, source quality, and
+per-provider status stay on this page because they change what you see.
+Encryption is opt-in and protects the store from file-level exposure, not from
+a malicious client on the same machine.
 
 ## How It Compares
 
