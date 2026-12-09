@@ -14,15 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 4 — Extract shared responses and the search handler
-
-- Add `src/tool-responses.ts` (`ok`, `json`, `slugify`) and
-  `src/search-handler.ts` (`doWebSearch`, `collectSuggestions`), leaving
-  registration, startup, and `main` in `src/index.ts`.
-
-**Trigger:** starts after Increment 3; closes when the suite and the
-debate-club Arena pass and `git diff -M` reads as move-only.
-
 ## Increment 5 — Extract fetch and provider tools
 
 - Add `src/fetch-handler.ts` and `src/provider-tools.ts` for the fetch and
