@@ -1,9 +1,11 @@
 // parse-readme.ts — shared README parsing: headings, links, blockquotes,
 // bullet lists, prose lines, and slugification. Single source of truth for
-// tool and provider names derived from src/index.ts and config.json.
+// tool and provider names derived from the tool registration source and
+// config.json.
 
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { readToolRegistrationSource } from "./tool-source.js";
 
 const PROSE_REPO_ROOT = process.cwd();
 const PROSE_README_PATH = resolve(PROSE_REPO_ROOT, "README.md");
@@ -12,7 +14,6 @@ const PROSE_README_PATH = resolve(PROSE_REPO_ROOT, "README.md");
 // The README's tool and provider counts must reconcile against these derived
 // lists, so the validator never drifts from src/ or config.json.
 
-const SRC_INDEX_PATH = resolve(PROSE_REPO_ROOT, "src/index.ts");
 const CONFIG_PATH = resolve(PROSE_REPO_ROOT, "config.json");
 
 // Provider slugs that are infrastructure/fallback renderers rather than
@@ -21,8 +22,7 @@ const CONFIG_PATH = resolve(PROSE_REPO_ROOT, "config.json");
 const PROVIDER_EXCLUSIONS = new Set(["native_fetch"]);
 
 export function deriveToolNames(): string[] {
-  if (!existsSync(SRC_INDEX_PATH)) return [];
-  const src = readFileSync(SRC_INDEX_PATH, "utf-8");
+  const src = readToolRegistrationSource(PROSE_REPO_ROOT);
   const names: string[] = [];
   const re = /(?:server\.registerTool|instrumentTool)\(\s*"([^"]+)"/g;
   for (let match = re.exec(src); match !== null; match = re.exec(src)) {

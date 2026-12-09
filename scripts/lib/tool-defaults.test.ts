@@ -1,7 +1,8 @@
 // tool-defaults.test.ts — fixture-driven tests for the REQ-080 reconciliation.
 // Role: test.
 //
-// The shipped-tree case reads infobroker.md, src/index.ts, and config.json, so
+// The shipped-tree case reads infobroker.md, the tool registration source, and
+// config.json, so
 // a default that drifts in any of the three layers fails here before it fails
 // in a release. The fixture cases prove each failure class, one per seeded
 // divergence.
@@ -10,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DECLARED_DEFAULTS, reconcile, schemaParam, unreconciledSpecDefaults } from "./tool-defaults.js";
+import { readToolRegistrationSource } from "./tool-source.js";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 
@@ -156,7 +158,7 @@ instrumentTool(
 
   it("reconciles the shipped spec, registration source, and config", () => {
     const spec = readFileSync(join(ROOT, "infobroker.md"), "utf-8");
-    const schemaSource = readFileSync(join(ROOT, "src", "index.ts"), "utf-8");
+    const schemaSource = readToolRegistrationSource(ROOT);
     const config = JSON.parse(readFileSync(join(ROOT, "config.json"), "utf-8")) as unknown;
     expect(reconcile({ spec, schemaSource, config })).toEqual([]);
     // One entry per declaration in the shipped spec: a new declaration without

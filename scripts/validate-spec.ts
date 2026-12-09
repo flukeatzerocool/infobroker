@@ -19,6 +19,7 @@ import { writeProviderPrivacy, readPrivacyConfig } from "./lib/provider-privacy.
 import { GATES } from "./lib/gate-manifest.js";
 import { checkSecurityModel } from "./lib/security-model.js";
 import { reconcile } from "./lib/tool-defaults.js";
+import { readToolRegistrationSource } from "./lib/tool-source.js";
 import { handleHelp, parseFlag, rejectUnknown } from "./lib/args.js";
 
 // @implements REQ-055
@@ -48,12 +49,10 @@ const SPEC = join(ROOT, "infobroker.md");
 const SRC = join(ROOT, "src");
 
 // Derive registered tool slugs (sans `infobroker_` prefix) from the live
-// registration calls in src/index.ts — the spec §D must document every
-// registered tool, so the tool list is never hardcoded here.
+// registration calls in the tool registration source — the spec §D must
+// document every registered tool, so the tool list is never hardcoded here.
 function deriveToolSlugs(): string[] {
-  const indexPath = join(SRC, "index.ts");
-  if (!existsSync(indexPath)) return [];
-  const text = readFileSync(indexPath, "utf-8");
+  const text = readToolRegistrationSource(ROOT);
   const slugs = new Set<string>();
   const re = /(?:server\.registerTool|instrumentTool)\(\s*"infobroker_([a-z0-9_]+)"/g;
   for (let m = re.exec(text); m !== null; m = re.exec(text)) {
@@ -1155,7 +1154,7 @@ for (const filePath of sourceFiles(SRC)) {
 const shippedConfig: unknown = JSON.parse(readFileSync(join(ROOT, "config.json"), "utf-8"));
 for (const problem of reconcile({
   spec: specText,
-  schemaSource: readFileSync(join(SRC, "index.ts"), "utf-8"),
+  schemaSource: readToolRegistrationSource(ROOT),
   config: shippedConfig,
 })) {
   error(problem);
@@ -1163,14 +1162,15 @@ for (const problem of reconcile({
 
 // --- Tool-definition quality bar (REQ-092) ---
 //
-// The REQ-089/090/092 bar is enforced statically over src/index.ts so a tool
-// definition that regresses (drops an alternative, the return contract, or a
-// behavioral annotation) fails spec validation, not only the live stdio test.
+// The REQ-089/090/092 bar is enforced statically over the tool registration
+// source so a tool definition that regresses (drops an alternative, the return
+// contract, or a behavioral annotation) fails spec validation, not only the
+// live stdio test.
 function checkToolDefinitionBar(): void {
-  const text = readFileSync(join(SRC, "index.ts"), "utf-8");
+  const text = readToolRegistrationSource(ROOT);
   const blocks = text.split(/(?:server\.registerTool|instrumentTool)\(\s*"infobroker_/).slice(1);
   if (blocks.length === 0) {
-    error("REQ-092: no infobroker_ registerTool calls found in src/index.ts");
+    error("REQ-092: no infobroker_ registerTool calls found in the tool registration source");
     return;
   }
   for (const block of blocks) {
