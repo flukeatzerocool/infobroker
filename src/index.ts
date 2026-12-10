@@ -18,7 +18,7 @@ const { buildVersion } = bootstrap();
 const startupNotices = collectNotices();
 const server = new McpServer({
   name: "infobroker",
-  version: "2026.12.8",
+  version: "2026.12.9",
   ...(startupNotices.length > 0
     ? { instructions: `Infobroker state needs attention: ${startupNotices.map((notice) => notice.message).join(" ")}` }
     : {}),

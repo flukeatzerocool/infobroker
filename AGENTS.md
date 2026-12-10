@@ -1,4 +1,4 @@
-# AGENTS.md — Infobroker MCP Server (v2026.12.8)
+# AGENTS.md — Infobroker MCP Server (v2026.12.9)
 
 ## Layer Map
 

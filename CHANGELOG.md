@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026.12.9 — Distribution contract admits the published package
+
+- The specification no longer says the server is distributed only as a source
+  repository. It now states that users can obtain it from the public repository
+  or from the published npm package, that a clone updates by applying
+  repository updates, and that an installed package updates by package upgrade.
+  This removes a claim the tree already contradicted: the build publishes the
+  package and registers it with the MCP registry, and the README's quick start
+  installs from npm. (REQ-042, REQ-091)
+
 ## 2026.12.8 — Correctness fixes for citations, entities, and Wikipedia fetch
 
 - `src/index.ts` is now a 37-line composition root. Tool registration lives in

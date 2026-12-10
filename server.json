@@ -8,13 +8,13 @@
     "url": "https://github.com/flukeatzerocool/infobroker",
     "source": "github"
   },
-  "version": "2026.12.8",
+  "version": "2026.12.9",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "infobroker",
-      "version": "2026.12.8",
+      "version": "2026.12.9",
       "transport": {
         "type": "stdio"
       },

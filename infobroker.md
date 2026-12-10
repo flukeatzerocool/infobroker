@@ -1,6 +1,6 @@
 # Infobroker — Research & Writing Professional MCP Server
 
-**Spec version:** 2026.12.8
+**Spec version:** 2026.12.9
 
 ## Contents
 
@@ -728,10 +728,11 @@ Knowledge-base and passage retrieval SHALL be performed with an embedding model 
 ### 4.10 Deployment and Updates
 
 **REQ-042 — Source Distribution**
-Users SHALL obtain the server from a public source repository. Updates
-SHALL be delivered as repository updates that users apply to their local
-copy. The distributed repository SHALL NOT contain user configuration
-layers, stored research content, or accumulated quota state. _Check:_ G1.
+Users SHALL be able to obtain the server from a public source repository, and a
+clone SHALL update by applying repository updates to the local copy. An
+installed package SHALL update through the published package (REQ-091). The
+distributed repository SHALL NOT contain user configuration layers, stored
+research content, or accumulated quota state. _Check:_ G1.
 
 **REQ-043 — Update Preservation**
 Applying an update to the server SHALL NOT remove, reset, or overwrite
@@ -798,7 +799,7 @@ Every tool response that carries externally retrieved text SHALL include a top-l
 - Validation: `zod` (peer dependency of MCP SDK)
 - HTTP: `undici` (built into Node.js 20+)
 - HTML parsing: `cheerio` (for DuckDuckGo scraping)
-- Distribution: public source repository (currently hosted at git.gay). Users clone the repository and run locally with `tsx src/index.ts`; updates arrive as repository fetches. Secret material is provided at runtime via environment variables (REQ-011).
+- Distribution: a public source repository (currently hosted at git.gay) and a published package (REQ-091). A clone runs locally with `tsx src/index.ts` and updates by repository fetch; an installed package runs its `infobroker` binary and updates by package upgrade. Secret material is provided at runtime via environment variables (REQ-011).
 
 ### 5.2 Layered Architecture
 
@@ -823,7 +824,7 @@ tool handler rather than as a standalone provider file; it has no health
 check or rate limiting.
 
 Layer 1: MCP Skeleton          @modelcontextprotocol/sdk, zod schemas,
-                               stdio transport, json-rpc handler
+                               stdio transport, JSON-RPC handler
 ```
 
 ### 5.3 Provider Plugin Interface
@@ -1171,7 +1172,7 @@ source type contributes the `unknown` weight (0.6 by default), and a family
 whose types are all recognized contributes its highest weight. The `0.25` is a
 code constant, not a configuration key. Because the adjustment is bounded, the
 0.9 rung still clears the shipped threshold before the freshness multiplier at
-the lowest shipped authority weight (`0.9 × 0.9 = 0.81`); the freshness factor
+the lowest shipped authority weight (`0.9 × 0.9 = 0.81`); the freshness multiplier
 from REQ-026k applies on top and can move a fully unknown-weighted rung below
 the bar, so authority alone orders findings within a rung. A finding backed only
 by generic web pages therefore scores below one backed by scholarly or
