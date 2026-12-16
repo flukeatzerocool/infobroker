@@ -2,7 +2,7 @@
 import { matchQuality, type MatchQuality } from "./rerank.js";
 import { canonicalUrl } from "./source-family.js";
 import type { ResearchGroup } from "./research.js";
-import type { SearchResult } from "./types.js";
+import type { AttemptEntry, SearchResult } from "./types.js";
 export const MAX_BATCH_INPUTS = 5;
 
 /**
@@ -127,7 +127,12 @@ interface EnvelopeOk {
 interface EnvelopeError {
   status: "error";
   provider: string;
-  error?: { code: string; message: string; remediation?: string };
+  error?: {
+    code: string;
+    message: string;
+    remediation?: string;
+    details?: { attempts?: AttemptEntry[] } & Record<string, unknown>;
+  };
   /** REQ-020i: per-input metadata, carried on the all-fail envelope too. */
   meta?: { per_query?: PerInputMeta[] } & Record<string, unknown>;
 }
@@ -169,7 +174,14 @@ export interface PerInputMeta {
   /** REQ-021b: no-match note for this item. */
   note?: string;
   /** REQ-002: the error for a failed item in a partially successful batch. */
-  error?: { code: string; message: string; remediation?: string };
+  error?: {
+    code: string;
+    message: string;
+    remediation?: string;
+    details?: { attempts?: AttemptEntry[] } & Record<string, unknown>;
+  };
+  /** Per-query attempt trail carried from the item's response metadata. */
+  attempts?: AttemptEntry[];
   /** REQ-020i: a research element's grouped payload. */
   groups?: ResearchGroup[];
 }
@@ -230,6 +242,9 @@ export function mergeItems(items: BatchItem[]): Envelope {
         : typeof env.meta?.["match_quality"] === "string"
           ? (env.meta["match_quality"] as MatchQuality)
           : undefined;
+      const itemAttempts = Array.isArray(env.meta?.["attempts"])
+        ? (env.meta["attempts"] as AttemptEntry[])
+        : undefined;
       perQuery.push({
         query: item.query,
         ...(HTTP_URL_RE.test(item.query) ? { url: item.query } : {}),
@@ -239,6 +254,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
           ? env.groups.reduce((sum, group) => sum + group.results.length, 0)
           : envResults.length,
         ...(env.groups ? { groups: env.groups } : {}),
+        ...(itemAttempts ? { attempts: itemAttempts } : {}),
         ...(env.truncated ? { truncated: true, output_path: env.output_path } : {}),
         ...(typeof blockedCount === "number" ? { blocked_count: blockedCount } : {}),
         ...(env.extraction_mode ? { extraction_mode: env.extraction_mode } : {}),
@@ -262,6 +278,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
                 code: env.error.code,
                 message: env.error.message,
                 ...(env.error.remediation ? { remediation: env.error.remediation } : {}),
+                ...(env.error.details ? { details: { ...env.error.details } } : {}),
               },
             }
           : {}),
@@ -318,6 +335,28 @@ export function mergeItems(items: BatchItem[]): Envelope {
   // stale per-item block must not be inherited from the first success.
   const inheritedMeta = { ...(firstOk.meta ?? {}) };
   delete inheritedMeta.analysis;
+  delete inheritedMeta.attempts;
+
+  // A batch lifts attempts to the top level only when no item failed and every
+  // successful item produced the same provider/outcome/reason sequence (ms is
+  // per-attempt timing and is omitted from the shared sequence).
+  const canonicalSequences = okItems.map(({ env }) => {
+    const entries = Array.isArray(env.meta?.["attempts"]) ? (env.meta["attempts"] as AttemptEntry[]) : [];
+    return entries.map((entry) => ({
+      provider: entry.provider,
+      outcome: entry.outcome,
+      ...(entry.reason ? { reason: entry.reason } : {}),
+    }));
+  });
+  const firstSequence = canonicalSequences[0] ?? [];
+  const identicalAttempts =
+    firstError === undefined &&
+    firstSequence.length > 0 &&
+    canonicalSequences.every(
+      (sequence) =>
+        sequence.length > 0 && JSON.stringify(sequence) === JSON.stringify(firstSequence)
+    );
+
   return {
     status: "ok",
     provider: firstOk.provider,
@@ -328,6 +367,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
       ...(totalElapsed !== undefined ? { query_time_ms: totalElapsed } : {}),
       ...(hasBlockedCount ? { blocked_count: blockedTotal } : {}),
       ...(bestScore !== undefined ? { top_score: bestScore } : {}),
+      ...(identicalAttempts ? { attempts: firstSequence } : {}),
       match_quality: matchQuality(bestScore, totalPassages),
       per_query: perQuery,
     },

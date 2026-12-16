@@ -580,6 +580,22 @@ export function providerUsable(slug: string, config?: Config): boolean {
   });
 }
 
+export type UnusableReason = "unauthenticated" | "missing_url";
+
+/**
+ * Why an enabled provider cannot operate, or null when it is usable (or absent
+ * or disabled — those are not enabled-unusable states).
+ */
+export function providerUnusableReason(slug: string, config?: Config): UnusableReason | null {
+  const cfg = config ?? getConfig();
+  const p = cfg.providers[slug];
+  if (!p || !p.enabled) return null;
+  if (p.url_env && !process.env[p.url_env]) return "missing_url";
+  const credential = classifyCredential(slug, p);
+  if (credential === "absent" || credential === "unusable") return "unauthenticated";
+  return null;
+}
+
 export function getDispatchChain(taskType: string): string[] {
   const config = getConfig();
   const dispatch = isPlainObject(config.dispatch) ? config.dispatch : {};

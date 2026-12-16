@@ -572,3 +572,94 @@ describe("merged analysis (REQ-127)", () => {
     expect(merged.meta?.analysis).toBeUndefined();
   });
 });
+
+describe("batch attempt propagation (REQ-020a, REQ-031b)", () => {
+  const attempt = (provider: string, outcome: string, extra: Record<string, unknown> = {}) => ({
+    provider,
+    outcome,
+    ...extra,
+  });
+  const okWithAttempts = (provider: string, url: string, attempts: unknown[]) =>
+    `[OK] ${JSON.stringify({
+      status: "ok",
+      provider,
+      results: [{ title: "t", url, snippet: "s" }],
+      meta: { attempts },
+    })}`;
+  const errorWithAttempts = (provider: string, attempts: unknown[]) =>
+    `[ERROR] ${JSON.stringify({
+      status: "error",
+      provider,
+      error: {
+        code: "all_providers_exhausted",
+        message: "exhausted",
+        remediation: "retry",
+        details: { attempts, exhausted_chain: [provider] },
+      },
+    })}`;
+
+  it("copies ok attempts per query and strips inherited attempts from top-level meta", () => {
+    const merged = mergeItems([
+      { query: "q1", envelope: okWithAttempts("stub_a", "https://a.example/1", [attempt("stub_a", "ok", { ms: 12 })]) },
+      { query: "q2", envelope: okWithAttempts("stub_a", "https://a.example/2", [attempt("stub_a", "ok", { ms: 30 })]) },
+    ]) as unknown as {
+      meta: { attempts?: unknown[]; per_query: Array<{ attempts?: unknown[] }> };
+    };
+    expect(merged.meta.per_query[0]?.attempts).toEqual([attempt("stub_a", "ok", { ms: 12 })]);
+    expect(merged.meta.per_query[1]?.attempts).toEqual([attempt("stub_a", "ok", { ms: 30 })]);
+    // Identical canonical sequence lifts to the top with every ms omitted.
+    expect(merged.meta.attempts).toEqual([attempt("stub_a", "ok")]);
+  });
+
+  it("omits top-level attempts when canonical sequences differ or an item errored", () => {
+    const differing = mergeItems([
+      { query: "q1", envelope: okWithAttempts("stub_a", "https://a.example/1", [attempt("stub_a", "ok")]) },
+      { query: "q2", envelope: okWithAttempts("stub_b", "https://b.example/2", [attempt("stub_b", "ok")]) },
+    ]) as unknown as { meta: { attempts?: unknown[]; per_query: Array<{ attempts?: unknown[] }> } };
+    expect(differing.meta.attempts).toBeUndefined();
+    expect(differing.meta.per_query[0]?.attempts).toEqual([attempt("stub_a", "ok")]);
+    expect(differing.meta.per_query[1]?.attempts).toEqual([attempt("stub_b", "ok")]);
+
+    const mixed = mergeItems([
+      { query: "q1", envelope: okWithAttempts("stub_a", "https://a.example/1", [attempt("stub_a", "ok")]) },
+      { query: "q2", envelope: errorWithAttempts("stub_a", [attempt("stub_a", "empty")]) },
+    ]) as unknown as {
+      meta: { attempts?: unknown[]; per_query: Array<{ attempts?: unknown[]; error?: { details?: { attempts?: unknown[] } } }> };
+    };
+    expect(mixed.meta.attempts).toBeUndefined();
+    expect(mixed.meta.per_query[0]?.attempts).toEqual([attempt("stub_a", "ok")]);
+    expect(mixed.meta.per_query[1]?.attempts).toBeUndefined();
+    expect(mixed.meta.per_query[1]?.error?.details?.attempts).toEqual([attempt("stub_a", "empty")]);
+  });
+
+  it("omits top-level attempts when every ok item has absent or empty attempts", () => {
+    const merged = mergeItems([
+      { query: "q1", envelope: okWithAttempts("stub_a", "https://a.example/1", []) },
+      { query: "q2", envelope: okWithAttempts("stub_a", "https://a.example/2", []) },
+    ]) as unknown as { meta: { attempts?: unknown[] } };
+    expect(merged.meta.attempts).toBeUndefined();
+  });
+
+  it("canonicalizes reason and ignores ms differences", () => {
+    const merged = mergeItems([
+      {
+        query: "q1",
+        envelope: okWithAttempts("stub_a", "https://a.example/1", [
+          attempt("stub_b", "cancelled", { ms: 3, reason: "hedge_lost" }),
+          attempt("stub_a", "ok", { ms: 9 }),
+        ]),
+      },
+      {
+        query: "q2",
+        envelope: okWithAttempts("stub_a", "https://a.example/2", [
+          attempt("stub_b", "cancelled", { ms: 99, reason: "hedge_lost" }),
+          attempt("stub_a", "ok", { ms: 4 }),
+        ]),
+      },
+    ]) as unknown as { meta: { attempts?: unknown[] } };
+    expect(merged.meta.attempts).toEqual([
+      attempt("stub_b", "cancelled", { reason: "hedge_lost" }),
+      attempt("stub_a", "ok"),
+    ]);
+  });
+});

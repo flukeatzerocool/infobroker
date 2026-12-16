@@ -5,7 +5,7 @@
 // is unit-testable without a live provider chain.
 import { cooldownRemainingMs } from "./cooldown.js";
 import { sanitizeErrorMessage } from "./lib/sanitize-error.js";
-import type { ToolErrorResponse } from "./types.js";
+import type { AttemptEntry, ToolErrorResponse } from "./types.js";
 
 /** REQ-002: the shared error envelope; never leaks paths or stack markers. */
 export function err(
@@ -59,7 +59,7 @@ export interface ChainExhaustionOptions {
   /** Providers whose daily quota was exhausted, with their remaining count. */
   quotaExhausted?: Record<string, number>;
   /** REQ-038a: per-attempt provenance so a degraded error names every try. */
-  attempts?: Array<{ provider: string; outcome: string; ms?: number }>;
+  attempts?: AttemptEntry[];
   /** Every provider tried, including the cross-task fallback chain. */
   attempted?: string[];
   /** Cooldown remaining resolver; defaults to the live cooldown registry. */

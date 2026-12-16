@@ -5,7 +5,7 @@ import { testTmpDir } from "./lib/test-tmp.js";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Config } from "./types.js";
-import { validateConfig } from "./config.js";
+import { validateConfig, providerUnusableReason } from "./config.js";
 import { VALIDATION_SECTIONS } from "./config-validation.js";
 import { markKeyRejected, resetKeyPoolStateForTests } from "./key-pool.js";
 
@@ -1513,4 +1513,70 @@ it("runs the section validators in the original order", () => {
     "validateAnalysis",
     "validateKnowledgeBase",
   ]);
+});
+
+describe("providerUnusableReason (REQ-020a)", () => {
+  it("names missing_url and unauthenticated for enabled providers only", () => {
+    const prevUrl = process.env["INFOBROKER_TEST_URL_UNUSABLE"];
+    const prevKey = process.env["INFOBROKER_TEST_KEY_UNUSABLE"];
+    delete process.env["INFOBROKER_TEST_URL_UNUSABLE"];
+    delete process.env["INFOBROKER_TEST_KEY_UNUSABLE"];
+    try {
+      const cfg = {
+        ...BASE,
+        providers: {
+          ...BASE.providers,
+          url_missing: {
+            tier: "generic_http" as const,
+            capabilities: ["web_search"] as const,
+            rate_limit: {},
+            enabled: true,
+            priority: 1,
+            url_env: "INFOBROKER_TEST_URL_UNUSABLE",
+            auth_env: "INFOBROKER_TEST_KEY_UNUSABLE",
+            auth_optional: true,
+          },
+          key_missing: {
+            tier: "generic_http" as const,
+            capabilities: ["web_search"] as const,
+            rate_limit: {},
+            enabled: true,
+            priority: 1,
+            auth_env: "INFOBROKER_TEST_KEY_UNUSABLE",
+          },
+          key_optional: {
+            tier: "generic_http" as const,
+            capabilities: ["web_search"] as const,
+            rate_limit: {},
+            enabled: true,
+            priority: 1,
+            auth_env: "INFOBROKER_TEST_KEY_UNUSABLE",
+            auth_optional: true,
+          },
+          disabled_missing: {
+            tier: "generic_http" as const,
+            capabilities: ["web_search"] as const,
+            rate_limit: {},
+            enabled: false,
+            priority: 1,
+            url_env: "INFOBROKER_TEST_URL_UNUSABLE",
+          },
+        },
+      } as unknown as Config;
+      expect(providerUnusableReason("absent_slug", cfg)).toBeNull();
+      expect(providerUnusableReason("disabled_missing", cfg)).toBeNull();
+      expect(providerUnusableReason("url_missing", cfg)).toBe("missing_url");
+      expect(providerUnusableReason("key_missing", cfg)).toBe("unauthenticated");
+      expect(providerUnusableReason("key_optional", cfg)).toBeNull();
+      process.env["INFOBROKER_TEST_URL_UNUSABLE"] = "http://127.0.0.1:1";
+      expect(providerUnusableReason("url_missing", cfg)).toBeNull();
+      process.env["INFOBROKER_TEST_KEY_UNUSABLE"] = "secret";
+      expect(providerUnusableReason("key_missing", cfg)).toBeNull();
+    } finally {
+      if (prevUrl === undefined) delete process.env["INFOBROKER_TEST_URL_UNUSABLE"];
+      else process.env["INFOBROKER_TEST_URL_UNUSABLE"] = prevUrl;
+      if (prevKey === undefined) delete process.env["INFOBROKER_TEST_KEY_UNUSABLE"];
+      else process.env["INFOBROKER_TEST_KEY_UNUSABLE"] = prevKey;
+    }
+  });
 });

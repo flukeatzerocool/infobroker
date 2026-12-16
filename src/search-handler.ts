@@ -1,5 +1,5 @@
 // @implements REQ-020 REQ-020b REQ-020e REQ-020f REQ-020i REQ-021 REQ-021a REQ-021c
-import { getConfig, getDispatchChain, providerUsable } from "./config.js";
+import { getConfig, getDispatchChain, providerUsable, providerUnusableReason } from "./config.js";
 import { throttle } from "./rate-limiter.js";
 import { increment, checkQuota } from "./quota.js";
 import { PROVIDERS, resolveProvider } from "./providers/index.js";
@@ -20,7 +20,14 @@ import { isKbConfigured, kbSearch, autoIndex } from "./kb.js";
 import { partitionBySufficiency, sufficiencyThresholds } from "./kb-sufficiency.js";
 import { checkContent, disposition, policyMode, policyMeta } from "./content-policy.js";
 import { audit } from "./audit-log.js";
-import type { SearchResult, ToolErrorResponse, SearchOptions } from "./types.js";
+import type {
+  AttemptEntry,
+  AttemptOutcome,
+  AttemptReason,
+  SearchResult,
+  ToolErrorResponse,
+  SearchOptions,
+} from "./types.js";
 import { recordProviderSuccess, recordProviderError, recordSearchYield, bumpFailureStreak, providerSuccessRate } from "./provider-history.js";
 import { blendResponseMeta, capInputs, coerceStringArray, mergeItems, mergeKnowledgeBaseResults, type KbRecallState } from "./batch.js";
 import { settleBatch } from "./batch-run.js";
@@ -44,7 +51,7 @@ import { deriveExpansions } from "./expand.js";
 import { computeHedgeDelay, raceFirstSuccess } from "./hedge.js";
 import { shouldAutoIndex } from "./fetch-cache.js";
 import { sanitizeErrorMessage } from "./lib/sanitize-error.js";
-import { withTimeout } from "./lib/timeout.js";
+import { TimeoutError, withTimeout } from "./lib/timeout.js";
 import { buildDirection, ambiguousRequirements } from "./lib/direction.js";
 import { buildProcessing, processingEntry, processingForUrls } from "./processing.js";
 import { fuseResults } from "./fusion.js";
@@ -113,6 +120,43 @@ export async function doWebSearch(
   effort?: string,
   subQuestions?: string[]
 ): Promise<string> {
+  const attemptTrail: AttemptEntry[] = [];
+  const attemptedBeforeRescue: string[] = [];
+  const settledAttempts = new Set<string>();
+  const cancelReasons = new Map<string, AttemptReason>();
+  const dispatchStart = new Map<string, number>();
+  const controllers = new Map<string, AbortController>();
+  function controllerFor(slug: string): AbortController {
+    let controller = controllers.get(slug);
+    if (!controller) {
+      controller = new AbortController();
+      controllers.set(slug, controller);
+    }
+    return controller;
+  }
+  function recordTrailAttempt(entry: AttemptEntry): void {
+    if (settledAttempts.has(entry.provider)) return;
+    settledAttempts.add(entry.provider);
+    attemptTrail.push(entry);
+  }
+  function recordTrailCancelled(provider: string, reason: AttemptReason): void {
+    const started = dispatchStart.get(provider);
+    recordTrailAttempt({
+      provider,
+      outcome: "cancelled",
+      ...(started !== undefined ? { ms: Date.now() - started } : {}),
+      reason,
+    });
+  }
+  function abortProvider(slug: string, reason: AttemptReason): void {
+    cancelReasons.set(slug, reason);
+    recordTrailCancelled(slug, reason);
+    controllerFor(slug).abort();
+  }
+  const noteAttempted = (slug: string): void => {
+    if (!attemptedBeforeRescue.includes(slug)) attemptedBeforeRescue.push(slug);
+  };
+
   // REQ-020: a union-typed input can arrive as a JSON-encoded array string.
   // Coerce before dispatch so a stringified batch is searched as a batch
   // rather than as one literal query.
@@ -176,7 +220,6 @@ export async function doWebSearch(
   let kbRecall: KbRecallState = deep ? "not_applicable" : "unavailable";
   let chain: string[] = [];
   let primarySlug = "";
-  const attemptTrail: Array<{ provider: string; outcome: string; ms?: number }> = [];
 
   // REQ-020g/REQ-020h/REQ-064/REQ-076a/REQ-097/REQ-124/REQ-133: one filter
   // stage and one response stage. Every successful search path funnels through
@@ -301,7 +344,6 @@ export async function doWebSearch(
     ignoredParamsOverride?: string[];
     languageChain?: string[];
     rescued?: string[];
-    showAttempts?: boolean;
     fallbackUsed?: boolean;
     includeProviderMeta?: boolean;
     extraMeta?: Record<string, unknown>;
@@ -309,6 +351,8 @@ export async function doWebSearch(
     const finalized = args.finalized;
     const processing = args.processing ?? processingForUrls(args.results.map((result) => result.url), finalized.collapsedCount);
     const languageUnsupported = languageUnsupportedProviders(args.languageChain ?? [], args.slug, language);
+    const includeAttempts =
+      args.slug !== primarySlug || attemptTrail.some((entry) => entry.outcome !== "ok");
     const meta: Record<string, unknown> = {
       query_time_ms: args.elapsed,
       fallback_used: args.fallbackUsed ?? args.slug !== primarySlug,
@@ -326,7 +370,7 @@ export async function doWebSearch(
         : {}),
       ...(languageUnsupported.length > 0 ? { language_unsupported: languageUnsupported } : {}),
       ...(args.rescued && args.rescued.length > 0 ? { rescued_providers: args.rescued } : {}),
-      ...(args.showAttempts && attemptTrail.length > 0 ? { attempts: attemptTrail } : {}),
+      ...(includeAttempts && attemptTrail.length > 0 ? { attempts: attemptTrail } : {}),
       ...(args.extraMeta ?? {}),
       ...(analyze && args.results.length > 0 ? { analysis: analyzeResults(args.results, config.analysis) } : {}),
     };
@@ -555,6 +599,7 @@ export async function doWebSearch(
     }
   }
 
+  let explicitPrimary: string | undefined;
   if (preferredProvider && !config.providers[preferredProvider]?.enabled) {
     // REQ-015: a disabled or undeclared provider is removed from dispatch and
     // SHALL be skipped by all provider-selection logic, even when explicitly
@@ -563,54 +608,84 @@ export async function doWebSearch(
   } else if (preferredProvider) {
     // REQ-020a: an explicit provider is served first only when it is usable. An
     // unauthenticated one is excluded from selection and the chain serves, with
-    // `fallback_used` reporting the substitution.
-    chain = providerUsable(preferredProvider, config)
-      ? [preferredProvider, ...getDispatchChain(taskType).filter((p) => p !== preferredProvider)]
-      : getDispatchChain(taskType);
+    // `fallback_used` reporting the substitution and its trail naming why.
+    explicitPrimary = providerUsable(preferredProvider, config) ? preferredProvider : undefined;
+    if (!explicitPrimary) {
+      primarySlug = preferredProvider;
+      const unusable = providerUnusableReason(preferredProvider, config);
+      if (unusable !== null) {
+        recordTrailAttempt({ provider: preferredProvider, outcome: "unusable", reason: unusable });
+      }
+    }
+  }
+  if (explicitPrimary) {
+    chain = getDispatchChain(taskType).filter((slug) => slug !== explicitPrimary);
   } else {
     chain = getDispatchChain(taskType);
   }
-  if (chain.length === 0) {
+  if (chain.length === 0 && !explicitPrimary) {
     chain = getDispatchChain("general_web");
   }
-
-  chain = selectChain(chain, priority, latency.avg);
-  // REQ-020a / §7.4: an explicit provider keeps precedence over the priority
-  // chain. Re-inserted before the language and quota reorderings, so neither
-  // policy is overridden by the caller's choice.
-  if (preferredProvider && providerUsable(preferredProvider, config)) {
-    chain = [preferredProvider, ...chain.filter((slug) => slug !== preferredProvider)]
-      .slice(0, config.output.fallback_depth);
-  }
-  // REQ-128: prefer providers that honor a caller-supplied language.
-  chain = preferLanguageCapable(chain, language);
-
-  // REQ-020a: demote providers at quota warning below non-warning providers.
-  chain = demoteQuotaWarnings(chain, (slug) =>
-    checkQuota(slug, config.providers[slug]?.rate_limit).warning
-  );
 
   // REQ-038: move a half-open provider behind healthy ones and an open
   // provider last, then append the configured reserve tier when the primary is
   // not healthy. The reserve is gated on primary health, not tried always.
   const circuitPolicy: CircuitPolicyConfig = config.output.circuit ?? DEFAULT_CIRCUIT_POLICY;
-  // REQ-020a: the reserve tier is decided on the chain's configured primary
-  // before health reordering replaces the head. The reserve providers are then
-  // subject to the same ordering, so an open reserve provider lands last.
-  chain = reserveTierFor(
-    chain,
-    config.reserve ?? [],
-    (slug) => checkQuota(slug, config.providers[slug]?.rate_limit),
-    (slug) => providerUsable(slug, config),
-    config.output.fallback_depth,
-  );
-  chain = orderByHealth(chain, (slug) => {
+  const healthOf = (slug: string) => {
     const state = circuitState(slug);
-    return state === "closed" ? "healthy" : state;
-  });
+    return state === "closed" ? ("healthy" as const) : state;
+  };
+  if (explicitPrimary) {
+    // REQ-020a: an explicit provider is pinned at the head of dispatch after
+    // the remainder's priority, language, quota, reserve, and health rules,
+    // so none of them can silently replace the caller's choice.
+    let remainder = selectChain(chain, priority, latency.avg).filter((slug) => slug !== explicitPrimary);
+    remainder = preferLanguageCapable(remainder, language);
+    remainder = demoteQuotaWarnings(remainder, (slug) =>
+      checkQuota(slug, config.providers[slug]?.rate_limit).warning
+    );
+    const combined = reserveTierFor(
+      [explicitPrimary, ...remainder],
+      config.reserve ?? [],
+      (slug) => checkQuota(slug, config.providers[slug]?.rate_limit),
+      (slug) => providerUsable(slug, config),
+      config.output.fallback_depth,
+    );
+    remainder = combined.filter((slug) => slug !== explicitPrimary);
+    remainder = orderByHealth(remainder, healthOf);
+    chain = [explicitPrimary, ...remainder].slice(0, config.output.fallback_depth);
+    chain[0] = explicitPrimary;
+    primarySlug = explicitPrimary;
+  } else {
+    chain = selectChain(chain, priority, latency.avg);
+    // REQ-128: prefer providers that honor a caller-supplied language.
+    chain = preferLanguageCapable(chain, language);
+    // REQ-020a: demote providers at quota warning below non-warning providers.
+    chain = demoteQuotaWarnings(chain, (slug) =>
+      checkQuota(slug, config.providers[slug]?.rate_limit).warning
+    );
+    // REQ-020a: the reserve tier is decided on the chain's configured primary
+    // before health reordering replaces the head.
+    chain = reserveTierFor(
+      chain,
+      config.reserve ?? [],
+      (slug) => checkQuota(slug, config.providers[slug]?.rate_limit),
+      (slug) => providerUsable(slug, config),
+      config.output.fallback_depth,
+    );
+    chain = orderByHealth(chain, healthOf);
+  }
 
   if (chain.length === 0) {
-    return `[ERROR] ${json(err("none", "config_error", "No active search providers configured", "Check config.json"))}`;
+    return `[ERROR] ${json(
+      err(
+        "none",
+        "config_error",
+        "No active search providers configured",
+        "Check config.json",
+        attemptTrail.length > 0 ? { attempts: attemptTrail } : undefined
+      )
+    )}`;
   }
 
   const opts: SearchOptions = { max_results: maxResults, safe_search: safeSearch, time_range: timeRange as SearchOptions["time_range"], page, region, content_type: contentType, language };
@@ -622,20 +697,41 @@ export async function doWebSearch(
   // Audit quota exhaustion once per provider per session, not on every attempt.
   const quotaAudited = new Set<string>();
 
-  primarySlug = chain[0] ?? "";
+  if (!preferredProvider) primarySlug = chain[0] ?? "";
   // REQ-038a: when every provider is open, proceed with the most likely to
   // answer instead of failing the whole request. Its open state is bypassed
-  // for this one panic probe.
-  const panicSlug = chain.length > 1 && chain.every((slug) => circuitState(slug) === "open")
-    ? panicPick(
-        chain.map((slug) => ({
-          slug,
-          successRate: providerSuccessRate(slug),
-          p95Ms: latency.p95(slug),
-        })),
-      )
-    : undefined;
-  if (panicSlug) chain = [panicSlug, ...chain.filter((slug) => slug !== panicSlug)];
+  // for this one panic probe. An explicit head is never moved by panicPick.
+  let panicSlug: string | undefined;
+  if (explicitPrimary) {
+    const rest = chain.slice(1);
+    panicSlug =
+      rest.length > 0 && rest.every((slug) => circuitState(slug) === "open")
+        ? panicPick(
+            rest.map((slug) => ({
+              slug,
+              successRate: providerSuccessRate(slug),
+              p95Ms: latency.p95(slug),
+            }))
+          )
+        : undefined;
+    chain = [
+      explicitPrimary,
+      ...(panicSlug ? [panicSlug, ...rest.filter((slug) => slug !== panicSlug)] : rest),
+    ];
+  } else {
+    panicSlug =
+      chain.length > 1 && chain.every((slug) => circuitState(slug) === "open")
+        ? panicPick(
+            chain.map((slug) => ({
+              slug,
+              successRate: providerSuccessRate(slug),
+              p95Ms: latency.p95(slug),
+            }))
+          )
+        : undefined;
+    if (panicSlug) chain = [panicSlug, ...chain.filter((slug) => slug !== panicSlug)];
+  }
+  attemptedBeforeRescue.push(...chain);
   const hedgeConf = config.output;
   const hedgeEnabled = hedgeConf.hedge_enabled !== false;
   const hedgeMinMs = hedgeConf.hedge_min_delay_ms ?? 200;
@@ -650,9 +746,13 @@ export async function doWebSearch(
     slug: string,
     signal?: AbortSignal,
   ): Promise<{ slug: string; filtered: SearchResult[]; elapsed: number } | null> => {
-    // REQ-031b: a provider cancelled before it starts records nothing — no
-    // cooldown, no error, no attempt statistic.
-    if (signal?.aborted) return null;
+    // REQ-031b: a provider cancelled before it starts records no provider
+    // failure — no cooldown, no error, no attempt statistic — only the
+    // diagnostic cancellation trail entry.
+    if (signal?.aborted) {
+      recordTrailCancelled(slug, cancelReasons.get(slug) ?? "caller");
+      return null;
+    }
     // REQ-038: a provider in cooldown is skipped without a new outbound call,
     // even when it is the chain primary. The skip is recorded as a rate-limit
     // failure so a fully-cooled chain reports exhaustion rather than empty.
@@ -661,7 +761,7 @@ export async function doWebSearch(
       lastError = err(slug, "rate_limited", "Provider is cooling down", providerRemediation("Retry after the cooldown window"));
       sessionStats.recordAttempt(slug, "cooldown");
       recordAttempt(slug, "cooldown");
-      attemptTrail.push({ provider: slug, outcome: "cooldown" });
+      recordTrailAttempt({ provider: slug, outcome: "cooldown" });
       return null;
     }
     let start = 0;
@@ -681,6 +781,7 @@ export async function doWebSearch(
         );
         sessionStats.recordAttempt(slug, "quota");
         recordAttempt(slug, "quota");
+        recordTrailAttempt({ provider: slug, outcome: "quota_exhausted" });
         // REQ-098: quota exhaustion is a security-relevant event for the audit
         // trail, recorded once per provider per session.
         if (!quotaAudited.has(slug)) {
@@ -720,6 +821,7 @@ export async function doWebSearch(
         // must not dispatch — the wait can outlast the race.
         signal?.throwIfAborted();
         start = Date.now();
+        dispatchStart.set(slug, start);
         return withTimeout(doCall(), timeoutMs, () => `Provider ${slug} timed out after ${timeoutMs}ms`);
       };
       // REQ-032: retry backoff and count are configurable per provider.
@@ -727,7 +829,8 @@ export async function doWebSearch(
       // caller's maximum is applied once the result set is final.
       const results = (await retryWithBackoff(timedCall, config.providers[slug])).slice(0, requestLimit(maxResults));
 
-      const elapsed = Date.now() - start;
+      const startedAt = dispatchStart.get(slug);
+      const elapsed = Date.now() - (startedAt ?? start);
       // REQ-034: a transport-level success counts against quota and latency even
       // when the answer is empty, so those two are recorded before the yield
       // decision.
@@ -743,7 +846,11 @@ export async function doWebSearch(
         recordProviderError(slug, "empty result set");
         sessionStats.recordAttempt(slug, "empty");
         recordAttempt(slug, "empty", elapsed);
-        attemptTrail.push({ provider: slug, outcome: "empty", ms: elapsed });
+        recordTrailAttempt({
+          provider: slug,
+          outcome: "empty",
+          ...(startedAt !== undefined ? { ms: elapsed } : {}),
+        });
         return null;
       }
 
@@ -752,7 +859,11 @@ export async function doWebSearch(
         recordProviderError(slug, "content_type filter removed all results");
         sessionStats.recordAttempt(slug, "empty");
         recordAttempt(slug, "empty", elapsed);
-        attemptTrail.push({ provider: slug, outcome: "empty", ms: elapsed });
+        recordTrailAttempt({
+          provider: slug,
+          outcome: "content_filtered",
+          ...(startedAt !== undefined ? { ms: elapsed } : {}),
+        });
         return null;
       }
 
@@ -761,14 +872,26 @@ export async function doWebSearch(
       markCircuitSuccess(slug);
       sessionStats.recordAttempt(slug, "ok");
       recordAttempt(slug, "ok", elapsed);
-      attemptTrail.push({ provider: slug, outcome: "ok", ms: elapsed });
+      recordTrailAttempt({
+        provider: slug,
+        outcome: "ok",
+        ...(startedAt !== undefined ? { ms: elapsed } : {}),
+      });
 
       for (const result of filtered) result.provider = result.provider ?? slug;
       return { slug, filtered, elapsed };
     } catch (e) {
+      const isTimeout =
+        e instanceof TimeoutError ||
+        (e !== null && typeof e === "object" && (e as { name?: unknown }).name === "TimeoutError");
       // REQ-031b: a cancelled loser is not a provider failure — no error
-      // record, no cooldown, no attempt statistic.
-      if (signal?.aborted || isCancellation(e)) return null;
+      // record, no cooldown, no attempt statistic. A timeout is a provider
+      // failure, even when the underlying fetch names its timeout error with an
+      // "aborted" message.
+      if (!isTimeout && (signal?.aborted || isCancellation(e))) {
+        recordTrailCancelled(slug, cancelReasons.get(slug) ?? "caller");
+        return null;
+      }
       const msg = e instanceof Error ? e.message : String(e);
       recordProviderError(slug, msg);
       // REQ-038: a rate-limit or bot-challenge failure puts the provider in
@@ -811,9 +934,22 @@ export async function doWebSearch(
           : e instanceof ParseError
             ? "parse_error"
             : "provider_unavailable";
+      const outcome: AttemptOutcome = isTimeout
+        ? "timeout"
+        : e instanceof RetryableError && e.status === 429
+          ? "rate_limited"
+          : e instanceof ParseError
+            ? "parse_error"
+            : "provider_unavailable";
       sessionStats.recordAttempt(slug, "error", code);
-      recordAttempt(slug, "error", start > 0 ? Date.now() - start : 0, code);
-      attemptTrail.push({ provider: slug, outcome: code, ms: start > 0 ? Date.now() - start : 0 });
+      const startedAt = dispatchStart.get(slug);
+      const errorMs = startedAt !== undefined ? Date.now() - startedAt : undefined;
+      recordAttempt(slug, "error", errorMs ?? 0, code);
+      recordTrailAttempt({
+        provider: slug,
+        outcome,
+        ...(errorMs !== undefined ? { ms: errorMs } : {}),
+      });
       return null;
     }
   };
@@ -824,88 +960,112 @@ export async function doWebSearch(
     const started = Date.now();
     const maxLatency = config.quality?.max_latency_ms ?? 4000;
     const fanout = chain.slice(0, resolveProviderFanout(resolvedEffort, config.quality?.fuse_providers));
-    // REQ-139: the ceiling is enforced, not just reported. A deadline race
-    // releases the response even when a provider ignores the abort signal, and
-    // groups are collected as they settle so a partial fused answer is usable.
-    const controller = new AbortController();
-    const collected: Array<{ slug: string; filtered: SearchResult[]; elapsed: number }> = [];
-    const outcome = await raceWithDeadline(
-      Promise.all(
-        fanout.map(async (slug) => {
-          const entry = await attempt(slug, controller.signal);
-          if (entry) collected.push(entry);
-        }),
-      ),
-      maxLatency,
-      () => controller.abort(),
-    );
-    // Cancel any straggler that outlived the ceiling, whether or not the
-    // deadline itself elapsed.
-    controller.abort();
-    const aborted = !outcome.settled;
-    const groups = fanout
-      .map((slug) => collected.find((entry) => entry.slug === slug))
-      .filter((entry): entry is { slug: string; filtered: SearchResult[]; elapsed: number } => entry !== undefined)
-      .map((entry) => ({ provider: entry.slug, results: entry.filtered }));
-    if (groups.length === 0 && aborted) {
-      return `[ERROR] ${json(err(
-        "fusion",
-        "quality_latency_exceeded",
-        `Quality fusion reached its ${maxLatency}ms ceiling before any provider answered`,
-        `Retry without the quality intent, or raise quality.max_latency_ms`,
-      ))}`;
-    }
-    if (groups.length > 0) {
-      const fused = fuseResults(groups, {
-        k: config.quality?.rrf_k ?? 60,
-        maxResults,
-      });
-      // REQ-020n: opt-in second-stage reranking reorders only the fused top-N;
-      // the tail keeps its fused order and the default response is unchanged.
-      const rerankConfig = config.search?.rerank;
-      const reranked = rerankConfig?.enabled
-        ? rerankResults(String(query), fused, {
-            top_n: rerankConfig.top_n ?? 10,
-            mode: rerankConfig.mode ?? "lexical",
-          })
-        : fused;
-      const elapsed = Date.now() - started;
-      for (const result of reranked) result.provider = result.provider ?? "fusion";
-      // REQ-020g/REQ-020h/REQ-097: quality keeps RRF order and `found_by`, but
-      // still runs the filter and report stages (policy, blocklist, domain
-      // policy, auto-index) without reordering.
-      const finalized = await finalizeResults("fusion", reranked, { reorder: false, blend: false, kb: false });
-      return finalizeResponse({
-        slug: "fusion",
-        results: finalized.results,
-        elapsed,
-        finalized,
-        directionBlock: direction(chain),
-        processing: processingForUrls(finalized.results.map((result) => result.url), finalized.collapsedCount),
-        ignoredSlug: groups[0]!.provider,
-        fallbackUsed: groups.length > 1,
-        showAttempts: true,
-        extraMeta: {
-          quality: {
-            mode: "quality",
-            providers: groups.map((group) => group.provider),
-            max_latency_ms: maxLatency,
-            aborted,
-            // REQ-139: an aborted fan-out hit the ceiling by definition, so it
-            // never reports a met ceiling.
-            within_latency: aborted ? false : elapsed <= maxLatency,
+    for (const slug of fanout) controllerFor(slug);
+    try {
+      // REQ-139: the ceiling is enforced, not just reported. A deadline race
+      // releases the response even when a provider ignores the abort signal,
+      // and groups are collected as they settle so a partial fused answer is usable.
+      const collected: Array<{ slug: string; filtered: SearchResult[]; elapsed: number }> = [];
+      const abortUnsettled = (): void => {
+        for (const slug of fanout) {
+          if (!settledAttempts.has(slug)) abortProvider(slug, "quality_deadline");
+        }
+      };
+      const outcome = await raceWithDeadline(
+        Promise.all(
+          fanout.map(async (slug) => {
+            const entry = await attempt(slug, controllerFor(slug).signal);
+            if (entry) collected.push(entry);
+          }),
+        ),
+        maxLatency,
+        () => abortUnsettled(),
+      );
+      // Cancel any straggler that outlived the ceiling, whether or not the
+      // deadline itself elapsed.
+      abortUnsettled();
+      const aborted = !outcome.settled;
+      const groups = fanout
+        .map((slug) => collected.find((entry) => entry.slug === slug))
+        .filter((entry): entry is { slug: string; filtered: SearchResult[]; elapsed: number } => entry !== undefined)
+        .map((entry) => ({ provider: entry.slug, results: entry.filtered }));
+      if (groups.length === 0 && aborted) {
+        return `[ERROR] ${json(err(
+          "fusion",
+          "quality_latency_exceeded",
+          `Quality fusion reached its ${maxLatency}ms ceiling before any provider answered`,
+          `Retry without the quality intent, or raise quality.max_latency_ms`,
+          { attempts: attemptTrail },
+        ))}`;
+      }
+      if (groups.length > 0) {
+        const fused = fuseResults(groups, {
+          k: config.quality?.rrf_k ?? 60,
+          maxResults,
+        });
+        // REQ-020n: opt-in second-stage reranking reorders only the fused top-N;
+        // the tail keeps its fused order and the default response is unchanged.
+        const rerankConfig = config.search?.rerank;
+        const reranked = rerankConfig?.enabled
+          ? rerankResults(String(query), fused, {
+              top_n: rerankConfig.top_n ?? 10,
+              mode: rerankConfig.mode ?? "lexical",
+            })
+          : fused;
+        const elapsed = Date.now() - started;
+        for (const result of reranked) result.provider = result.provider ?? "fusion";
+        // REQ-020g/REQ-020h/REQ-097: quality keeps RRF order and `found_by`, but
+        // still runs the filter and report stages (policy, blocklist, domain
+        // policy, auto-index) without reordering.
+        const finalized = await finalizeResults("fusion", reranked, { reorder: false, blend: false, kb: false });
+        return finalizeResponse({
+          slug: "fusion",
+          results: finalized.results,
+          elapsed,
+          finalized,
+          directionBlock: direction(chain),
+          processing: processingForUrls(finalized.results.map((result) => result.url), finalized.collapsedCount),
+          ignoredSlug: groups[0]!.provider,
+          fallbackUsed: groups.length > 1,
+          extraMeta: {
+            quality: {
+              mode: "quality",
+              providers: groups.map((group) => group.provider),
+              max_latency_ms: maxLatency,
+              aborted,
+              // REQ-139: an aborted fan-out hit the ceiling by definition, so it
+              // never reports a met ceiling.
+              within_latency: aborted ? false : elapsed <= maxLatency,
+            },
+            ...(rerankConfig?.enabled
+              ? {
+                  rerank: {
+                    enabled: true,
+                    mode: rerankConfig.mode ?? "lexical",
+                    window: Math.min(rerankConfig.top_n ?? 10, fused.length),
+                  },
+                }
+              : {}),
           },
-          ...(rerankConfig?.enabled
-            ? {
-                rerank: {
-                  enabled: true,
-                  mode: rerankConfig.mode ?? "lexical",
-                  window: Math.min(rerankConfig.top_n ?? 10, fused.length),
-                },
-              }
-            : {}),
-        },
+        });
+      }
+      // Every provider settled empty before the deadline: return the explicit
+      // zero-result answer instead of falling through and re-attempting them.
+      const emptyFinalized = await finalizeResults("none", [], { policy: false, reorder: false, kb: false });
+      return finalizeResponse({
+        slug: "none",
+        results: [],
+        elapsed: Date.now() - started,
+        finalized: emptyFinalized,
+        directionBlock: direction(chain),
+        processing: processingForUrls([], 0),
+        ignoredParamsOverride: [],
+        fallbackUsed: fanout.length > 1,
+        includeProviderMeta: false,
+        extraMeta: { task_type: taskType, no_results: true, attempts: attemptTrail },
       });
+    } finally {
+      for (const slug of fanout) controllers.delete(slug);
     }
   }
 
@@ -993,7 +1153,6 @@ export async function doWebSearch(
         languageChain: chain,
         processing: processingForUrls(deepMeta.results.map((result) => result.url), finalized.collapsedCount),
         rescued,
-        showAttempts: slug !== primarySlug,
         extraMeta: { deep: true, pages_read: deepMeta.pages_read },
       });
     }
@@ -1006,9 +1165,35 @@ export async function doWebSearch(
       directionBlock: direction(chain),
       languageChain: chain,
       rescued,
-      showAttempts: slug !== primarySlug,
     });
   };
+
+  // REQ-020a: an explicit provider is never hedged. A usable explicit provider
+  // is attempted alone first, then the remaining chain runs sequentially; an
+  // enabled-but-unusable one already recorded its trail entry and the fallback
+  // chain runs sequentially.
+  if (preferredProvider) {
+    try {
+      if (explicitPrimary) {
+        noteAttempted(explicitPrimary);
+        const r = await attempt(explicitPrimary, controllerFor(explicitPrimary).signal);
+        if (r) return buildSuccess(r.slug, r.filtered, r.elapsed);
+        for (const slug of chain.slice(1)) {
+          noteAttempted(slug);
+          const fr = await attempt(slug, controllerFor(slug).signal);
+          if (fr) return buildSuccess(fr.slug, fr.filtered, fr.elapsed);
+        }
+      } else {
+        for (const slug of chain) {
+          noteAttempted(slug);
+          const r = await attempt(slug);
+          if (r) return buildSuccess(r.slug, r.filtered, r.elapsed);
+        }
+      }
+    } finally {
+      for (const slug of chain) controllers.delete(slug);
+    }
+  }
 
   // REQ-020a / D-072: an academic query fans out to the bounded scholarly trio
   // in parallel and merges by identifier before the shared filter stage. A
@@ -1045,41 +1230,51 @@ export async function doWebSearch(
     }
   }
 
-  if (hedgeEnabled && chain.length > 1) {
-    // REQ-031 (hedged dispatch): run the primary alone for its hedge window;
-    // if it has not answered by then (or fails), race the remaining providers
-    // and take the first non-empty success, bounding worst-case latency.
-    const hedgeDelay = computeHedgeDelay(latency.avg(primarySlug), { minMs: hedgeMinMs, maxMs: hedgeMaxMs });
+  if (!preferredProvider) {
+    if (hedgeEnabled && chain.length > 1) {
+      // REQ-031 (hedged dispatch): run the primary alone for its hedge window;
+      // if it has not answered by then (or fails), race the remaining providers
+      // and take the first non-empty success, bounding worst-case latency.
+      const hedgeDelay = computeHedgeDelay(latency.avg(primarySlug), { minMs: hedgeMinMs, maxMs: hedgeMaxMs });
 
-    // REQ-031b: one cancellation handle per provider, so the race aborts the
-    // losers the moment it settles.
-    const controllers = new Map(chain.map((slug) => [slug, new AbortController()]));
-    const signalFor = (slug: string): AbortSignal => controllers.get(slug)!.signal;
+      // REQ-031b: one cancellation handle per provider, so the race aborts the
+      // losers the moment it settles.
+      for (const slug of chain) controllerFor(slug);
+      const signalFor = (slug: string): AbortSignal => controllerFor(slug).signal;
+      try {
+        const primaryPromise = attempt(primarySlug, signalFor(primarySlug));
+        const primaryOutcome = await raceWithDeadline(primaryPromise, hedgeDelay);
 
-    const primaryPromise = attempt(primarySlug, signalFor(primarySlug));
-    const primaryOutcome = await raceWithDeadline(primaryPromise, hedgeDelay);
+        if (primaryOutcome.settled && primaryOutcome.value !== null) {
+          return buildSuccess(primaryOutcome.value.slug, primaryOutcome.value.filtered, primaryOutcome.value.elapsed);
+        }
 
-    if (primaryOutcome.settled && primaryOutcome.value !== null) {
-      return buildSuccess(primaryOutcome.value.slug, primaryOutcome.value.filtered, primaryOutcome.value.elapsed);
-    }
-
-    try {
-      const winner = await raceFirstSuccess<{ slug: string; filtered: SearchResult[]; elapsed: number }>(
-        [
-          { slug: primarySlug, run: () => primaryPromise },
-          ...chain.slice(1).map((slug) => ({ slug, run: () => attempt(slug, signalFor(slug)) })),
-        ],
-        { signals: chain.map((slug) => ({ slug, controller: controllers.get(slug)! })) },
-      );
-      return buildSuccess(winner.value.slug, winner.value.filtered, winner.value.elapsed);
-    } catch {
-      // every provider failed — fall through to the shared handling below
-    }
-  } else {
-    for (const slug of chain) {
-      const result = await attempt(slug);
-      if (result !== null) {
-        return buildSuccess(result.slug, result.filtered, result.elapsed);
+        for (const slug of chain) cancelReasons.set(slug, "hedge_lost");
+        try {
+          const winner = await raceFirstSuccess<{ slug: string; filtered: SearchResult[]; elapsed: number }>(
+            [
+              { slug: primarySlug, run: () => primaryPromise },
+              ...chain.slice(1).map((slug) => ({ slug, run: () => attempt(slug, signalFor(slug)) })),
+            ],
+            { signals: chain.map((slug) => ({ slug, controller: controllerFor(slug) })) },
+          );
+          for (const slug of chain) {
+            if (slug !== winner.value.slug) recordTrailCancelled(slug, "hedge_lost");
+          }
+          return buildSuccess(winner.value.slug, winner.value.filtered, winner.value.elapsed);
+        } catch {
+          // every provider failed — fall through to the shared handling below
+        }
+      } finally {
+        for (const slug of chain) controllers.delete(slug);
+      }
+    } else {
+      for (const slug of chain) {
+        noteAttempted(slug);
+        const result = await attempt(slug);
+        if (result !== null) {
+          return buildSuccess(result.slug, result.filtered, result.elapsed);
+        }
       }
     }
   }
@@ -1087,14 +1282,17 @@ export async function doWebSearch(
   // REQ-031: a search-capable provider that was never attempted can rescue the
   // chain — whether it ended on errors or on empty results. A keyed provider is
   // the common case when every keyless provider is blocked from this host.
-  let crossTaskAttempted: string[] = [];
   if (lastError !== null) {
     // REQ-031a: before failing a non-general_web task, retry the general_web
     // chain (minus providers already attempted) so a narrow specialized chain
     // does not fail while a broader web chain could still answer.
-    const crossTaskChain = crossTaskFallbackChain(taskType, chain, selectChain(getDispatchChain("general_web"), undefined, latency.avg));
+    const crossTaskChain = crossTaskFallbackChain(
+      taskType,
+      chain,
+      selectChain(getDispatchChain("general_web"), undefined, latency.avg)
+    ).filter((slug) => !attemptedBeforeRescue.includes(slug));
     for (const slug of crossTaskChain) {
-      crossTaskAttempted.push(slug);
+      noteAttempted(slug);
       const result = await attempt(slug);
       if (result !== null) {
         return buildSuccess(result.slug, result.filtered, result.elapsed);
@@ -1102,7 +1300,6 @@ export async function doWebSearch(
     }
   }
 
-  const attemptedBeforeRescue = [...chain, ...crossTaskAttempted];
   const hadErrorBeforeRescue = lastError !== null;
   const rescue = rescueChain(
     attemptedBeforeRescue,
@@ -1113,6 +1310,7 @@ export async function doWebSearch(
   const rescued: string[] = [];
   for (const slug of rescue) {
     rescued.push(slug);
+    noteAttempted(slug);
     const result = await attempt(slug);
     if (result !== null) {
       return buildSuccess(result.slug, result.filtered, result.elapsed, rescued);
@@ -1160,7 +1358,7 @@ export async function doWebSearch(
       chainExhaustion(chain, {
         rateLimited,
         quotaExhausted,
-        attempted: [...attemptedBeforeRescue, ...rescued],
+        attempted: [...attemptedBeforeRescue],
         attempts: attemptTrail,
       })
     )}`;

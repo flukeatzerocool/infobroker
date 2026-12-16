@@ -262,12 +262,17 @@ A measurable question — attendance, population, a date — returns a sourced
 `include_domains` narrows a search to trusted hosts, and `effort` sets the
 budget tier. When two task types are equally supported and would reach
 different providers, the tool offers both instead of guessing; re-issue with
-`task_type` to settle it.
+`task_type` to settle it. Pass `provider` to pin one source: it is attempted
+first without hedging, and another provider is tried sequentially only when it
+fails, returns nothing, times out, is cooling down, has no quota left, or is
+unusable. Responses that fall back or cancel an attempt carry `meta.attempts`
+(or `error.details.attempts` on exhaustion) naming each provider, its outcome,
+and any cancellation reason; batch responses report the trail per query.
 
-Failed providers fall back silently through a configurable chain, so you get
-results, not errors. Other tools lock you to one engine; Infobroker routes
-around failure. Have a URL? [Content Extraction](#content-extraction-read)
-turns it into clean text.
+Failed providers fall back through a configurable chain, so you get results,
+not errors, and the response states which providers were tried. Other tools
+lock you to one engine; Infobroker routes around failure. Have a URL?
+[Content Extraction](#content-extraction-read) turns it into clean text.
 
 ### Provider Intelligence — Choose the Source
 

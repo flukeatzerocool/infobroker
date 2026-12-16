@@ -2,6 +2,15 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- An explicitly requested search provider is now pinned at the head of
+  dispatch and never hedged: it gets its configured attempt first, and another
+  provider is tried sequentially only on failure, emptiness, timeout,
+  cooldown, exhausted quota, or an unusable provider. Fallback, cancellation,
+  and unusable outcomes are disclosed in `meta.attempts`,
+  `error.details.attempts`, and per-query batch metadata; cancelled attempts
+  name their reason (hedge loss, quality deadline, caller) without counting as
+  failures. (REQ-020a, REQ-031b, REQ-038a)
+
 - Knowledge-base automatic saving no longer blocks the next tool call.
   Auto-indexing now drains queued results in bounded background slices, yields
   between items, and saves each result without scanning the whole store.

@@ -347,6 +347,34 @@ export interface ToolMeta {
   query_time_ms: number;
   fallback_used: boolean;
   quota_remaining?: number;
+  attempts?: AttemptEntry[];
+}
+
+export type AttemptOutcome =
+  | "ok"
+  | "cooldown"
+  | "quota_exhausted"
+  | "empty"
+  | "content_filtered"
+  | "timeout"
+  | "rate_limited"
+  | "parse_error"
+  | "provider_unavailable"
+  | "unusable"
+  | "cancelled";
+
+export type AttemptReason =
+  | "hedge_lost"
+  | "quality_deadline"
+  | "caller"
+  | "unauthenticated"
+  | "missing_url";
+
+export interface AttemptEntry {
+  provider: string;
+  outcome: AttemptOutcome;
+  ms?: number;
+  reason?: AttemptReason;
 }
 
 /** REQ-111: one actionable state notice attached to a successful response. */

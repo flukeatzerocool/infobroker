@@ -855,3 +855,266 @@ describe("attempt records (REQ-111b)", () => {
     });
   });
 });
+
+describe("explicit provider dispatch and attempt disclosure (REQ-020a, REQ-031b)", () => {
+  interface AttemptRow {
+    provider: string;
+    outcome: string;
+    ms?: number;
+    reason?: string;
+  }
+  const attemptsOf = (payload: ToolPayload): AttemptRow[] =>
+    (payload.meta?.["attempts"] ?? payload.error?.details?.attempts ?? []) as AttemptRow[];
+
+  // @implements REQ-020a explicit-provider-first
+  test("an explicit provider slow in the hedge window is served without hedging", async () => {
+    const slow = await stub({ mode: "ok", delayMs: 250 });
+    const fast = await stub("ok");
+    const { cfg } = await setup(
+      [provider("stub_a", slow.url), provider("stub_b", fast.url)],
+      { chains: { general_web: ["stub_a", "stub_b"] }, output: { hedge_enabled: true, hedge_min_delay_ms: 20, hedge_max_delay_ms: 30 } },
+    );
+    await withServer({ env: cfg.env }, async (call) => {
+      const bBefore = fast.requests;
+      const started = Date.now();
+      const payload = await search(call, { query: "explicit slow probe", provider: "stub_a" });
+      expect(payload.status).toBe("ok");
+      expect(payload.provider).toBe("stub_a");
+      expect(fast.requests - bBefore).toBe(0);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(200);
+      // Clean first-provider explicit success omits attempts.
+      expect(payload.meta?.["attempts"]).toBeUndefined();
+    });
+  });
+
+  // @implements REQ-020a explicit-provider-first
+  test("an enabled but unusable explicit provider discloses why it was skipped", async () => {
+    const a = await stub("ok");
+    const b = await stub("ok");
+    const { cfg } = await setup(
+      [provider("stub_a", a.url), provider("stub_b", b.url, { authOptional: false })],
+      { chains: { general_web: ["stub_a", "stub_b"] }, output: { hedge_enabled: false } },
+    );
+    await withServer({ env: cfg.env }, async (call) => {
+      const bBefore = b.requests;
+      const payload = await search(call, { query: "unusable explicit probe", provider: "stub_b" });
+      expect(payload.status).toBe("ok");
+      expect(payload.provider).toBe("stub_a");
+      expect(payload.meta?.["fallback_used"]).toBe(true);
+      expect(b.requests - bBefore).toBe(0);
+      const trail = attemptsOf(payload);
+      expect(trail).toContainEqual({ provider: "stub_b", outcome: "unusable", reason: "unauthenticated" });
+      const unusable = trail.find((entry) => entry.provider === "stub_b");
+      expect("ms" in unusable!).toBe(false);
+    });
+  });
+
+  // @implements REQ-020a explicit-provider-first
+  test("explicit fallback records error, empty, timeout, content-filtered, quota, and cooldown outcomes", async () => {
+    const cases: Array<{
+      name: string;
+      mode: Parameters<typeof stub>[0];
+      expected: string;
+      setupExtra?: (cfg: HermeticConfig) => void;
+      content?: { a?: string[]; b?: string[] };
+      timeout?: boolean;
+    }> = [
+      { name: "error", mode: "error", expected: "provider_unavailable" },
+      { name: "empty", mode: "empty", expected: "empty" },
+      { name: "timeout", mode: { mode: "ok", delayMs: 250 }, expected: "timeout", timeout: true },
+      {
+        name: "content_filtered",
+        mode: { mode: "ok", urls: ["https://example.com/blog/post"] },
+        expected: "content_filtered",
+        content: { b: ["https://example.com/docs/guide"] },
+      },
+      {
+        name: "quota",
+        mode: "ok",
+        expected: "quota_exhausted",
+        setupExtra: (cfg) => seedQuota(cfg.root, "stub_a", 1),
+      },
+    ];
+    for (const scenario of cases) {
+      const a = await stub(scenario.mode);
+      const b = await stub({ mode: "ok", ...(scenario.content?.b ? { urls: scenario.content.b } : {}) });
+      const aProvider = provider("stub_a", a.url, scenario.name === "quota" ? { rateLimit: { per_day: 1 } } : {});
+      const { cfg } = await setup([aProvider, provider("stub_b", b.url)], {
+        chains: { general_web: ["stub_a", "stub_b"] },
+        output: { hedge_enabled: false },
+      });
+      scenario.setupExtra?.(cfg);
+      if (scenario.timeout) {
+        const configPath = cfg.env["INFOBROKER_CONFIG"]!;
+        const raw = JSON.parse(readFileSync(configPath, "utf-8")) as {
+          providers: Record<string, { timeout?: number }>;
+        };
+        raw.providers["stub_a"].timeout = 50;
+        writeFileSync(configPath, JSON.stringify(raw));
+      }
+      await withServer({ env: cfg.env }, async (call) => {
+        const payload = await search(call, {
+          query: `explicit ${scenario.name} probe`,
+          provider: "stub_a",
+          ...(scenario.name === "content_filtered" ? { content_type: "docs" } : {}),
+        });
+        expect(payload.status, scenario.name).toBe("ok");
+        expect(payload.provider, scenario.name).toBe("stub_b");
+        const trail = attemptsOf(payload);
+        expect(trail.find((entry) => entry.provider === "stub_a")?.outcome, scenario.name).toBe(scenario.expected);
+        expect(trail.find((entry) => entry.provider === "stub_b")?.outcome, scenario.name).toBe("ok");
+      });
+    }
+  });
+
+  // @implements REQ-020a explicit-provider-first
+  test("an explicit provider in cooldown falls back and records cooldown without a call", async () => {
+    const limited = await stub("rate_limited");
+    const ok = await stub("ok");
+    const { cfg } = await setup([provider("stub_a", limited.url), provider("stub_b", ok.url)], {
+      chains: { general_web: ["stub_a", "stub_b"] },
+      output: { hedge_enabled: false },
+    });
+    await withServer({ env: cfg.env }, async (call) => {
+      const first = await search(call, { query: "prime cooldown" });
+      expect(first.status).toBe("ok");
+      expect(first.provider).toBe("stub_b");
+      const before = limited.requests;
+      const second = await search(call, { query: "explicit cooldown", provider: "stub_a" });
+      expect(second.status).toBe("ok");
+      expect(second.provider).toBe("stub_b");
+      expect(limited.requests).toBe(before);
+      expect(attemptsOf(second)).toContainEqual({ provider: "stub_a", outcome: "cooldown" });
+    });
+  });
+
+  // @implements REQ-020a explicit-provider-first
+  test("parallel explicit requests are all served by the explicit provider", async () => {
+    const a = await stub({ mode: "ok", delayMs: 20 });
+    const b = await stub("ok");
+    const { cfg } = await setup([provider("stub_a", a.url), provider("stub_b", b.url)], {
+      chains: { general_web: ["stub_a", "stub_b"] },
+      output: { hedge_enabled: true, hedge_min_delay_ms: 1, hedge_max_delay_ms: 2 },
+    });
+    await withServer({ env: cfg.env }, async (call) => {
+      const bBefore = b.requests;
+      const payloads = await Promise.all(
+        [1, 2, 3].map((i) => search(call, { query: `parallel explicit ${i}`, provider: "stub_a" }))
+      );
+      expect(payloads.every((payload) => payload.status === "ok" && payload.provider === "stub_a")).toBe(true);
+      expect(b.requests - bBefore).toBe(0);
+    });
+  });
+
+  // @implements REQ-020a explicit-provider-first
+  test("explicit head survives a fallback depth of one and a configured reserve tier", async () => {
+    const a = await stub("ok");
+    const b = await stub("ok");
+    const r = await stub("ok");
+    const { cfg } = await setup(
+      [provider("stub_a", a.url), provider("stub_b", b.url), provider("stub_res", r.url, { dispatch: false })],
+      { chains: { general_web: ["stub_a", "stub_b"] }, output: { fallback_depth: 1, hedge_enabled: false } },
+    );
+    const configPath = cfg.env["INFOBROKER_CONFIG"]!;
+    const raw = JSON.parse(readFileSync(configPath, "utf-8")) as { reserve?: string[] };
+    raw.reserve = ["stub_res"];
+    writeFileSync(configPath, JSON.stringify(raw));
+    await withServer({ env: cfg.env }, async (call) => {
+      const aBefore = a.requests;
+      const payload = await search(call, { query: "explicit depth probe", provider: "stub_b" });
+      expect(payload.status).toBe("ok");
+      expect(payload.provider).toBe("stub_b");
+      expect(a.requests).toBe(aBefore);
+    });
+  });
+
+  // @implements REQ-020a explicit-provider-first
+  test("panic selection never moves an explicit open head", async () => {
+    const a = await stub("rate_limited");
+    const b = await stub("rate_limited");
+    const { cfg } = await setup([provider("stub_a", a.url), provider("stub_b", b.url)], {
+      chains: { general_web: ["stub_a", "stub_b"] },
+      output: { hedge_enabled: false },
+    });
+    await withServer({ env: cfg.env }, async (call) => {
+      const first = await search(call, { query: "open all circuits" });
+      expect(first.status).toBe("error");
+      const bBefore = b.requests;
+      const aBefore = a.requests;
+      const second = await search(call, { query: "explicit panic head", provider: "stub_b" });
+      expect(second.status).toBe("error");
+      expect(b.requests).toBe(bBefore);
+      expect(a.requests).toBe(aBefore + 1);
+      const trail = attemptsOf(second);
+      expect(trail[0]).toMatchObject({ provider: "stub_b", outcome: "cooldown" });
+      expect(trail.map((entry) => entry.provider)).toEqual(["stub_b", "stub_a"]);
+    });
+  });
+
+  // @implements REQ-031b cancellation-disclosed
+  test("hedge loser is disclosed as cancelled with hedge_lost without failing the response", async () => {
+    const slow = await stub({ mode: "ok", delayMs: 800 });
+    const fast = await stub("ok");
+    const { cfg } = await setup([provider("stub_a", slow.url), provider("stub_b", fast.url)], {
+      chains: { general_web: ["stub_a", "stub_b"] },
+      output: { hedge_enabled: true, hedge_min_delay_ms: 30, hedge_max_delay_ms: 40 },
+    });
+    await withServer({ env: cfg.env }, async (call) => {
+      const payload = await search(call, { query: "hedge disclosure probe" });
+      expect(payload.status).toBe("ok");
+      expect(payload.provider).toBe("stub_b");
+      expect(await waitForAborts(slow, 1)).toBe(1);
+      const trail = attemptsOf(payload);
+      expect(trail).toContainEqual(expect.objectContaining({ provider: "stub_b", outcome: "ok" }));
+      const cancelled = trail.find((entry) => entry.provider === "stub_a");
+      expect(cancelled).toMatchObject({ outcome: "cancelled", reason: "hedge_lost" });
+      expect(typeof cancelled?.ms).toBe("number");
+    });
+  });
+
+  // @implements REQ-031b cancellation-disclosed
+  test("a cancelled attempt before dispatch omits ms and records no failure", async () => {
+    const slow = await stub({ mode: "ok", delayMs: 80 });
+    const throttled = await stub("ok");
+    const { cfg } = await setup(
+      [
+        provider("stub_a", slow.url),
+        provider("stub_b", throttled.url, { rateLimit: { per_second: 1 } }),
+      ],
+      {
+        chains: { general_web: ["stub_a", "stub_b"] },
+        output: { hedge_enabled: true, hedge_min_delay_ms: 10, hedge_max_delay_ms: 20 },
+      },
+    );
+    await withServer({ env: cfg.env }, async (call) => {
+      const prime = await search(call, { query: "prime throttle", provider: "stub_b" });
+      expect(prime.status).toBe("ok");
+      const before = throttled.requests;
+      const payload = await search(call, { query: "cancelled before dispatch" });
+      expect(payload.status).toBe("ok");
+      expect(payload.provider).toBe("stub_a");
+      expect(throttled.requests).toBe(before);
+      const cancelled = attemptsOf(payload).find((entry) => entry.provider === "stub_b");
+      expect(cancelled).toMatchObject({ outcome: "cancelled", reason: "hedge_lost" });
+      expect("ms" in cancelled!).toBe(false);
+    });
+  });
+
+  // @implements REQ-031b cancellation-disclosed
+  test("quality deadline cancels unsettled providers and includes attempts in the error", async () => {
+    const a = await stub({ mode: "ok", delayMs: 300 });
+    const b = await stub({ mode: "ok", delayMs: 300 });
+    const { cfg } = await setup([provider("stub_a", a.url), provider("stub_b", b.url)], {
+      chains: { general_web: ["stub_a", "stub_b"] },
+      quality: { enabled: true, max_latency_ms: 40, fuse_providers: 2 },
+    });
+    await withServer({ env: cfg.env }, async (call) => {
+      const payload = await search(call, { query: "quality deadline probe", priority: "quality" });
+      expect(payload.status).toBe("error");
+      expect(payload.error?.code).toBe("quality_latency_exceeded");
+      const trail = attemptsOf(payload);
+      expect(trail).toHaveLength(2);
+      expect(trail.every((entry) => entry.outcome === "cancelled" && entry.reason === "quality_deadline")).toBe(true);
+    });
+  });
+});
