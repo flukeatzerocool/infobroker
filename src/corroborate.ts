@@ -1,7 +1,13 @@
 // @implements REQ-026 REQ-026a REQ-026b REQ-026c REQ-026d REQ-026e REQ-026g REQ-026h REQ-026k REQ-121 REQ-122 REQ-123
 import type { SearchResult, CorroborationResult, CorroborationFinding, CorroborationSource } from "./types.js";
 import { PROVIDERS, resolveProvider } from "./providers/index.js";
-import { getConfig, getActiveProviders, getDispatchChain, providerUsable } from "./config.js";
+import {
+  getConfig,
+  getActiveProviders,
+  getDispatchChain,
+  providerUsable,
+  providerUnusableReason,
+} from "./config.js";
 import { throttle } from "./rate-limiter.js";
 import { checkQuota, increment } from "./quota.js";
 import { retryWithBackoff } from "./retry.js";
@@ -28,6 +34,14 @@ import { claimsConflict, locateSupport, supportVerdict, type SupportVerdict } fr
 import { readModality } from "./modality.js";
 import { withTimeout } from "./lib/timeout.js";
 import { judgeSupport } from "./support-judge.js";
+import {
+  AttemptSink,
+  boundAttemptTrail,
+  buildNoResultsMeta,
+  classifyAttemptError,
+  skipAttempt,
+  type AttemptEntry,
+} from "./diagnostic-contract.js";
 import { getDomain } from "tldts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -886,6 +900,12 @@ export async function corroborate(
     secondaryOnlyCap: config.corroboration.calibration?.secondary_only_cap ?? DEFAULT_SECONDARY_CAP,
   };
   const searchers = options.searchers ?? SEARCHERS;
+  const attemptSink = new AttemptSink();
+  const withScope = (entry: AttemptEntry, query: string, claimIndex?: number): AttemptEntry => ({
+    ...entry,
+    query,
+    ...(claimIndex !== undefined ? { claim_index: claimIndex } : {}),
+  });
 
   if (callerClaims.length === 0) {
     return {
@@ -896,6 +916,8 @@ export async function corroborate(
       providers_used: [],
       total_sources: 0,
       corroboration: "partial",
+      attempts: [],
+      no_results_reason: "no_evidence",
       ...(isBatch ? { batch: true as const } : {}),
     };
   }
@@ -907,11 +929,27 @@ export async function corroborate(
   // broad pass is capped to first_pass_max_providers (highest priority first);
   // the remaining pool stays available for gap refinement.
   const requestedProviders = options.providers;
-  const providerList = requestedProviders
-    ? requestedProviders.filter((slug) => providerOperational(slug, config))
-    : getActiveProviders()
-        .filter(([slug]) => providerOperational(slug, config))
-        .map(([slug]) => slug);
+  let providerList: string[];
+  if (requestedProviders) {
+    providerList = [];
+    for (const slug of requestedProviders) {
+      if (providerOperational(slug, config)) {
+        providerList.push(slug);
+        continue;
+      }
+      const provider = config.providers[slug];
+      const reason = !provider
+        ? "unconfigured"
+        : !provider.enabled
+          ? "disabled"
+          : (providerUnusableReason(slug, config) ?? "unauthenticated");
+      attemptSink.record(skipAttempt(slug, "unusable", reason));
+    }
+  } else {
+    providerList = getActiveProviders()
+      .filter(([slug]) => providerOperational(slug, config))
+      .map(([slug]) => slug);
+  }
   // REQ-015/REQ-104: a caller-supplied list is subject to the same rule as the
   // default pool. When nothing survives, say so rather than reporting an empty
   // corroboration as if the providers had simply returned nothing.
@@ -919,7 +957,14 @@ export async function corroborate(
     throw new UnusableProviderError([...new Set(requestedProviders)]);
   }
   const pool = applyPriority(providerList, options.priority, options.latency);
-  const availableProviders = pool.filter((p) => resolveSearcher(p, searchers));
+  const availableProviders: string[] = [];
+  for (const slug of pool) {
+    if (resolveSearcher(slug, searchers)) {
+      availableProviders.push(slug);
+    } else {
+      attemptSink.record(skipAttempt(slug, "unusable", "no_search"));
+    }
+  }
 
   if (availableProviders.length === 0) {
     return {
@@ -930,6 +975,8 @@ export async function corroborate(
       providers_used: [],
       total_sources: 0,
       corroboration: "partial",
+      attempts: boundAttemptTrail(attemptSink.entries()),
+      ...buildNoResultsMeta({ empty: true, reason: "no_active_providers" }),
     };
   }
 
@@ -1024,16 +1071,28 @@ export async function corroborate(
 
       for (const passQuery of firstPassQueries) {
         if (totalCalls >= maxCalls) break;
+        const claimIndex = isBatch ? callerClaims.indexOf(passQuery) : undefined;
         for (let i = 0; i < firstPassSlugs.length; i += FIRST_PASS_CONCURRENCY) {
           const batch = firstPassSlugs.slice(i, i + FIRST_PASS_CONCURRENCY);
           const searchPromises = batch.map(async (slug) => {
             const q = checkQuota(slug, config.providers[slug]?.rate_limit);
-            if (q.exhausted) return null;
+            if (q.exhausted) {
+              attemptSink.record(
+                withScope(skipAttempt(slug, "quota_exhausted"), passQuery, claimIndex),
+              );
+              return null;
+            }
             const searcher = resolveSearcher(slug, searchers);
-            if (!searcher) return null;
+            if (!searcher) {
+              attemptSink.record(
+                withScope(skipAttempt(slug, "unusable", "no_search"), passQuery, claimIndex),
+              );
+              return null;
+            }
             // Reserve before dispatch: the slot is spent even when the attempt
             // throws, and the reservation is synchronous.
             if (!tryReserveCall()) return null;
+            const attemptStarted = Date.now();
             try {
               // REQ-030: each attempt is throttled, retries included.
               const attemptSearch = async () => {
@@ -1041,8 +1100,26 @@ export async function corroborate(
                 return timedSearch(searcher, passQuery, { max_results: firstPassMaxResults }, config.providers[slug]?.timeout)();
               };
               const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
+              attemptSink.record(
+                withScope(
+                  {
+                    provider: slug,
+                    outcome: results.length > 0 ? "ok" : "empty",
+                    ms: Date.now() - attemptStarted,
+                  },
+                  passQuery,
+                  claimIndex,
+                ),
+              );
               return { slug, results };
-            } catch {
+            } catch (e) {
+              attemptSink.record(
+                withScope(
+                  { ...classifyAttemptError(e, slug), ms: Date.now() - attemptStarted },
+                  passQuery,
+                  claimIndex,
+                ),
+              );
               return null;
             }
           });
@@ -1087,19 +1164,43 @@ export async function corroborate(
       const settled = await Promise.allSettled(
         gapTasks.map(async ({ slug, refinedQuery }) => {
           const searcher = resolveSearcher(slug, searchers);
-          if (!searcher) throw new Error(`No searcher for ${slug}`);
-          // REQ-030: each attempt is throttled, retries included.
-          const attemptSearch = async () => {
-            await throttle(slug);
-            return timedSearch(searcher, refinedQuery, { max_results: 3 }, config.providers[slug]?.timeout)();
-          };
-          const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
-          return { slug, results };
+          if (!searcher) {
+            attemptSink.record(withScope(skipAttempt(slug, "unusable", "no_search"), refinedQuery));
+            return null;
+          }
+          const attemptStarted = Date.now();
+          try {
+            // REQ-030: each attempt is throttled, retries included.
+            const attemptSearch = async () => {
+              await throttle(slug);
+              return timedSearch(searcher, refinedQuery, { max_results: 3 }, config.providers[slug]?.timeout)();
+            };
+            const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
+            attemptSink.record(
+              withScope(
+                {
+                  provider: slug,
+                  outcome: results.length > 0 ? "ok" : "empty",
+                  ms: Date.now() - attemptStarted,
+                },
+                refinedQuery,
+              ),
+            );
+            return { slug, results };
+          } catch (e) {
+            attemptSink.record(
+              withScope(
+                { ...classifyAttemptError(e, slug), ms: Date.now() - attemptStarted },
+                refinedQuery,
+              ),
+            );
+            return null;
+          }
         })
       );
 
       for (const result of settled) {
-        if (result.status === "fulfilled") {
+        if (result.status === "fulfilled" && result.value) {
           const { slug, results } = result.value;
           providersUsed.add(slug);
           increment(slug, config.providers[slug]?.rate_limit);
@@ -1177,13 +1278,18 @@ export async function corroborate(
     }
   }
 
+  const finalFindings = annotateAnalysis(condensed, confidenceThreshold);
   return {
-    findings: annotateAnalysis(condensed, confidenceThreshold),
+    findings: finalFindings,
     agreement_map: agreementMap,
     synthesis,
     iteration_count: iteration,
     providers_used: [...providersUsed],
     total_sources: condensed.reduce((sum, f) => sum + f.sources.length, 0),
+    attempts: boundAttemptTrail(attemptSink.entries()),
+    ...(finalFindings.length === 0
+      ? buildNoResultsMeta({ empty: true, reason: "no_evidence" })
+      : {}),
     ...(isBatch ? { batch: true as const, duplicate_claims: duplicateClaims } : {}),
     corroboration:
       condensed.length > 0 && condensed.every((f) => f.confidence >= confidenceThreshold)

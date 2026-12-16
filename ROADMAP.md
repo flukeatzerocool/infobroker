@@ -14,17 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 4 — Attempt trails and empty reasons for citations and claim checking
-
-- Derive citation and corroboration attempt trails through the shared
-  vocabulary, preserve legacy fields, expose empty and error reasons, bound and
-  sanitize entries, and add handler tests plus spec, README, and CHANGELOG
-  updates.
-
-**Trigger:** starts after Increment 3; closes when Increment 4 is committed and
-targeted cite/corroborate/handler tests, typecheck, validate-spec,
-validate-readme, and check-intent-citations pass.
-
 ## Increment 5 — Remaining empty-result contract and cross-tool contract suite
 
 - Add empty-result reasons to manage_kb search/list/claims and

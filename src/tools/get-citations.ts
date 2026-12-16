@@ -6,6 +6,7 @@ import { envelopeOutputSchema } from "../output-schema.js";
 import { err } from "../error-envelope.js";
 import { json } from "../tool-responses.js";
 import { searchCitations } from "../cite.js";
+import { buildNoResultsMeta } from "../diagnostic-contract.js";
 import type { ToolContext } from "../tool-registration.js";
 const GET_CITATIONS_INPUT = z.object({
       query: z.string().describe("Search query"),
@@ -56,7 +57,11 @@ export function registerGetCitations(ctx: ToolContext): void {
                     "all_providers_exhausted",
                     `Citation chain exhausted: ${summary}`,
                     "Retry later or check provider configuration; inspect_providers reports per-provider state",
-                    { providers: report.providers, exhausted_chain: attempted }
+                    {
+                      providers: report.providers,
+                      exhausted_chain: attempted,
+                      ...(report.attempts.length > 0 ? { attempts: report.attempts } : {}),
+                    }
                   )
                 )}`,
               },
@@ -67,12 +72,19 @@ export function registerGetCitations(ctx: ToolContext): void {
           query_time_ms: report.elapsedMs,
           deduped: report.deduped,
           providers: report.providers,
+          ...(report.attempts.length > 0 ? { attempts: report.attempts } : {}),
           ...(report.citations.length === 0
             ? {
                 no_results: true,
                 diagnostic: `No references matched: ${report.providers
                   .map((p) => `${p.slug}=${p.status}`)
                   .join(", ")}`,
+                ...buildNoResultsMeta({
+                  empty: true,
+                  reason:
+                    report.providers.length > 0 ? "all_providers_empty" : "no_active_providers",
+                  attempts: report.attempts,
+                }),
               }
             : {}),
         };

@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import { BotChallengeError, ParseError, RetryableError } from "./retry.js";
 import { TimeoutError } from "./lib/timeout.js";
 import {
+  ATTEMPT_TEXT_MAX_CHARS,
+  ATTEMPT_TRAIL_MAX_ENTRIES,
   AttemptSink,
+  boundAttemptTrail,
   buildNoResultsMeta,
   canonicalAttemptSequence,
   classifyAttemptError,
@@ -142,6 +145,66 @@ describe("skipAttempt (REQ-141)", () => {
     expect(skipAttempt("stub_a", "unusable", "unconfigured").reason).toBe("unconfigured");
     expect(skipAttempt("stub_a", "unusable", "no_search").reason).toBe("no_search");
     expect(skipAttempt("stub_a", "unusable")).toEqual({ provider: "stub_a", outcome: "unusable" });
+  });
+});
+
+describe("boundAttemptTrail (REQ-141)", () => {
+  it("caps 70 entries to the first 64 in order with fresh array and object copies", () => {
+    const entries: AttemptEntry[] = Array.from({ length: 70 }, (_, i) => ({
+      provider: `stub_${i}`,
+      outcome: "ok",
+      ms: i,
+    }));
+    const bounded = boundAttemptTrail(entries);
+
+    expect(ATTEMPT_TRAIL_MAX_ENTRIES).toBe(64);
+    expect(bounded).toHaveLength(64);
+    expect(bounded.map((entry) => entry.provider)).toEqual(
+      Array.from({ length: 64 }, (_, i) => `stub_${i}`),
+    );
+    expect(bounded).not.toBe(entries);
+    expect(bounded[0]).not.toBe(entries[0]);
+    bounded[0]!.detail = "mutated";
+    expect(entries[0]!.detail).toBeUndefined();
+  });
+
+  it("sanitizes detail, keeps path redaction and credential masking, and caps text at 240 characters", () => {
+    const rawDetail = `failed to read /home/alice/private/config.json with key sk-abcdefghijklmnop ${"x".repeat(400)}`;
+    const [entry] = boundAttemptTrail([
+      { provider: "stub_a", outcome: "provider_unavailable", detail: rawDetail, ms: 7, reason: "disabled", claim_index: 2 },
+    ]);
+
+    expect(ATTEMPT_TEXT_MAX_CHARS).toBe(240);
+    expect(entry!.detail).toContain("<path>");
+    expect(entry!.detail).toContain("<redacted>");
+    expect(entry!.detail).not.toContain("/home/alice");
+    expect(entry!.detail).not.toContain("sk-abcdefghijklmnop");
+    expect(entry!.detail).toHaveLength(240);
+    expect(entry!.detail?.endsWith("…")).toBe(true);
+    expect(entry!.ms).toBe(7);
+    expect(entry!.reason).toBe("disabled");
+    expect(entry!.claim_index).toBe(2);
+  });
+
+  it("caps a long query scope at 240 characters with a trailing ellipsis", () => {
+    const longQuery = "q".repeat(300);
+    const [entry] = boundAttemptTrail([
+      { provider: "stub_a", outcome: "empty", query: longQuery },
+    ]);
+
+    expect(entry!.query).toHaveLength(240);
+    expect(entry!.query?.endsWith("…")).toBe(true);
+    expect(entry!.query?.slice(0, -1)).toBe("q".repeat(239));
+  });
+
+  it("omits empty and whitespace-only detail", () => {
+    const bounded = boundAttemptTrail([
+      { provider: "stub_a", outcome: "unusable", detail: "" },
+      { provider: "stub_b", outcome: "unusable", detail: "   \n\t " },
+    ]);
+
+    expect(bounded[0]).not.toHaveProperty("detail");
+    expect(bounded[1]).not.toHaveProperty("detail");
   });
 });
 

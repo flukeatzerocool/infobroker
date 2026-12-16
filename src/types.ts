@@ -1,6 +1,6 @@
 // @implements REQ-001 REQ-003 REQ-060 REQ-060a REQ-060b REQ-060c REQ-060d REQ-064 REQ-065 REQ-066 REQ-067 REQ-070 REQ-074 REQ-075 REQ-076 REQ-084 REQ-085 REQ-110 REQ-060i REQ-111 REQ-026j
 import type { SupportVerdict } from "./span.js";
-import type { AttemptEntry } from "./diagnostic-contract.js";
+import type { AttemptEntry, NoResultsReason } from "./diagnostic-contract.js";
 
 export type { AttemptEntry, AttemptOutcome, AttemptReason, NoResultsReason } from "./diagnostic-contract.js";
 
@@ -645,6 +645,8 @@ export interface CorroborationResult {
   batch?: boolean;
   /** Identical claims collapsed during batch seeding (REQ-026g). */
   duplicate_claims?: number;
+  attempts?: AttemptEntry[];
+  no_results_reason?: NoResultsReason;
   provenance?: CorroborationProvenance;
 }
 

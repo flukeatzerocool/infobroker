@@ -104,6 +104,11 @@ export function registerVerifyClaims(ctx: ToolContext): void {
         if (compactMode(getConfig())) {
           delete result.provenance;
         }
+        const { attempts, no_results_reason, ...resultFields } = result;
+        const meta = {
+          ...(attempts && attempts.length > 0 ? { attempts } : {}),
+          ...(no_results_reason ? { no_results_reason } : {}),
+        };
         // REQ-001: every tool body carries status/provider/results. The
         // corroboration fields (findings, agreement_map, synthesis, ...) are
         // preserved alongside the envelope for back-compatibility.
@@ -111,7 +116,13 @@ export function registerVerifyClaims(ctx: ToolContext): void {
           content: [
             {
               type: "text" as const,
-              text: `[OK] ${json({ status: "ok", provider: "corroborate", results: result.findings, ...result })}`,
+              text: `[OK] ${json({
+                status: "ok",
+                provider: "corroborate",
+                results: resultFields.findings,
+                ...resultFields,
+                ...(Object.keys(meta).length > 0 ? { meta } : {}),
+              })}`,
             },
           ],
         };

@@ -2,6 +2,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- `get_citations` and `verify_claims` now derive bounded, sanitized provider
+  attempt trails through the shared diagnostic vocabulary, preserve legacy
+  citation provider/error details and corroboration fields, expose citation and
+  claim-checking `no_results_reason`, and retain diagnostics under compact
+  output. (REQ-026, REQ-027a, REQ-141)
+
 - `fetch_page` now pins an explicit `renderer` across the ordinary fetch and
   DOI or archive fallback, discloses attempted renderers and cancelled losers
   in `meta.attempts` on success and `error.details.attempts` on failure, and

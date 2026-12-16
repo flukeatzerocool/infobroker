@@ -41,6 +41,34 @@ export interface AttemptEntry {
   claim_index?: number;
 }
 
+export const ATTEMPT_TRAIL_MAX_ENTRIES = 64;
+export const ATTEMPT_TEXT_MAX_CHARS = 240;
+
+function boundText(value: string): string {
+  return value.length > ATTEMPT_TEXT_MAX_CHARS
+    ? `${value.slice(0, ATTEMPT_TEXT_MAX_CHARS - 1)}…`
+    : value;
+}
+
+/**
+ * Bound and sanitize an attempt trail without mutating the input. Entries are
+ * capped at 64 in insertion order, each detail is sanitized and trimmed
+ * (dropped when empty), and detail plus query scope are capped at 240
+ * characters with a trailing ellipsis. Every returned entry is a fresh copy.
+ */
+export function boundAttemptTrail(entries: readonly AttemptEntry[]): AttemptEntry[] {
+  return entries.slice(0, ATTEMPT_TRAIL_MAX_ENTRIES).map((entry) => {
+    const copy: AttemptEntry = { ...entry };
+    if (copy.detail !== undefined) {
+      const detail = boundText(sanitizeErrorMessage(copy.detail).trim());
+      if (detail.length > 0) copy.detail = detail;
+      else delete copy.detail;
+    }
+    if (copy.query !== undefined) copy.query = boundText(copy.query);
+    return copy;
+  });
+}
+
 export type NoResultsReason =
   | "all_providers_empty"
   | "ambiguous_requirements"

@@ -1,4 +1,4 @@
-// @implements REQ-026 REQ-026a REQ-026b REQ-026c REQ-026d REQ-026e REQ-026f REQ-026i REQ-109 REQ-011
+// @implements REQ-026 REQ-026a REQ-026b REQ-026c REQ-026d REQ-026e REQ-026f REQ-026i REQ-109 REQ-011 REQ-141
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { SearchResult } from "../src/types.js";
 
@@ -17,6 +17,18 @@ vi.mock("../src/config.js", () => ({
     }
     return true;
   },
+  providerUnusableReason: (slug: string, config: any) => {
+    const p = config?.providers?.[slug];
+    if (!p || !p.enabled) return null;
+    if (p.url_env && !process.env[p.url_env]) return "missing_url";
+    if (p.auth_env) {
+      const pool = p.auth_env.endsWith("_API_KEY") ? `${p.auth_env}S` : `${p.auth_env}_POOL`;
+      if (!process.env[p.auth_env] && !process.env[pool]) {
+        return p.auth_optional === true ? null : "unauthenticated";
+      }
+    }
+    return null;
+  },
 }));
 
 vi.mock("../src/rate-limiter.js", () => ({
@@ -28,9 +40,13 @@ vi.mock("../src/quota.js", () => ({
   increment: vi.fn(),
 }));
 
-vi.mock("../src/retry.js", () => ({
-  retryWithBackoff: vi.fn(),
-}));
+vi.mock("../src/retry.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/retry.js")>();
+  return {
+    ...actual,
+    retryWithBackoff: vi.fn(),
+  };
+});
 
 vi.mock("../src/kb.js", () => ({
   isKbConfigured: vi.fn(),
@@ -44,6 +60,7 @@ vi.mock("../src/preservation.js", () => ({
 
 vi.mock("../src/providers/index.js", () => ({
   PROVIDERS: {} as Record<string, { search?: (query: string, opts?: { max_results?: number }) => Promise<SearchResult[]> }>,
+  resolveProvider: vi.fn(() => undefined),
 }));
 
 import { getConfig, getActiveProviders, getDispatchChain } from "../src/config.js";
@@ -2752,5 +2769,230 @@ describe("calibration wiring at the reconciliation layer (F-R5-B-3)", () => {
     // only the correction decides whether that is capped at 0.7.
     expect(run({ enabled: false, secondaryOnlyCap: 0.7 }).confidence).toBeCloseTo(0.8325);
     expect(run({ enabled: true, secondaryOnlyCap: 0.7 }).confidence).toBeCloseTo(0.7);
+  });
+});
+
+describe("attempt trails and empty reasons (REQ-026, REQ-141)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(throttle).mockResolvedValue(undefined);
+    vi.mocked(checkQuota).mockReturnValue(makeQuota());
+    vi.mocked(increment).mockReturnValue(makeQuota());
+    vi.mocked(retryWithBackoff).mockImplementation(async (fn) => (fn as () => Promise<any>)());
+    vi.mocked(isKbConfigured).mockReturnValue(false);
+    vi.mocked(kbSearch).mockReturnValue([]);
+    vi.mocked(getDispatchChain).mockReturnValue([]);
+  });
+
+  it("records ok, empty, and sanitized error attempts while preserving legacy fields", async () => {
+    mockConfig({
+      providers: {
+        okp: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 30, timeout: 10000 },
+        emptyp: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 20, timeout: 10000 },
+        errp: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 10, timeout: 10000 },
+      },
+      corroboration: { max_iterations: 1, max_http_calls: 30, confidence_threshold: 0.8, first_pass_max_providers: 5 },
+    });
+
+    const result = await corroborate("quantum computing advances", {
+      max_iterations: 1,
+      providers: ["okp", "emptyp", "errp"],
+      searchers: {
+        okp: async () => [
+          makeResult(
+            "Quantum advances",
+            "https://ok.example/1",
+            "quantum computing advances through error correction",
+          ),
+        ],
+        emptyp: async () => [],
+        errp: async () => {
+          throw new Error("failed /home/alice/private/config.json with key sk-abcdefghijklmnop");
+        },
+      },
+    });
+
+    const byProvider = new Map(result.attempts?.map((entry) => [entry.provider, entry]));
+    expect(result.attempts).toHaveLength(3);
+    expect(byProvider.get("okp")).toMatchObject({ outcome: "ok", query: "quantum computing advances" });
+    expect(typeof byProvider.get("okp")?.ms).toBe("number");
+    expect(byProvider.get("emptyp")).toMatchObject({ outcome: "empty", query: "quantum computing advances" });
+    expect(typeof byProvider.get("emptyp")?.ms).toBe("number");
+    const errEntry = byProvider.get("errp");
+    expect(errEntry).toMatchObject({
+      outcome: "provider_unavailable",
+      query: "quantum computing advances",
+    });
+    expect(typeof errEntry?.ms).toBe("number");
+    expect(errEntry?.detail).toContain("<path>");
+    expect(errEntry?.detail).toContain("<redacted>");
+    expect(errEntry?.detail).not.toContain("/home/alice");
+    expect(errEntry?.detail).not.toContain("sk-abcdefghijklmnop");
+    expect(result.providers_used).toContain("okp");
+    expect(result.providers_used).toContain("emptyp");
+    expect(result.providers_used).not.toContain("errp");
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]!.claim).toBe("quantum computing advances");
+  });
+
+  it("records quota-exhausted skips with query scope", async () => {
+    mockConfig({
+      providers: {
+        exhausted: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 20, timeout: 10000 },
+        healthy: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 10, timeout: 10000 },
+      },
+      corroboration: { max_iterations: 1, max_http_calls: 30, confidence_threshold: 0.8, first_pass_max_providers: 5 },
+    });
+    vi.mocked(checkQuota).mockImplementation((slug: string) => makeQuota(slug === "exhausted"));
+
+    const result = await corroborate("topic", {
+      max_iterations: 1,
+      providers: ["exhausted", "healthy"],
+      searchers: {
+        exhausted: async () => [makeResult("Exhausted", "https://e.example/1", "topic")],
+        healthy: async () => [makeResult("Healthy", "https://h.example/1", "topic corroboration")],
+      },
+    });
+
+    expect(result.attempts).toEqual(
+      expect.arrayContaining([
+        { provider: "exhausted", outcome: "quota_exhausted", query: "topic" },
+        expect.objectContaining({ provider: "healthy", outcome: "ok", query: "topic" }),
+      ]),
+    );
+    expect(result.providers_used).toEqual(["healthy"]);
+  });
+
+  it("scopes batch attempts by query and first claim_index", async () => {
+    mockConfig({
+      providers: {
+        wikipedia: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 20, timeout: 10000 },
+      },
+      corroboration: { max_iterations: 1, max_http_calls: 30, confidence_threshold: 0.8, first_pass_max_providers: 5 },
+    });
+
+    const result = await corroborate(["claim one", "claim two"], {
+      max_iterations: 1,
+      providers: ["wikipedia"],
+      searchers: {
+        wikipedia: async (query: string) => [
+          makeResult(
+            `Source for ${query}`,
+            `https://wiki.example/${encodeURIComponent(query)}`,
+            `${query} is supported by independent evidence.`,
+          ),
+        ],
+      },
+    });
+
+    expect(result.batch).toBe(true);
+    expect(result.findings.map((finding) => finding.claim)).toEqual(["claim one", "claim two"]);
+    expect(result.providers_used).toEqual(["wikipedia"]);
+    expect(result.attempts).toEqual([
+      expect.objectContaining({ provider: "wikipedia", outcome: "ok", query: "claim one", claim_index: 0 }),
+      expect.objectContaining({ provider: "wikipedia", outcome: "ok", query: "claim two", claim_index: 1 }),
+    ]);
+    for (const entry of result.attempts ?? []) {
+      expect(typeof entry.ms).toBe("number");
+    }
+  });
+
+  it("discloses requested unusable providers and missing searchers", async () => {
+    mockConfig({
+      providers: {
+        good: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 10, timeout: 10000 },
+        ghost: { enabled: false, capabilities: ["web_search"], rate_limit: {}, priority: 20, timeout: 10000 },
+        noauth: {
+          enabled: true,
+          capabilities: ["web_search"],
+          rate_limit: {},
+          priority: 20,
+          timeout: 10000,
+          auth_env: "INFOBROKER_NOAUTH_API_KEY",
+        },
+      },
+      corroboration: { max_iterations: 1, max_http_calls: 30, confidence_threshold: 0.8, first_pass_max_providers: 5 },
+    });
+
+    const result = await corroborate("topic", {
+      max_iterations: 1,
+      providers: ["good", "ghost", "missing", "noauth"],
+      searchers: {
+        good: async () => [makeResult("Good", "https://good.example/1", "topic corroboration")],
+      },
+    });
+
+    const byProvider = new Map(result.attempts?.map((entry) => [entry.provider, entry]));
+    expect(byProvider.get("ghost")).toEqual({
+      provider: "ghost",
+      outcome: "unusable",
+      reason: "disabled",
+    });
+    expect(byProvider.get("missing")).toEqual({
+      provider: "missing",
+      outcome: "unusable",
+      reason: "unconfigured",
+    });
+    expect(byProvider.get("noauth")).toEqual({
+      provider: "noauth",
+      outcome: "unusable",
+      reason: "unauthenticated",
+    });
+    expect(byProvider.get("good")).toMatchObject({ provider: "good", outcome: "ok", query: "topic" });
+
+    const noSearcher = await corroborate("topic", {
+      max_iterations: 1,
+      providers: ["good"],
+      searchers: {},
+    });
+    expect(noSearcher.findings).toEqual([]);
+    expect(noSearcher.attempts).toEqual([
+      { provider: "good", outcome: "unusable", reason: "no_search" },
+    ]);
+    expect(noSearcher.no_results_reason).toBe("no_active_providers");
+  });
+
+  it("reports no_evidence for all-empty and all-unattributed single queries", async () => {
+    mockConfig({
+      providers: {
+        wikipedia: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 20, timeout: 10000 },
+      },
+      corroboration: { max_iterations: 1, max_http_calls: 30, confidence_threshold: 0.8, first_pass_max_providers: 5 },
+    });
+
+    const empty = await corroborate("topic", {
+      max_iterations: 1,
+      providers: ["wikipedia"],
+      searchers: { wikipedia: async () => [] },
+    });
+    expect(empty.findings).toEqual([]);
+    expect(empty.no_results_reason).toBe("no_evidence");
+    expect(empty.attempts).toEqual([
+      expect.objectContaining({ provider: "wikipedia", outcome: "empty", query: "topic" }),
+    ]);
+
+    const unattributed = await corroborate("zxqv plorb wint", {
+      max_iterations: 1,
+      providers: ["wikipedia"],
+      searchers: {
+        wikipedia: async () => [
+          makeResult("Unrelated Page", "https://wiki.example/unrelated", "Completely unrelated words appear here."),
+        ],
+      },
+    });
+    expect(unattributed.findings).toEqual([]);
+    expect(unattributed.no_results_reason).toBe("no_evidence");
+    expect(unattributed.attempts).toEqual([
+      expect.objectContaining({ provider: "wikipedia", outcome: "ok", query: "zxqv plorb wint" }),
+    ]);
+  });
+
+  it("reports no_evidence on an empty caller-claims call", async () => {
+    mockConfig();
+    const result = await corroborate([]);
+    expect(result.findings).toEqual([]);
+    expect(result.attempts).toEqual([]);
+    expect(result.no_results_reason).toBe("no_evidence");
+    expect(result.batch).toBe(true);
   });
 });

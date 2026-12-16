@@ -4,8 +4,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { searchCitations, type Searcher } from "./cite.js";
 import type { SearchResult } from "./types.js";
-import { RetryableError } from "./retry.js";
+import { ParseError, RetryableError } from "./retry.js";
 import { throttle } from "./rate-limiter.js";
+import { TimeoutError } from "./lib/timeout.js";
 
 const h = vi.hoisted(() => ({
   config: {
@@ -363,6 +364,136 @@ describe("credential eligibility and per-attempt throttling (REQ-104, REQ-030)",
 
     expect(report.providers[0]).toMatchObject({ slug: "a", status: "skipped", reason: "no_auth" });
     expect(called).toBe(false);
+  });
+
+  it("derives shared attempt entries for ok, empty, and sanitized error rows while preserving legacy providers", async () => {
+    const report = await searchCitations("q", 8, {
+      chain: ["a", "b", "c"],
+      searchers: searchers({
+        a: async () => [result({ title: "A", url: "https://example.com/a" })],
+        b: async () => [],
+        c: async () => {
+          throw new Error("failed /home/alice/private/config.json with key sk-abcdefghijklmnop");
+        },
+      }),
+    });
+
+    expect(report.attempts).toEqual([
+      { provider: "a", outcome: "ok", ms: expect.any(Number) },
+      { provider: "b", outcome: "empty", ms: expect.any(Number) },
+      {
+        provider: "c",
+        outcome: "provider_unavailable",
+        detail: "failed <path> with key <redacted>",
+        ms: expect.any(Number),
+      },
+    ]);
+    expect(report.providers.map(({ slug, status, references }) => ({ slug, status, references }))).toEqual([
+      { slug: "a", status: "ok", references: 1 },
+      { slug: "b", status: "empty", references: 0 },
+      { slug: "c", status: "error", references: 0 },
+    ]);
+    expect(report.providers[2]!.reason).toBe("failed <path> with key <redacted>");
+  });
+
+  it("maps eligibility skips and missing searchers to shared attempt outcomes and reasons", async () => {
+    const skipReasons: Record<string, string> = {
+      a: "quota_exhausted",
+      b: "no_auth",
+      c: "cooldown",
+      d: "disabled",
+      e: "unconfigured",
+    };
+    const skipped = await searchCitations("q", 8, {
+      chain: ["a", "b", "c", "d", "e"],
+      eligibility: (slug) => skipReasons[slug] ?? null,
+      searchers: searchers({
+        a: async () => [result()],
+        b: async () => [result()],
+        c: async () => [result()],
+        d: async () => [result()],
+        e: async () => [result()],
+      }),
+    });
+
+    expect(skipped.attempts).toEqual([
+      { provider: "a", outcome: "quota_exhausted" },
+      { provider: "b", outcome: "unusable", reason: "unauthenticated" },
+      { provider: "c", outcome: "cooldown" },
+      { provider: "d", outcome: "unusable", reason: "disabled" },
+      { provider: "e", outcome: "unusable", reason: "unconfigured" },
+    ]);
+    expect(skipped.providers.map((p) => [p.status, p.reason])).toEqual([
+      ["skipped", "quota_exhausted"],
+      ["skipped", "no_auth"],
+      ["skipped", "cooldown"],
+      ["skipped", "disabled"],
+      ["skipped", "unconfigured"],
+    ]);
+
+    const missingSearcher = await searchCitations("q", 8, {
+      chain: ["a", "missing"],
+      eligibility: () => null,
+      searchers: searchers({ a: async () => [result()] }),
+    });
+    expect(missingSearcher.attempts).toEqual([
+      { provider: "a", outcome: "ok", ms: expect.any(Number) },
+      { provider: "missing", outcome: "unusable", reason: "no_search" },
+    ]);
+    expect(missingSearcher.providers[1]).toMatchObject({
+      slug: "missing",
+      status: "skipped",
+      reason: "no_search",
+    });
+  });
+
+  it("classifies timeout, rate-limit, and parse errors through the shared vocabulary", async () => {
+    for (const slug of ["a", "b", "c"]) {
+      Object.assign(h.config.providers[slug], { retry_count: 0 });
+    }
+    const report = await searchCitations("q", 8, {
+      chain: ["a", "b", "c"],
+      searchers: searchers({
+        a: async () => {
+          throw new TimeoutError("timed out");
+        },
+        b: async () => {
+          throw new RetryableError("slow down", 429);
+        },
+        c: async () => {
+          throw new ParseError("bad json");
+        },
+      }),
+    });
+
+    expect(report.attempts.map((entry) => [entry.provider, entry.outcome, entry.detail])).toEqual([
+      ["a", "timeout", "timed out"],
+      ["b", "rate_limited", "slow down"],
+      ["c", "parse_error", "bad json"],
+    ]);
+    expect(report.attempts.every((entry) => typeof entry.ms === "number")).toBe(true);
+    expect(report.providers.map((p) => p.status)).toEqual(["error", "error", "error"]);
+  });
+
+  it("bounds a 70-provider custom chain to 64 attempt entries", async () => {
+    const chain = Array.from({ length: 70 }, (_, i) => `provider_${i}`);
+    const report = await searchCitations("q", 8, {
+      chain,
+      eligibility: () => null,
+      searchers: searchers(
+        Object.fromEntries(
+          chain.map((slug) => [
+            slug,
+            async () => [result({ title: slug, url: `https://example.com/${slug}` })],
+          ]),
+        ),
+      ),
+    });
+
+    expect(report.providers).toHaveLength(70);
+    expect(report.attempts).toHaveLength(64);
+    expect(report.attempts[0]?.provider).toBe("provider_0");
+    expect(report.attempts[63]?.provider).toBe("provider_63");
   });
 
   it("throttles every attempt, including a retry", async () => {

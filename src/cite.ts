@@ -17,6 +17,13 @@ import { throttle } from "./rate-limiter.js";
 import { providerOperational } from "./corroborate.js";
 import { sanitizeErrorMessage } from "./lib/sanitize-error.js";
 import { withTimeout } from "./lib/timeout.js";
+import {
+  AttemptSink,
+  boundAttemptTrail,
+  classifyAttemptError,
+  skipAttempt,
+  type AttemptEntry,
+} from "./diagnostic-contract.js";
 
 export interface CitationResult {
   title: string;
@@ -40,6 +47,7 @@ export interface CitationProviderStatus {
 export interface CitationReport {
   citations: CitationResult[];
   providers: CitationProviderStatus[];
+  attempts: AttemptEntry[];
   deduped: number;
   /** True when no provider returned references and none answered empty. */
   allFailed: boolean;
@@ -190,19 +198,45 @@ export async function searchCitations(
   const isEligible = options.eligibility ?? defaultEligibility;
   const providers: CitationProviderStatus[] = [];
   const collected: CitationResult[] = [];
+  const sink = new AttemptSink();
   let rawCount = 0;
 
   for (const slug of chain) {
     const skipReason = isEligible(slug);
     if (skipReason) {
       providers.push({ slug, status: "skipped", references: 0, reason: skipReason });
+      switch (skipReason) {
+        case "cooldown":
+          sink.record(skipAttempt(slug, "cooldown"));
+          break;
+        case "quota_exhausted":
+          sink.record(skipAttempt(slug, "quota_exhausted"));
+          break;
+        case "disabled":
+          sink.record(skipAttempt(slug, "unusable", "disabled"));
+          break;
+        case "unconfigured":
+          sink.record(skipAttempt(slug, "unusable", "unconfigured"));
+          break;
+        case "no_auth":
+          sink.record(skipAttempt(slug, "unusable", "unauthenticated"));
+          break;
+        case "no_search":
+          sink.record(skipAttempt(slug, "unusable", "no_search"));
+          break;
+        default:
+          sink.record({ provider: slug, outcome: "unusable", detail: skipReason });
+          break;
+      }
       continue;
     }
     const searcher = options.searchers?.[slug] ?? (resolveProvider(slug)?.search as Searcher | undefined);
     if (!searcher) {
       providers.push({ slug, status: "skipped", references: 0, reason: "no_search" });
+      sink.record(skipAttempt(slug, "unusable", "no_search"));
       continue;
     }
+    const attemptStarted = Date.now();
     try {
       const providerConfig = config.providers[slug];
       // REQ-030: each attempt is throttled, retries included.
@@ -219,7 +253,13 @@ export async function searchCitations(
         status: results.length > 0 ? "ok" : "empty",
         references: results.length,
       });
+      sink.record({
+        provider: slug,
+        outcome: results.length > 0 ? "ok" : "empty",
+        ms: Date.now() - attemptStarted,
+      });
     } catch (e) {
+      const ms = Date.now() - attemptStarted;
       if (shouldCooldown(e)) {
         markCooldown(slug, cooldownDurationMs(config.output.rate_limit_cooldown_ms));
       }
@@ -229,6 +269,7 @@ export async function searchCitations(
         references: 0,
         reason: sanitizeErrorMessage(e instanceof Error ? e.message : String(e)),
       });
+      sink.record({ ...classifyAttemptError(e, slug), ms });
     }
   }
 
@@ -239,6 +280,7 @@ export async function searchCitations(
   return {
     citations: unique.slice(0, limit),
     providers,
+    attempts: boundAttemptTrail(sink.entries()),
     deduped: rawCount - unique.length,
     allFailed,
     elapsedMs: Date.now() - started,

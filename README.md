@@ -352,8 +352,11 @@ scholarly source — Crossref, OpenAlex, Semantic Scholar, arXiv, Europe PMC,
 DOAJ, and OpenAIRE — and deduplicates the results by DOI, falling back to title
 when no DOI exists. Each reference comes back as a formatted BibTeX entry with
 title, authors, year, venue, DOI, and URL, ready to paste into a manuscript.
-Provider status travels in `meta.providers`, so a thin result tells you which
-sources answered. Other tools hand you links; Infobroker hands you a
+Provider status travels in `meta.providers`, and each provider attempt is
+disclosed in `meta.attempts` with its outcome and reason (the trail also rides
+`error.details.attempts` when the chain is exhausted); compact output keeps both,
+and an empty answer names `meta.no_results_reason`. So a thin result tells you
+which sources answered. Other tools hand you links; Infobroker hands you a
 bibliography. When a claim in that bibliography matters,
 [Multi-Source Verification](#multi-source-verification-check) checks it.
 
@@ -383,7 +386,9 @@ surfaced with all perspectives. Gaps trigger refined queries that broaden to
 the rest of your providers. It also remembers: prior findings in your knowledge
 base participate before it queries the network, but a finding is confirmed only
 when its confidence clears the threshold and at least one agreeing source comes
-from outside your knowledge base. You get a structured report — confirmed,
+from outside your knowledge base. Provider attempts and any zero-result reason
+travel in `meta.attempts` and `meta.no_results_reason`, and compact output
+keeps them. You get a structured report — confirmed,
 contested, and unverified findings — with source provenance, per-source claims
 and spans, and confidence scores, and every finding names its verdict in
 `verdict_reason`. Every other search tool returns a list of links; Infobroker
