@@ -62,6 +62,13 @@
   explicitly: per-item varying fields stay per query and lift only when every
   item agrees. (REQ-079, REQ-020i, REQ-021k, REQ-141)
 
+- Knowledge-base lexical search warms its in-memory prefilter in a debounced
+  background pass over paged chunks instead of building it synchronously on
+  the first search. Warm-up yields between small batches, discards stale
+  builds when the store generation or knowledge-base epoch changes, and
+  leaves early searches on the existing full-scan fallback until the prefilter
+  is ready. (REQ-108, REQ-060a)
+
 ## 2026.12.9 — Distribution contract admits the published package
 
 - The specification no longer says the server is distributed only as a source

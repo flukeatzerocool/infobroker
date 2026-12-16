@@ -119,7 +119,7 @@ describe("SQLite knowledge base (REQ-108)", () => {
     expect(kbGet("https://example.com/pottery")?.text).toContain("updated pottery");
   });
 
-  it("returns identical results once the lexical prefilter is built", () => {
+  it("returns identical results before and after the lexical prefilter is built", () => {
     for (let i = 0; i < 40; i++) {
       kbIngest(
         `alpha beta gamma document ${i} with shared lexical terms`,

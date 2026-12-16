@@ -64,7 +64,12 @@ import { KbStoreCorruptError, KbStoreFormatError, SqliteStore, sqliteStoreFormat
 import { migrateLegacyJson } from "./kb-migrate.js";
 import { KbBackupError, KbIndexLockError, SNIPPET_SOURCE_TYPE, type KbMeta } from "./kb-store.js";
 import { originIdentity } from "./origin-identity.js";
-import { KbPrefilter } from "./kb-prefilter.js";
+import {
+  KbPrefilter,
+  PREFILTER_WARMUP_BATCH_SIZE,
+  PREFILTER_WARMUP_DEBOUNCE_MS,
+  buildPrefilterInPages,
+} from "./kb-prefilter.js";
 import { BoundedRank } from "./lib/bounded-rank.js";
 import type { KbChunkRow, SourceDocumentSummary } from "./kb-source-index.js";
 
@@ -106,6 +111,8 @@ function resetAutoIndexQueue(): void {
 
 /** REQ-066: clear the periodic maintenance interval so shutdown can complete. */
 export function stopKbMaintenance(): void {
+  stopPrefilterWarmup(true);
+  prefilter = null;
   if (maintenanceTimer) {
     clearInterval(maintenanceTimer);
     maintenanceTimer = null;
@@ -116,10 +123,15 @@ let resolvedKey: ResolvedKey | null = null;
 let lockError: { code: string; message: string; remediation: string } | null = null;
 /**
  * In-memory, capacity-bounded candidate filter for lexical search (REQ-108).
- * Built lazily from stored embeddings and discarded on any write or model
- * change; never persisted, so encrypted stores get the same behavior.
+ * Warm-up builds it in a debounced background pass from stored embeddings and
+ * discards it on any write or model change; never persisted, so encrypted
+ * stores get the same behavior.
  */
 let prefilter: KbPrefilter | null = null;
+let prefilterWarmupTimer: ReturnType<typeof setTimeout> | null = null;
+let prefilterWarmupSeq = 0;
+let prefilterWarmupInFlight = 0;
+let prefilterWarmupWaiters: Array<() => void> = [];
 const CONFIG_ERROR_CODE = "config_error";
 const TRUNC_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -154,6 +166,104 @@ let activeModel: EmbeddingModel = createModel(DEFAULT_MODEL)!;
 let modelConfiguredName: string = DEFAULT_MODEL;
 let modelAvailable = true;
 let modelBasisReady = false;
+
+function lexicalPrefilterEligible(): boolean {
+  return activeModel.name === "signed-hash-tfidf" && !activeModel.requiresFit;
+}
+
+function resolvePrefilterWarmupWaiters(): void {
+  const waiters = prefilterWarmupWaiters;
+  prefilterWarmupWaiters = [];
+  for (const resolve of waiters) resolve();
+}
+
+export function prefilterWarmupIdle(): Promise<void> {
+  if (prefilterWarmupTimer === null && prefilterWarmupInFlight === 0) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    prefilterWarmupWaiters.push(resolve);
+  });
+}
+
+export function prefilterWarmupStateForTests(): {
+  ready: boolean;
+  size: number;
+  scheduled: boolean;
+  building: boolean;
+} {
+  return {
+    ready: prefilter !== null,
+    size: prefilter?.size ?? 0,
+    scheduled: prefilterWarmupTimer !== null,
+    building: prefilterWarmupInFlight > 0,
+  };
+}
+
+function stopPrefilterWarmup(resolveWaiters: boolean): void {
+  prefilterWarmupSeq++;
+  if (prefilterWarmupTimer !== null) {
+    clearTimeout(prefilterWarmupTimer);
+    prefilterWarmupTimer = null;
+  }
+  if (resolveWaiters) resolvePrefilterWarmupWaiters();
+}
+
+async function runPrefilterWarmup(seq: number, epoch: number, store: SqliteStore): Promise<void> {
+  if (seq !== prefilterWarmupSeq || epoch !== kbEpoch || sqliteStore !== store || !lexicalPrefilterEligible()) return;
+  const generation = store.generation();
+  const isStale = (): boolean =>
+    seq !== prefilterWarmupSeq ||
+    epoch !== kbEpoch ||
+    sqliteStore !== store ||
+    !lexicalPrefilterEligible() ||
+    store.generation() !== generation;
+  try {
+    const built = await buildPrefilterInPages({
+      batchSize: PREFILTER_WARMUP_BATCH_SIZE,
+      fetchPage: (cursor, limit) => store.chunkPrefilterPage(cursor, limit),
+      isStale,
+      yieldControl: () => new Promise<void>((resolve) => setImmediate(resolve)),
+    });
+    if (built !== null && !isStale()) prefilter = built;
+  } catch {
+    // A failed warm-up leaves the prefilter unassigned; sqliteSearch keeps
+    // using the full-scan fallback, which returns identical results.
+  }
+}
+
+function schedulePrefilterWarmup(): void {
+  if (!sqliteStore || !lexicalPrefilterEligible()) return;
+  if (prefilterWarmupTimer !== null) {
+    clearTimeout(prefilterWarmupTimer);
+    prefilterWarmupTimer = null;
+  }
+  prefilterWarmupSeq++;
+  const store = sqliteStore;
+  const epoch = kbEpoch;
+  const seq = prefilterWarmupSeq;
+  prefilterWarmupTimer = setTimeout(() => {
+    prefilterWarmupTimer = null;
+    prefilterWarmupInFlight++;
+    void runPrefilterWarmup(seq, epoch, store).finally(() => {
+      prefilterWarmupInFlight--;
+      if (prefilterWarmupTimer === null && prefilterWarmupInFlight === 0) {
+        resolvePrefilterWarmupWaiters();
+      }
+    });
+  }, PREFILTER_WARMUP_DEBOUNCE_MS);
+  prefilterWarmupTimer.unref?.();
+}
+
+function invalidatePrefilter(): void {
+  prefilter = null;
+  stopPrefilterWarmup(false);
+  schedulePrefilterWarmup();
+}
+
+function ensurePrefilterWarmupScheduled(): void {
+  if (prefilter === null && prefilterWarmupTimer === null && prefilterWarmupInFlight === 0) {
+    schedulePrefilterWarmup();
+  }
+}
 
 function cloneMeta(meta: KbMeta): KbMeta {
   return {
@@ -200,7 +310,7 @@ function syncModelState(): void {
 function resetFittedBasis(): void {
   activeModel = createModel(modelConfiguredName) ?? createModel(DEFAULT_MODEL)!;
   modelBasisReady = false;
-  prefilter = null;
+  invalidatePrefilter();
 }
 
 // Re-fit a fitted model (LSA) over all stored text and re-embed every chunk so
@@ -216,7 +326,7 @@ function refitFittedModel(): number {
     sqliteStore.setMeta(nextMeta);
     activeModel = createModel(modelConfiguredName) ?? createModel(DEFAULT_MODEL)!;
     modelBasisReady = false;
-    prefilter = null;
+    invalidatePrefilter();
     return 0;
   }
   const candidate = createModel(activeModel.name) ?? createModel(DEFAULT_MODEL)!;
@@ -228,7 +338,7 @@ function refitFittedModel(): number {
   sqliteStore.replaceAllChunks(nextChunks, nextMeta);
   activeModel = candidate;
   modelBasisReady = true;
-  prefilter = null;
+  invalidatePrefilter();
   return chunks.length;
 }
 
@@ -270,7 +380,7 @@ function reconcileModel(): number {
           const next = cloneMeta(sqliteStore!.meta());
           next.model = activeModel.name;
           sqliteStore!.setMeta(next);
-          prefilter = null;
+          invalidatePrefilter();
           return n;
         })();
     sqliteStore.appendEvent(
@@ -425,6 +535,7 @@ function computeFreshnessScore(tier: string, ingestedAt: number, now: number): n
 }
 
 export function initKb(config: KbConfig): void {
+  stopPrefilterWarmup(true);
   prefilter = null;
   resetAutoIndexQueue();
   const raw = resolvePath(config.storage_path);
@@ -582,9 +693,11 @@ export function initKb(config: KbConfig): void {
       // closes stdin (REQ-066).
       maintenanceTimer.unref?.();
     }
+    schedulePrefilterWarmup();
   } catch (e) {
     sqliteStore?.close();
     sqliteStore = null;
+    stopPrefilterWarmup(true);
     prefilter = null;
     if (maintenanceTimer) {
       clearInterval(maintenanceTimer);
@@ -726,22 +839,14 @@ function sqliteSearch(
 
   // The bucket-overlap filter is sound only for the sparse lexical model.
   // LSA vectors are dense, so pruning would drop semantic-only matches.
-  const lexical = activeModel.name === "signed-hash-tfidf" && !activeModel.requiresFit;
-  if (lexical && !prefilter) {
-    const built = new KbPrefilter();
-    for (const chunk of sqliteStore.iterateChunks()) {
-      built.add(chunk);
-      collect(chunk);
-    }
-    prefilter = built;
-  } else {
-    let chunks = sqliteStore.iterateChunks();
-    if (lexical && prefilter) {
-      const candidates = prefilter.candidates(queryVec);
-      if (candidates) chunks = sqliteStore.iterateChunksByIds(candidates);
-    }
-    for (const chunk of chunks) collect(chunk);
+  const lexical = lexicalPrefilterEligible();
+  if (lexical && !prefilter) ensurePrefilterWarmupScheduled();
+  let chunks = sqliteStore.iterateChunks();
+  if (lexical && prefilter) {
+    const candidates = prefilter.candidates(queryVec);
+    if (candidates) chunks = sqliteStore.iterateChunksByIds(candidates);
   }
+  for (const chunk of chunks) collect(chunk);
 
   return ranker.values();
 }
@@ -912,11 +1017,10 @@ function sqliteIngest(
 
   if (sourceUrl) {
     sqliteStore.replaceChunks(sourceUrl, newChunks, nextMeta);
-    prefilter = null;
+    invalidatePrefilter();
   } else {
     sqliteStore.insertChunks(newChunks, nextMeta);
-    if (candidateModel.requiresFit) prefilter = null;
-    else if (prefilter) for (const chunk of newChunks) prefilter.add(chunk);
+    invalidatePrefilter();
   }
   if (candidateModel !== activeModel) activeModel = candidateModel;
   if (activeModel.requiresFit) modelBasisReady = true;
@@ -1115,7 +1219,7 @@ function sqliteDelete(collection?: string, sourceUrl?: string): number {
     nextMeta
   );
   if (remainingCount === 0) resetFittedBasis();
-  prefilter = null;
+  invalidatePrefilter();
   return removed.length;
 }
 
@@ -1624,7 +1728,7 @@ export function runMaintenance(): void {
       (matched, remaining) => metaAfterRemoval(sqliteStore!.meta(), matched, remaining)
     );
     if (removed > 0) {
-      prefilter = null;
+      invalidatePrefilter();
       if (remainingCount === 0) resetFittedBasis();
       sqliteStore.appendEvent(`Maintenance at ${new Date().toISOString()}: removed ${removed} expired chunks`);
     }

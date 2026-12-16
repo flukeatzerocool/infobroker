@@ -14,17 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 6 — Background lexical prefilter warm-up
-
-- Add paged chunk access and a debounced background lexical prefilter warm-up
-  that yields between batches, discards stale builds on generation/epoch
-  changes, lets early searches use the existing fallback without assigning the
-  prefilter, and add warm-up and heap tests plus README and CHANGELOG updates.
-
-**Trigger:** starts after Increment 5; closes when Increment 6 is committed,
-targeted prefilter/KB tests and typecheck pass, README updates, and the final
-tree check is green before the increment record closes LOOP PAUSED.
-
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`

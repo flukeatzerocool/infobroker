@@ -7,13 +7,14 @@
 // `SqliteStore.insertChunks`: `kbIngest` would pay a whole-store dedup scan per
 // document (src/kb.ts:684), which is quadratic and unrelated to the clause.
 //
-// The search case covers both read paths. A cold child's first `search` builds
-// the candidate prefilter and collects from a full scan (src/kb.ts:612-618); a
-// second search in the same process reads only the candidates through
-// `iterateChunksByIds` (:621-623). Half the documents share the query's first
-// nonzero embedding bucket, so the candidate set is a strict subset and the
-// prefilter cannot degenerate into a silent full scan
-// (src/kb-prefilter.ts:141).
+// The search case covers both read paths. Early searches on a cold child run a
+// full scan and leave the prefilter unassigned until the debounced background
+// warm-up builds it over lightweight paged rows (`chunkPrefilterPage`); once
+// assigned, later searches read only the candidates through
+// `iterateChunksByIds`. Half the documents share the query's first nonzero
+// embedding bucket, so the candidate set is a strict subset and the prefilter
+// cannot degenerate into a silent full scan (src/kb-prefilter.ts); paged access
+// keeps the warm-up heap bounded.
 //
 // `list`, `get`, and `stats` are served from the keyed source index
 // (`source_documents`/`source_chunks`) and `chunksForSource` rather than a full
@@ -216,6 +217,20 @@ describe("REQ-108 clause (a): complete retrieval under a heap smaller than the s
       }
     });
   });
+
+  test("search stays bounded while background warm-up overlaps", async () => {
+    await withHeapBoundedKb(async (call) => {
+      const first = await call({ action: "search", query: payload.query, max_results: 10 });
+      const firstResults = first["results"] as Array<Record<string, unknown>>;
+      expect(firstResults.length).toBeGreaterThan(0);
+      expect(firstResults[0]!["source_url"]).toBe(TARGET_URL);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const second = await call({ action: "search", query: payload.query, max_results: 10 });
+      const secondResults = second["results"] as Array<Record<string, unknown>>;
+      expect(secondResults.length).toBeGreaterThan(0);
+      expect(secondResults[0]!["source_url"]).toBe(TARGET_URL);
+    });
+  }, 120_000);
 
   test("list returns every stored document with its complete chunk count", async () => {
     await withHeapBoundedKb(async (call) => {
