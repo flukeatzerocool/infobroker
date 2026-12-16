@@ -695,7 +695,6 @@ test("fetch_page falls back to an Internet Archive snapshot (REQ-021h)", async (
   scenario = "fetch-wayback";
   const out = await call("infobroker_fetch_page", {
     url: "https://example.com/paywalled",
-    renderer: "jina",
     detect_date: false,
   });
   const body = expectOk(out.text);
