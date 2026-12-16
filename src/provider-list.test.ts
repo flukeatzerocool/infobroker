@@ -1,11 +1,12 @@
-// @implements REQ-024a
+// @implements REQ-024a REQ-141
 // REQ-024a: `status: "active"` selects exactly the rows reported active. The
 // test spawns the real server against an isolated config and a seeded quota
 // counter, so a degraded row is produced by the same code path production uses.
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeIsolatedConfig, type IsolatedConfig } from "./lib/test-isolation.js";
+import { writeHermeticConfig } from "./lib/stub-provider.js";
 import { withServer } from "./lib/mcp-stdio.js";
 
 const TEST_PROVIDER = "stack_exchange";
@@ -84,6 +85,39 @@ test("status:active selects exactly the rows reported active", async () => {
     const activeSlugs = all.results.filter((row) => row.status === "active").map((row) => row.slug);
     expect(active.results.map((row) => row.slug).sort()).toEqual(activeSlugs.sort());
   });
+});
+
+test("an empty active list reports no_active_providers in compact and verbose modes", async () => {
+  for (const verbose of [true, false]) {
+    const cfg = writeHermeticConfig("http://127.0.0.1:1", { output: { verbose } });
+    const configPath = join(cfg.root, "config.json");
+    const config = JSON.parse(readFileSync(configPath, "utf-8")) as {
+      providers: Record<string, { enabled: boolean }>;
+    };
+    for (const provider of Object.values(config.providers)) provider.enabled = false;
+    writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 });
+
+    await withServer({ env: cfg.env }, async (call) => {
+      const msg = await call("tools/call", {
+        name: "infobroker_inspect_providers",
+        arguments: { action: "list", status: "active" },
+      });
+      const result = msg.result as
+        | { content?: Array<{ text?: string }>; structuredContent?: Record<string, unknown> }
+        | undefined;
+      const text = result?.content?.[0]?.text ?? "";
+      expect(text.startsWith("[OK] ")).toBe(true);
+      const payload = JSON.parse(text.slice(5)) as {
+        status: string;
+        results: unknown[];
+        meta?: Record<string, unknown>;
+      };
+      expect(payload.status).toBe("ok");
+      expect(payload.results).toEqual([]);
+      expect(payload.meta?.no_results_reason).toBe("no_active_providers");
+      expect(result?.structuredContent).toEqual(payload);
+    });
+  }
 });
 
 test("the spec action's active count still counts assessed-active providers", async () => {

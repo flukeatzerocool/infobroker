@@ -26,7 +26,9 @@ with its claims and source hashes and recalled at the next direction step
 Governance), 9 (Security) and 11 (Processing & Provenance) are cross-cutting: Arena, `validate-spec` and the
 security suite carry them. They are exempt from the persona requirement by
 `check-user-surface`. REQ-141 (diagnostic metadata) is owned by group 6 and
-covered by `check-gate-coverage` and the compact contract suites.
+covered by `check-gate-coverage`, the compact contract suites, and the
+cross-tool compact/verbose MCP contract suite exercising all seven tools and
+the remaining empty-result paths.
 
 ## Parity: surface, evidence, measurement
 

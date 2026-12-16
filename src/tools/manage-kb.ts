@@ -15,6 +15,7 @@ import { readKeyFile, type ResolvedKey } from "../kb-crypto.js";
 import { normalizeReceiptInput, RECEIPT_LIMITS } from "../kb-receipt.js";
 import { sanitizeErrorMessage } from "../lib/sanitize-error.js";
 import { envelopeOutputSchema } from "../output-schema.js";
+import { buildNoResultsMeta } from "../diagnostic-contract.js";
 import type { ToolContext } from "../tool-registration.js";
 const MANAGE_KB_INPUT = z.object({
       action: z.enum(["search", "ingest", "list", "get", "stats", "delete", "encryption", "claims", "verify_report"]).describe("Operation to perform"),
@@ -86,6 +87,10 @@ const MANAGE_KB_INPUT = z.object({
           "Optional verification receipt for a report ingest (REQ-110): claims with cited sources, report-level Source Register URLs, and optional report metadata (REQ-114). The server computes the report hash, per-source hashes, and the digest; any caller hashes or digest are ignored. Requires source_type 'report' and KB storage."
         ),
 });
+
+function kbStoreEmptyReason(): "empty_store" | "no_matches" {
+  return kbStats().chunk_count === 0 ? "empty_store" : "no_matches";
+}
 
 function saveReportToDisk(title: string, text: string, format: string): string {
   const base = getConfig().kb?.reports_dir || join(homedir(), ".local", "share", "infobroker", "reports");
@@ -220,14 +225,42 @@ export function registerManageKb(ctx: ToolContext): void {
               { admissionFloor: getConfig().kb?.search_min_relevance ?? 0.22 }
             )
           );
-          return { content: [{ type: "text" as const, text: `[OK] ${json({ status: "ok", provider: "knowledge_base", results })}` }] };
+          const meta = buildNoResultsMeta({
+            empty: results.length === 0,
+            reason: results.length === 0 ? kbStoreEmptyReason() : undefined,
+          });
+          return {
+            content: [{
+              type: "text" as const,
+              text: `[OK] ${json({
+                status: "ok",
+                provider: "knowledge_base",
+                results,
+                ...(Object.keys(meta).length > 0 ? { meta } : {}),
+              })}`,
+            }],
+          };
         }
         if (action === "list") {
           const entries = kbList(
             resolveCollection(params.collection as string | undefined),
             params.source_type as string | undefined
           );
-          return { content: [{ type: "text" as const, text: `[OK] ${json({ status: "ok", provider: "knowledge_base", results: entries })}` }] };
+          const meta = buildNoResultsMeta({
+            empty: entries.length === 0,
+            reason: entries.length === 0 ? kbStoreEmptyReason() : undefined,
+          });
+          return {
+            content: [{
+              type: "text" as const,
+              text: `[OK] ${json({
+                status: "ok",
+                provider: "knowledge_base",
+                results: entries,
+                ...(Object.keys(meta).length > 0 ? { meta } : {}),
+              })}`,
+            }],
+          };
         }
         if (action === "get") {
           const sourceUrl = params.source_url as string | undefined;
@@ -437,7 +470,19 @@ export function registerManageKb(ctx: ToolContext): void {
                 status: "ok",
                 provider: "knowledge_base",
                 results: ledger.claims,
-                meta: { truncated: ledger.truncated, scanned: ledger.scanned },
+                meta: {
+                  truncated: ledger.truncated,
+                  scanned: ledger.scanned,
+                  ...buildNoResultsMeta({
+                    empty: ledger.claims.length === 0,
+                    reason:
+                      ledger.claims.length === 0
+                        ? ledger.scanned === 0
+                          ? "empty_store"
+                          : "no_matches"
+                        : undefined,
+                  }),
+                },
               })}`,
             }],
           };

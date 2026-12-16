@@ -2,6 +2,13 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- `manage_kb` search/list/claims and `inspect_providers` list now name why a
+  successful empty response is empty in `meta.no_results_reason`
+  (`empty_store`, `no_matches`, or `no_active_providers`), routed through the
+  shared empty-result helper; every remaining empty path uses that helper. A
+  cross-tool compact/verbose MCP contract suite exercises all seven tools and
+  their diagnostic retention. (REQ-024a, REQ-060a, REQ-060e, REQ-060h, REQ-141)
+
 - `get_citations` and `verify_claims` now derive bounded, sanitized provider
   attempt trails through the shared diagnostic vocabulary, preserve legacy
   citation provider/error details and corroboration fields, expose citation and

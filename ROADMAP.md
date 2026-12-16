@@ -14,18 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 5 — Remaining empty-result contract and cross-tool contract suite
-
-- Add empty-result reasons to manage_kb search/list/claims and
-  inspect_providers list, consolidate every path on the shared helper, add the
-  cross-tool compact and verbose MCP contract suite, and update the spec
-  manifest, feature maps, README, and CHANGELOG.
-
-**Trigger:** starts after Increment 4; closes when Increment 5 is committed and
-targeted empty-contract/provider/KB tests, typecheck, validate-spec,
-validate-readme, check-intent-citations, check-gate-coverage, and
-check-user-surface pass.
-
 ## Increment 6 — Background lexical prefilter warm-up
 
 - Add paged chunk access and a debounced background lexical prefilter warm-up

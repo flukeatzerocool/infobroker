@@ -297,7 +297,8 @@ whether the last attempt yielded `ok` or `zero`, and the consecutive
 zero-result streak, so a silently drifting parser is visible before the fallback
 chain is exhausted. The list marks a provider in a rate-limit cooldown
 `degraded` with the `cooling_down` cause and the remaining cooldown instead of
-calling it active. The generated `skills/infobroker/references/provider-privacy.md`
+calling it active. An empty filtered list names `meta.no_results_reason` as
+`no_active_providers`, and compact output keeps it. The generated `skills/infobroker/references/provider-privacy.md`
 documents query forwarding, retention, account requirements, and resale for
 every provider, marking what configuration cannot establish as unknown rather
 than assuming privacy. No other search MCP server gives you operational
@@ -400,40 +401,39 @@ finds the truth and tells you how sure it is. Want to keep the finding?
 > "Search what you already found about the Rebel Alliance fleet."
 > "Ingest this article so it's cached for next time."
 
-Your research should not evaporate between sessions. Every search, fetch, and
+Your research persists between sessions. Every search, fetch, and
 corroboration run is cached; `manage_kb` checks the cache before external
-providers, falling back when stale or irrelevant, and ingests,
-reports, or removes content. Content is age-scored, expired on schedule, and
+providers, falling back when stale or irrelevant, and ingests, reports, or
+removes content. Content is age-scored, expired on schedule, and
 deduplicated.
-Retrieval runs locally with a configurable embedding model; your content never
-leaves the machine. `manage_kb` list/get/stats read a versioned source index,
-rebuilt behind a backup and resealed when encrypted. `manage_kb` archives
-reports: ingest with `source_type: "report"` and a receipt, and returns a
-`report_id`. `search_web` scopes recall to a named `collection`, and
+Retrieval runs locally with a configurable embedding model; your content stays on the machine. `manage_kb` list/get/stats read a versioned source index,
+rebuilt behind a backup and resealed when encrypted; an empty search, list, or
+claims answer names `meta.no_results_reason` (empty store or no matches), and
+compact output keeps it. `manage_kb` archives reports: ingest with `source_type: "report"` and
+a receipt returns a `report_id`. `search_web` scopes recall to a named `collection`, and
 `fresh: "blend"` keeps cached results beside fresh ones.
 
 Corroboration results are kept as claim records, one per finding, linked to
-source retrieval times. Cited sources are copied in as retrievable,
-hashed snapshots, so a report can be rechecked after the page changes. Deep
-reading reports a snapshot hash and freshness tier per page; each snapshot
-reports its basis (document or snippet) and truncation. An archived report must
-carry a receipt, and the receipt is graded: structural failures plus the share
-of claims backed by a stored document rather than a snippet. No stored sources
+retrieval times. Cited sources are copied in as retrievable,
+hashed snapshots, so a report can be rechecked after the page changes. Deep reading reports a snapshot hash, freshness tier, basis (document or
+snippet), and truncation per page. An archived report carries a
+receipt, graded on structural failures plus the share of claims backed by a
+stored document rather than a snippet. No stored sources
 means ungraded, not ungrounded. Read them with `manage_kb` action=claims,
 filtered by `query` or `source_url` and capped by `max_results` (default 8, max
-50). The ledger is sealed at rest when encryption is on.
+50); the ledger seals at rest under encryption.
 
 `npm run monitor-watchlist` records due-topic claim deltas, retains a topic's
 claims across a failed or empty result, and advances `last_run`; cron owns the
 schedule. A report can carry a verification receipt: ingest claims, cited
-sources, and the Source Register, which the server hashes. The `manage_kb`
+sources, and the server-hashed Source Register. The `manage_kb`
 action `verify_report` rechecks it offline and reports a `state_reason` beside its state: report drift,
 source drift, an uncached report or source, or a tampered manifest. Receipt
 errors name the field and expected shape. The manifest carries metadata and a
 revision chain.
 `npm run monitor-delta -- --receipt` revalidates a baseline before comparing
-and marks a receiptless run unverified. The manifest is sealed at rest, and encryption transitions
-reseal it. Infobroker remembers, rechecks, and seals the record. Ready to
+and marks a receiptless run unverified. The manifest is sealed at rest and resealed by encryption
+transitions. Infobroker remembers, rechecks, and seals the record. Ready to
 write?
 [Research Pipeline](#research-pipeline-write) turns the evidence into a report.
 

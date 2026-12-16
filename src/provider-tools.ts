@@ -19,6 +19,7 @@ import { advertisedSchemaBytes, type RegisteredTool } from "./tool-footprint.js"
 import { sessionStats } from "./session-stats.js";
 import { callLogTarget } from "./call-log.js";
 import { computeStateHealth } from "./state-health.js";
+import { buildNoResultsMeta } from "./diagnostic-contract.js";
 import type { ProviderConfig } from "./types.js";
 import type { ToolMetrics } from "./tool-metrics.js";
 
@@ -115,10 +116,16 @@ export function doListProviders(filter?: string): string {
     };
   });
 
+  const results = filter === "active" ? selectActiveRows(rows) : rows;
+  const meta = buildNoResultsMeta({
+    empty: results.length === 0,
+    reason: results.length === 0 ? "no_active_providers" : undefined,
+  });
   return `[OK] ${json({
     status: "ok",
     provider: "system",
-    results: filter === "active" ? selectActiveRows(rows) : rows,
+    results,
+    ...(Object.keys(meta).length > 0 ? { meta } : {}),
   })}`;
 }
 

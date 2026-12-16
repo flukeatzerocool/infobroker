@@ -917,7 +917,7 @@ export async function corroborate(
       total_sources: 0,
       corroboration: "partial",
       attempts: [],
-      no_results_reason: "no_evidence",
+      ...buildNoResultsMeta({ empty: true, reason: "no_evidence" }),
       ...(isBatch ? { batch: true as const } : {}),
     };
   }
