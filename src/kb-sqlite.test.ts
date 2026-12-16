@@ -143,6 +143,78 @@ describe("SQLite knowledge base (REQ-108)", () => {
   });
 });
 
+describe("KB paged prefilter access (REQ-108)", () => {
+  it("pages lightweight id/embedding rows in rowid order to a null cursor", () => {
+    const pageDir = mkdtempSync(join(tmpdir(), "infobroker-kb-prefilter-page-"));
+    const store = new SqliteStore(pageDir);
+    try {
+      store.init();
+      const chunks: KbChunk[] = [];
+      for (let i = 0; i < 11; i++) {
+        chunks.push({
+          ...fixtureChunk(`page-${i}`, `page content ${i}`),
+          embedding: [i + 1, 0, 0],
+        });
+      }
+      store.insertChunks(chunks);
+      const expected = new Map(Array.from(store.iterateChunks(), (chunk) => [chunk.id, chunk.embedding]));
+      const seen = new Set<string>();
+      let afterRowid: number | null = null;
+      let pages = 0;
+      while (true) {
+        const page = store.chunkPrefilterPage(afterRowid, 3);
+        pages++;
+        expect(page.items.length).toBeLessThanOrEqual(3);
+        const pageIds = page.items.map((item) => item.id);
+        expect(new Set(pageIds).size).toBe(pageIds.length);
+        for (const item of page.items) {
+          expect(seen.has(item.id)).toBe(false);
+          seen.add(item.id);
+          expect(item.embedding).toEqual(expected.get(item.id));
+          expect("text" in item).toBe(false);
+        }
+        if (page.nextRowid === null) break;
+        if (afterRowid !== null) expect(page.nextRowid).toBeGreaterThan(afterRowid);
+        afterRowid = page.nextRowid;
+      }
+      expect(pages).toBeGreaterThan(1);
+      expect(seen).toEqual(new Set(expected.keys()));
+    } finally {
+      store.close();
+      rmSync(pageDir, { recursive: true, force: true });
+    }
+  });
+
+  it("skips a corrupt payload while advancing the cursor", () => {
+    const pageDir = mkdtempSync(join(tmpdir(), "infobroker-kb-prefilter-corrupt-"));
+    const store = new SqliteStore(pageDir);
+    try {
+      store.init();
+      store.insertChunks([{ ...fixtureChunk("before", "before content"), embedding: [1, 0, 0] }]);
+      store.flush();
+      const raw = new DatabaseSync(store.path);
+      try {
+        raw
+          .prepare("INSERT INTO chunks (id, ingested_at, encrypted, payload) VALUES (?, ?, ?, ?)")
+          .run("corrupt-row", Date.now(), 0, Buffer.from("{not valid json"));
+      } finally {
+        raw.close();
+      }
+      store.insertChunks([{ ...fixtureChunk("after", "after content"), embedding: [3, 0, 0] }]);
+
+      const first = store.chunkPrefilterPage(null, 2);
+      expect(first.items.map((item) => item.id)).toEqual(["before"]);
+      expect(first.nextRowid).not.toBeNull();
+      const second = store.chunkPrefilterPage(first.nextRowid, 2);
+      expect(second.items.map((item) => item.id)).toEqual(["after"]);
+      expect(second.nextRowid).toBeNull();
+    } finally {
+      store.close();
+      rmSync(pageDir, { recursive: true, force: true });
+    }
+  });
+});
+
 function fixtureChunk(id: string, text: string): KbChunk {
   return {
     id,

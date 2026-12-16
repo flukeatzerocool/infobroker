@@ -12,6 +12,8 @@ export const PREFILTER_BITS = 2048;
 export const PREFILTER_BYTES = PREFILTER_BITS / 8;
 export const PREFILTER_HASHES = 3;
 export const DEFAULT_PREFILTER_MAX_BYTES = 16 * 1024 * 1024;
+export const PREFILTER_WARMUP_BATCH_SIZE = 8;
+export const PREFILTER_WARMUP_DEBOUNCE_MS = 50;
 
 function mix1(value: number): number {
   let h = value >>> 0;
@@ -62,6 +64,46 @@ function bucketSignatures(embedding: readonly number[]): Uint8Array | null {
 export interface PrefilterChunk {
   id: string;
   embedding: readonly number[];
+}
+
+export interface BuildPrefilterInPagesOptions {
+  fetchPage(
+    cursor: number | null,
+    limit: number
+  ): { items: readonly PrefilterChunk[]; nextRowid: number | null };
+  batchSize?: number;
+  isStale?: () => boolean;
+  yieldControl?: () => Promise<void>;
+}
+
+/**
+ * Build a prefilter page by page, yielding between batches. Returns null as
+ * soon as `isStale` reports that the build no longer matches current state.
+ */
+export async function buildPrefilterInPages(
+  options: BuildPrefilterInPagesOptions
+): Promise<KbPrefilter | null> {
+  const {
+    fetchPage,
+    batchSize = PREFILTER_WARMUP_BATCH_SIZE,
+    isStale = () => false,
+    yieldControl = () => new Promise<void>((resolve) => setImmediate(resolve)),
+  } = options;
+  const prefilter = new KbPrefilter();
+  let cursor: number | null = null;
+  while (true) {
+    if (isStale()) return null;
+    const page = fetchPage(cursor, batchSize);
+    if (isStale()) return null;
+    for (const item of page.items) {
+      prefilter.add(item);
+      if (prefilter.isDisabled) return prefilter;
+    }
+    if (isStale()) return null;
+    if (page.nextRowid === null) return prefilter;
+    cursor = page.nextRowid;
+    await yieldControl();
+  }
 }
 
 export class KbPrefilter {

@@ -63,6 +63,18 @@ export interface PreflightResult {
   sourceChunksRows: number;
 }
 
+/** REQ-108: lightweight chunk fields for background prefilter warm-up. */
+export interface PrefilterPageItem {
+  id: string;
+  embedding: readonly number[];
+}
+
+/** REQ-108: one rowid-ordered page of prefilter chunk fields. */
+export interface PrefilterPage {
+  items: PrefilterPageItem[];
+  nextRowid: number | null;
+}
+
 export class KbBackupError extends Error {
   readonly code = "kb_backup_failed" as const;
   readonly phase: "pre_schema" | "post_transition";
@@ -95,6 +107,11 @@ export interface KbStore {
   iterateChunksWithRowid(): Iterable<KbChunkRow>;
   /** Stream only the given chunk ids, in insertion order. */
   iterateChunksByIds(ids: Iterable<string>): Iterable<KbChunk>;
+  /**
+   * REQ-108: return lightweight id/embedding rows in rowid order for
+   * background prefilter warm-up; nextRowid is null on the final page.
+   */
+  chunkPrefilterPage(afterRowid: number | null, limit: number): PrefilterPage;
   /** Stream indexed source summaries ordered by first occurrence, optionally filtered. */
   iterateSourceDocuments(filter?: { collection?: string; sourceType?: string }): Iterable<SourceDocumentSummary>;
   /** Stream empty-URL chunks through the index, ordered by (ingested_at, rowid). */

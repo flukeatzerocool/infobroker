@@ -40,6 +40,8 @@ import {
   isKbArchiveArtifact,
   type KbMeta,
   type KbStore,
+  type PrefilterPage,
+  type PrefilterPageItem,
   type PreflightResult,
 } from "./kb-store.js";
 import { deriveRowKey, newRowSalt, openRow, sealRow } from "./kb-row-crypto.js";
@@ -1513,6 +1515,32 @@ export class SqliteStore implements KbStore {
         if (chunk) yield chunk;
       }
     }
+  }
+
+  chunkPrefilterPage(afterRowid: number | null, limit: number): PrefilterPage {
+    if (!this.db) return { items: [], nextRowid: null };
+    const pageSize = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 1;
+    const stmt =
+      afterRowid === null
+        ? this.db.prepare("SELECT rowid AS rowid, payload FROM chunks ORDER BY rowid LIMIT ?")
+        : this.db.prepare("SELECT rowid AS rowid, payload FROM chunks WHERE rowid > ? ORDER BY rowid LIMIT ?");
+    const rows =
+      afterRowid === null
+        ? (stmt.iterate(pageSize) as Iterable<Record<string, unknown>>)
+        : (stmt.iterate(afterRowid, pageSize) as Iterable<Record<string, unknown>>);
+    const items: PrefilterPageItem[] = [];
+    let rawRows = 0;
+    let lastRowid = 0;
+    for (const row of rows) {
+      rawRows++;
+      lastRowid = Number(row["rowid"]);
+      const payload = row["payload"];
+      if (!(payload instanceof Uint8Array)) continue;
+      const chunk = this.decodePayload(payload);
+      if (!chunk) continue;
+      items.push({ id: chunk.id, embedding: chunk.embedding });
+    }
+    return { items, nextRowid: rawRows >= pageSize ? lastRowid : null };
   }
 
   *iterateSourceDocuments(

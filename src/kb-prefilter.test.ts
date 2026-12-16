@@ -1,6 +1,6 @@
 // @implements REQ-108 REQ-060a prefilter-soundness
 import { describe, it, expect } from "vitest";
-import { KbPrefilter, PREFILTER_BYTES } from "./kb-prefilter.js";
+import { KbPrefilter, PREFILTER_BYTES, buildPrefilterInPages } from "./kb-prefilter.js";
 
 const DIMS = 4096;
 
@@ -72,5 +72,80 @@ describe("KB lexical prefilter (REQ-108, REQ-060a)", () => {
     prefilter.add({ id: "a", embedding: [] });
     expect(prefilter.isDisabled).toBe(true);
     expect(prefilter.candidates(embedding([1]))).toBeNull();
+  });
+
+  it("builds from multiple pages, yielding exactly between pages", async () => {
+    const chunks = Array.from({ length: 30 }, (_, i) => ({
+      id: `paged-${i}`,
+      embedding: embedding([(i % 5) + 1, 100 + (i % 7)]),
+    }));
+    const pages = [chunks.slice(0, 10), chunks.slice(10, 20), chunks.slice(20)];
+    let fetches = 0;
+    let yields = 0;
+    const built = await buildPrefilterInPages({
+      batchSize: 10,
+      fetchPage: (cursor, limit) => {
+        expect(limit).toBe(10);
+        const expectedIndex = cursor === null ? 0 : cursor;
+        expect(expectedIndex).toBe(fetches);
+        fetches++;
+        return {
+          items: pages[expectedIndex]!,
+          nextRowid: expectedIndex + 1 < pages.length ? expectedIndex + 1 : null,
+        };
+      },
+      yieldControl: async () => {
+        yields++;
+      },
+    });
+    expect(built).not.toBeNull();
+    expect(fetches).toBe(3);
+    expect(yields).toBe(2);
+    const direct = new KbPrefilter();
+    for (const chunk of chunks) direct.add(chunk);
+    expect(built!.size).toBe(direct.size);
+    for (const query of [embedding([1]), embedding([3]), embedding([5, 104])]) {
+      const expected = direct.candidates(query);
+      const actual = built!.candidates(query);
+      expect(actual === null ? null : [...actual].sort()).toEqual(expected === null ? null : [...expected].sort());
+    }
+  });
+
+  it("returns null with zero fetches when stale before the start", async () => {
+    let fetches = 0;
+    const built = await buildPrefilterInPages({
+      isStale: () => true,
+      fetchPage: () => {
+        fetches++;
+        return { items: [], nextRowid: null };
+      },
+      yieldControl: async () => {},
+    });
+    expect(built).toBeNull();
+    expect(fetches).toBe(0);
+  });
+
+  it("returns null and stops fetching when it becomes stale during a yield", async () => {
+    let fetches = 0;
+    let yields = 0;
+    let stale = false;
+    const built = await buildPrefilterInPages({
+      batchSize: 10,
+      isStale: () => stale,
+      fetchPage: () => {
+        fetches++;
+        return {
+          items: [{ id: `c-${fetches}`, embedding: embedding([1]) }],
+          nextRowid: fetches,
+        };
+      },
+      yieldControl: async () => {
+        yields++;
+        stale = true;
+      },
+    });
+    expect(built).toBeNull();
+    expect(fetches).toBe(1);
+    expect(yields).toBe(1);
   });
 });
