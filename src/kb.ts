@@ -15,6 +15,7 @@ import {
   chmodSync,
 } from "node:fs";
 import { join, dirname, basename, relative, isAbsolute } from "node:path";
+// path helpers above are used by key-file and report storage routines
 import { homedir, tmpdir } from "node:os";
 import type {
   KbConfig,
@@ -61,7 +62,7 @@ import {
 } from "./embed.js";
 import { KbStoreCorruptError, KbStoreFormatError, SqliteStore, sqliteStoreFormat } from "./kb-sqlite.js";
 import { migrateLegacyJson } from "./kb-migrate.js";
-import { SNIPPET_SOURCE_TYPE } from "./kb-store.js";
+import { KbBackupError, KbIndexLockError, SNIPPET_SOURCE_TYPE, type KbMeta } from "./kb-store.js";
 import { originIdentity } from "./origin-identity.js";
 import { KbPrefilter } from "./kb-prefilter.js";
 import { BoundedRank } from "./lib/bounded-rank.js";
@@ -71,12 +72,44 @@ let kbConfig: KbConfig | null = null;
 let storagePath: string | null = null;
 let maintenanceTimer: ReturnType<typeof setInterval> | null = null;
 
+type AutoIndexJob = {
+  provider: string;
+  collection?: string;
+  sourceType?: string;
+  query?: string;
+  timeRange?: string;
+  epoch: number;
+  results: Array<{ title: string; url: string; snippet: string; source_updated_at?: string }>;
+};
+let autoIndexQueue: AutoIndexJob[] = [];
+let autoIndexDrainScheduled = false;
+let autoIndexDrainSeq = 0;
+let autoIndexBacklogNotified = false;
+let autoIndexIdleWaiters: Array<() => void> = [];
+let kbEpoch = 0;
+
+function resolveAndClearIdleWaiters(): void {
+  const waiters = autoIndexIdleWaiters;
+  autoIndexIdleWaiters = [];
+  for (const resolve of waiters) resolve();
+}
+
+function resetAutoIndexQueue(): void {
+  kbEpoch++;
+  autoIndexDrainSeq++;
+  autoIndexQueue = [];
+  autoIndexDrainScheduled = false;
+  autoIndexBacklogNotified = false;
+  resolveAndClearIdleWaiters();
+}
+
 /** REQ-066: clear the periodic maintenance interval so shutdown can complete. */
 export function stopKbMaintenance(): void {
   if (maintenanceTimer) {
     clearInterval(maintenanceTimer);
     maintenanceTimer = null;
   }
+  resetAutoIndexQueue();
 }
 let resolvedKey: ResolvedKey | null = null;
 let lockError: { code: string; message: string; remediation: string } | null = null;
@@ -119,8 +152,18 @@ export function ingestDestinations(saveTo: string): { kb: boolean; disk: boolean
 let activeModel: EmbeddingModel = createModel(DEFAULT_MODEL)!;
 let modelConfiguredName: string = DEFAULT_MODEL;
 let modelAvailable = true;
+let modelBasisReady = false;
+
+function cloneMeta(meta: KbMeta): KbMeta {
+  return {
+    ...meta,
+    idf: { ...meta.idf },
+    ...(meta.embed_state ? { embed_state: structuredClone(meta.embed_state) } : {}),
+  };
+}
 
 function configureModel(name: string | undefined): void {
+  modelBasisReady = false;
   const requested = name && name.length > 0 ? name : DEFAULT_MODEL;
   modelConfiguredName = requested;
   const model = createModel(requested);
@@ -146,8 +189,17 @@ function syncModelState(): void {
     } else if (meta.embed_state) {
       activeModel.load(meta.embed_state);
     }
+    modelBasisReady = activeModel.requiresFit && Boolean(meta.embed_state);
     return;
   }
+  modelBasisReady = false;
+}
+
+/** Discard a fitted-model basis so the next ingest refits from its own chunks. */
+function resetFittedBasis(): void {
+  activeModel = createModel(modelConfiguredName) ?? createModel(DEFAULT_MODEL)!;
+  modelBasisReady = false;
+  prefilter = null;
 }
 
 // Re-fit a fitted model (LSA) over all stored text and re-embed every chunk so
@@ -158,20 +210,23 @@ function refitFittedModel(): number {
   if (!activeModel.requiresFit) return 0;
   const chunks = [...sqliteStore.iterateChunks()];
   if (chunks.length === 0) {
-    const meta = sqliteStore.meta();
-    meta.embed_state = undefined;
-    sqliteStore.setMeta(meta);
+    const nextMeta = cloneMeta(sqliteStore.meta());
+    nextMeta.embed_state = undefined;
+    sqliteStore.setMeta(nextMeta);
+    activeModel = createModel(modelConfiguredName) ?? createModel(DEFAULT_MODEL)!;
+    modelBasisReady = false;
     prefilter = null;
     return 0;
   }
-  activeModel.fit(chunks.map((c) => c.text));
-  sqliteStore.replaceAllChunks(
-    chunks.map((chunk) => ({ ...chunk, embedding: activeModel.embed(chunk.text) }))
-  );
-  const meta = sqliteStore.meta();
-  meta.embed_state = activeModel.serialize();
-  meta.model = activeModel.name;
-  sqliteStore.setMeta(meta);
+  const candidate = createModel(activeModel.name) ?? createModel(DEFAULT_MODEL)!;
+  candidate.fit(chunks.map((c) => c.text));
+  const nextChunks = chunks.map((c) => ({ ...c, embedding: candidate.embed(c.text) }));
+  const nextMeta = cloneMeta(sqliteStore.meta());
+  nextMeta.embed_state = candidate.serialize();
+  nextMeta.model = candidate.name;
+  sqliteStore.replaceAllChunks(nextChunks, nextMeta);
+  activeModel = candidate;
+  modelBasisReady = true;
   prefilter = null;
   return chunks.length;
 }
@@ -187,7 +242,9 @@ function reconcileModel(): number {
   if (!sqliteStore) return 0;
   const meta = sqliteStore.meta();
   let storedDims = 0;
+  let hasChunks = false;
   for (const chunk of sqliteStore.iterateChunks()) {
+    hasChunks = true;
     storedDims = chunk.embedding.length;
     break;
   }
@@ -196,10 +253,11 @@ function reconcileModel(): number {
     (storedDims > 0 && storedDims !== activeModel.dims) ||
     (activeModel.requiresFit && !activeModel.isFitted);
   if (!needs) return 0;
-  if (storedDims === 0) {
+  if (!hasChunks) {
     // Empty store: record the active model so the next open needs no repair.
-    meta.model = activeModel.name;
-    sqliteStore.setMeta(meta);
+    const nextMeta = cloneMeta(meta);
+    nextMeta.model = activeModel.name;
+    sqliteStore.setMeta(nextMeta);
     return 0;
   }
   const from = meta.model ?? "legacy";
@@ -208,7 +266,7 @@ function reconcileModel(): number {
       ? refitFittedModel()
       : (() => {
           const n = sqliteStore!.reembedChunks((chunk) => activeModel.embed(chunk.text));
-          const next = sqliteStore!.meta();
+          const next = cloneMeta(sqliteStore!.meta());
           next.model = activeModel.name;
           sqliteStore!.setMeta(next);
           prefilter = null;
@@ -367,6 +425,7 @@ function computeFreshnessScore(tier: string, ingestedAt: number, now: number): n
 
 export function initKb(config: KbConfig): void {
   prefilter = null;
+  resetAutoIndexQueue();
   const raw = resolvePath(config.storage_path);
   const previousPath = storagePath;
 
@@ -470,6 +529,21 @@ export function initKb(config: KbConfig): void {
               code: "config_error",
               message: e.message,
               remediation: "Restore the knowledge base from backup, or remove the reported corrupt file and reload to start empty.",
+            };
+          } else if (e instanceof KbBackupError) {
+            lockError = {
+              code: "config_error",
+              message: e.message,
+              remediation:
+                e.phase === "pre_schema"
+                  ? "Close other processes using the knowledge base and retry startup; no knowledge-base content or index rows were modified"
+                  : "Retry startup to finish the index rebuild",
+            };
+          } else if (e instanceof KbIndexLockError) {
+            lockError = {
+              code: "config_error",
+              message: e.message,
+              remediation: "Another process is rebuilding the knowledge base index; retry startup",
             };
           } else {
             lockError = {
@@ -689,19 +763,13 @@ function sameIdentity(left: ReadonlySet<string>, right: ReadonlySet<string>): bo
   return true;
 }
 
-/** A stored chunk is `${title}: ${body}`; the body is what identity is read from. */
-function chunkBody(chunk: { title: string; text: string }): string {
-  const prefix = chunk.title ? `${chunk.title}: ` : "";
-  return prefix && chunk.text.startsWith(prefix) ? chunk.text.slice(prefix.length) : chunk.text;
-}
-
 /**
  * REQ-072: resolve the identity a document should be stored under by meaning.
  * A document whose first-chunk text substantially matches one already stored in
  * the same collection and content class takes that document's identity, so the
- * ingest updates it in place. The candidate scan covers the whole store; the
- * lexical gate keeps the similarity comparison to the few candidates that could
- * match.
+ * ingest updates it in place. Candidates come from the source-document index
+ * instead of scanning every chunk; the lexical gate keeps the similarity
+ * comparison to the few candidates that could match.
  *
  * A similarity match alone is not enough: shared boilerplate makes distinct
  * documents score highly, so a match is accepted only when the two bodies carry
@@ -727,31 +795,40 @@ function resolveMeaningIdentity(
   // on one publisher are different documents; the same path with a tracking or
   // feed variant is the same document.
   const incomingOrigin = originIdentity(incomingId);
-  const documents = new Map<string, { title: string; text: string }>();
-  for (const chunk of sqliteStore.iterateChunks()) {
-    if (!chunk.source_url || chunk.source_url === incomingId) continue;
-    if (chunk.collection !== collection || chunk.source_type !== sourceType) continue;
-    if (!documents.has(chunk.source_url)) documents.set(chunk.source_url, { title: chunk.title, text: chunk.text });
-  }
+  const summaries = sqliteStore.querySourceDocuments({
+    collection,
+    sourceType,
+    originIdentity: incomingOrigin,
+    excludeSourceUrl: incomingId,
+  });
   let best: { id: string; similarity: number; basis: "identity" | "similarity-only" } | undefined;
-  for (const [id, document] of documents) {
-    const candidateOrigin = originIdentity(id);
+  for (const summary of summaries) {
+    const id = summary.source_url;
+    const candidateOrigin = summary.origin_identity;
     if (incomingOrigin !== null && candidateOrigin !== null) {
       if (incomingOrigin !== candidateOrigin) continue;
       best = { id, similarity: 1, basis: "identity" };
       continue;
     }
-    const candidate = document.text.slice(0, 500);
+    const candidate = summary.chunk_text_prefix;
     if (jaccard(incomingTerms, new Set(tokenize(candidate))) < MEANING_LEXICAL_GATE) continue;
     const similarity = pairwiseSimilarity([incoming, candidate], "lsa")[0]?.[1] ?? 0;
     if (similarity < MEANING_SIMILARITY_THRESHOLD) continue;
     if (best && similarity <= best.similarity) continue;
-    const candidateIdentity = identityTokens(chunkBody(document).slice(0, 500));
+    const candidateIdentity = identityTokens(summary.body_prefix);
     const guarded = incomingIdentity.size === 0 && candidateIdentity.size === 0;
     if (!guarded && !sameIdentity(incomingIdentity, candidateIdentity)) continue;
     best = { id, similarity, basis: guarded ? "similarity-only" : "identity" };
   }
   return best;
+}
+
+export function applyChunkTermsToIdf(idf: Record<string, number>, chunkText: string, delta: 1 | -1): void {
+  for (const term of new Set(tokenize(chunkText))) {
+    const next = Math.max(0, (idf[term] ?? 0) + delta);
+    if (next === 0) delete idf[term];
+    else idf[term] = next;
+  }
 }
 
 function sqliteIngest(
@@ -768,17 +845,16 @@ function sqliteIngest(
   // REQ-085: fail a stale handle before any write, so the common conflict is
   // reported instead of silently overwriting another instance's metadata.
   sqliteStore.assertFreshWrite();
-  const resolvedCollection = resolveCollection(collection);
-  const resolvedSourceType = sourceType || "web_search";
-  // REQ-074: an explicit caller tier is stored verbatim; only an absent one
-  // resolves through the configured default.
-  const resolvedTier = freshnessTier ?? resolveTier();
   const chunks = chunkText(text, title);
   if (chunks.length === 0) {
     sqliteStore.appendEvent(`Ingest skipped at ${new Date().toISOString()}: empty or unsplittable text (${text.slice(0, 80)})`);
     return 0;
   }
-  const now = Date.now();
+  const resolvedCollection = resolveCollection(collection);
+  const resolvedSourceType = sourceType || "web_search";
+  // REQ-074: an explicit caller tier is stored verbatim; only an absent one
+  // resolves through the configured default.
+  const resolvedTier = freshnessTier ?? resolveTier();
 
   if (sourceUrl) {
     // REQ-072: a document whose meaning substantially matches one already
@@ -795,23 +871,33 @@ function sqliteIngest(
     }
   }
 
-  if (sourceUrl) {
-    if (!sourceUpdatedAt) {
-      for (const chunk of sqliteStore.iterateChunks()) {
-        if (chunk.source_url === sourceUrl && chunk.source_updated_at) {
-          sourceUpdatedAt = chunk.source_updated_at;
-          break;
-        }
-      }
-    }
-  }
+  const existing = sourceUrl ? sqliteStore.chunksForSource(sourceUrl) : [];
+  const resolvedSourceUpdatedAt = sourceUpdatedAt ?? existing.find((c) => c.source_updated_at)?.source_updated_at;
 
-  const useFitted = activeModel.requiresFit;
-  if (!useFitted) syncModelState();
-  const newChunks: KbChunk[] = chunks.map((chunkBody, index) => ({
+  const base = sqliteStore.meta();
+  const nextMeta = cloneMeta(base);
+  for (const chunk of existing) applyChunkTermsToIdf(nextMeta.idf, chunk.text, -1);
+  for (const chunkTextValue of chunks) applyChunkTermsToIdf(nextMeta.idf, chunkTextValue, 1);
+  nextMeta.docCount = Math.max(0, nextMeta.docCount + chunks.length - existing.length);
+
+  let candidateModel = activeModel;
+  if (activeModel.requiresFit) {
+    if (!modelBasisReady) {
+      if (sqliteStore.chunkCount() > existing.length) throw new Error("fitted basis missing for non-empty store");
+      candidateModel = createModel(activeModel.name)!;
+      candidateModel.fit(chunks);
+    }
+    nextMeta.embed_state = candidateModel.serialize();
+  } else {
+    syncModelState();
+  }
+  nextMeta.model = candidateModel.name;
+
+  const now = Date.now();
+  const newChunks: KbChunk[] = chunks.map((chunkTextValue, index) => ({
     id: randomUUID(),
-    text: chunkBody,
-    embedding: useFitted ? [] : activeModel.embed(chunkBody),
+    text: chunkTextValue,
+    embedding: candidateModel.embed(chunkTextValue),
     source_url: sourceUrl,
     chunk_index: index,
     title,
@@ -820,43 +906,19 @@ function sqliteIngest(
     source_type: resolvedSourceType,
     freshness_tier: resolvedTier,
     ingested_at: now,
-    ...(sourceUpdatedAt ? { source_updated_at: sourceUpdatedAt } : {}),
+    ...(resolvedSourceUpdatedAt ? { source_updated_at: resolvedSourceUpdatedAt } : {}),
   }));
 
-  let removed: readonly KbChunk[] = [];
   if (sourceUrl) {
-    removed = sqliteStore.replaceChunks(sourceUrl, newChunks);
+    sqliteStore.replaceChunks(sourceUrl, newChunks, nextMeta);
     prefilter = null;
   } else {
-    sqliteStore.insertChunks(newChunks);
-    if (useFitted) prefilter = null;
+    sqliteStore.insertChunks(newChunks, nextMeta);
+    if (candidateModel.requiresFit) prefilter = null;
     else if (prefilter) for (const chunk of newChunks) prefilter.add(chunk);
   }
-
-  // Keep the fitted-model statistics in step with the store: a replaced source
-  // removes its old chunks' contributions instead of only adding the new ones
-  // (otherwise docCount/idf drift upward on every re-ingest).
-  const meta = sqliteStore.meta();
-  for (const chunk of removed) {
-    for (const term of new Set(tokenize(chunk.text))) {
-      const next = (meta.idf[term] ?? 0) - 1;
-      if (next > 0) meta.idf[term] = next;
-      else delete meta.idf[term];
-    }
-    meta.docCount = Math.max(0, meta.docCount - 1);
-  }
-  for (const chunkBody of chunks) {
-    const seen = new Set<string>();
-    for (const term of tokenize(chunkBody)) {
-      if (seen.has(term)) continue;
-      seen.add(term);
-      meta.idf[term] = (meta.idf[term] || 0) + 1;
-    }
-    meta.docCount++;
-  }
-  meta.model = activeModel.name;
-  sqliteStore.setMeta(meta);
-  if (useFitted) refitFittedModel();
+  if (candidateModel !== activeModel) activeModel = candidateModel;
+  if (activeModel.requiresFit) modelBasisReady = true;
   return chunks.length;
 }
 
@@ -944,18 +1006,35 @@ function sqliteGet(sourceUrl: string): ReturnType<typeof kbGet> {
   };
 }
 
+function metaAfterRemoval(meta: KbMeta, removed: readonly KbChunk[], remainingCount: number): KbMeta {
+  const next = cloneMeta(meta);
+  for (const chunk of removed) applyChunkTermsToIdf(next.idf, chunk.text, -1);
+  next.docCount = Math.max(0, next.docCount - removed.length);
+  if (activeModel.requiresFit && remainingCount === 0) next.embed_state = undefined;
+  return next;
+}
+
 function sqliteDelete(collection?: string, sourceUrl?: string): number {
   if (!sqliteStore) return 0;
   if (!collection && !sourceUrl) throw new Error("invalid_input");
-  const removed = sqliteStore.deleteWhere(
-    (c) => (!!collection && c.collection === collection) || (!!sourceUrl && c.source_url === sourceUrl)
-  );
-  if (removed > 0) {
-    prefilter = null;
-    rebuildIdf();
-    refitFittedModel();
+  const removedMap = new Map<string, KbChunk>();
+  if (collection) {
+    for (const chunk of sqliteStore.chunksForCollection(collection)) removedMap.set(chunk.id, chunk);
   }
-  return removed;
+  if (sourceUrl) {
+    for (const chunk of sqliteStore.chunksForSource(sourceUrl)) removedMap.set(chunk.id, chunk);
+  }
+  const removed = [...removedMap.values()];
+  if (removed.length === 0) return 0;
+  const remainingCount = Math.max(0, sqliteStore.chunkCount() - removed.length);
+  const nextMeta = metaAfterRemoval(sqliteStore.meta(), removed, remainingCount);
+  sqliteStore.deleteChunksByIds(
+    removed.map((chunk) => chunk.id),
+    nextMeta
+  );
+  if (remainingCount === 0) resetFittedBasis();
+  prefilter = null;
+  return removed.length;
 }
 
 export function kbSearch(
@@ -1252,19 +1331,123 @@ export function kbDelete(collection?: string, sourceUrl?: string): number {
 
 function rebuildIdf(): void {
   if (sqliteStore) {
-    const meta = sqliteStore.meta();
-    meta.idf = {};
-    meta.docCount = 0;
+    const nextMeta = cloneMeta(sqliteStore.meta());
+    nextMeta.idf = {};
+    nextMeta.docCount = 0;
     for (const chunk of sqliteStore.iterateChunks()) {
-      const seen = new Set<string>();
-      for (const t of tokenize(chunk.text)) {
-        if (seen.has(t)) continue;
-        seen.add(t);
-        meta.idf[t] = (meta.idf[t] || 0) + 1;
-      }
-      meta.docCount++;
+      applyChunkTermsToIdf(nextMeta.idf, chunk.text, 1);
+      nextMeta.docCount++;
     }
-    sqliteStore.setMeta(meta);
+    sqliteStore.setMeta(nextMeta);
+  }
+}
+
+function scheduleDrain(): void {
+  const nextSeq = ++autoIndexDrainSeq;
+  setImmediate(() => {
+    void drainNextAutoIndexJob(nextSeq).catch(() => {});
+  });
+}
+
+export function autoIndexIdle(): Promise<void> {
+  if (!autoIndexDrainScheduled && autoIndexQueue.length === 0) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    autoIndexIdleWaiters.push(resolve);
+  });
+}
+
+async function drainNextAutoIndexJob(seq: number): Promise<void> {
+  if (seq !== autoIndexDrainSeq || !autoIndexDrainScheduled || autoIndexQueue.length === 0) return;
+  if (autoIndexQueue.length > 100 && !autoIndexBacklogNotified) {
+    autoIndexBacklogNotified = true;
+    try {
+      sqliteStore?.appendEvent(
+        `Auto-index backlog at ${new Date().toISOString()}: ${autoIndexQueue.length} pending jobs`
+      );
+    } catch {
+      // ignore event-write failure
+    }
+  }
+  const job = autoIndexQueue.shift()!;
+  try {
+    if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
+    let totalChunks = 0;
+    let flagged = 0;
+    let binarySkipped = 0;
+    const tier = classifyFreshness(job.query, job.timeRange, job.provider, job.sourceType || job.provider);
+    const sourceType = job.sourceType || job.provider;
+    for (const r of job.results) {
+      if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
+      try {
+        if (r.snippet || r.title) {
+          const text = r.snippet || r.title;
+          // REQ-064: a rendered page or snippet carrying raw bytes is not content.
+          if (isLikelyBinary(text)) {
+            binarySkipped++;
+          } else {
+            if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
+            const sourceUrl = r.url || "";
+            // REQ-097: content the policy flags is never stored, in every mode.
+            const policy = await checkContent(`${r.title}\n${text}`, sourceUrl);
+            if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
+            if (policy.flagged) {
+              flagged++;
+            } else {
+              totalChunks += kbIngest(
+                text,
+                r.title,
+                sourceUrl,
+                job.provider,
+                job.collection,
+                sourceType,
+                tier,
+                r.source_updated_at
+              );
+            }
+          }
+        }
+      } catch {
+        try {
+          sqliteStore?.appendEvent(`Auto-index error at ${new Date().toISOString()}`);
+        } catch {
+          // ignore event-write failure
+        }
+      }
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
+    }
+    if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
+    if (flagged > 0) {
+      try {
+        sqliteStore?.appendEvent(`Auto-index skipped ${flagged} flagged item(s) at ${new Date().toISOString()}`);
+      } catch {
+        // ignore event-write failure
+      }
+    }
+    if (binarySkipped > 0) {
+      try {
+        sqliteStore?.appendEvent(`Auto-index skipped ${binarySkipped} non-text item(s) at ${new Date().toISOString()}`);
+      } catch {
+        // ignore event-write failure
+      }
+    }
+    if (totalChunks > 0) flushKbWrites();
+  } catch {
+    try {
+      sqliteStore?.appendEvent(`Auto-index error at ${new Date().toISOString()}`);
+    } catch {
+      // ignore event-write failure
+    }
+  } finally {
+    if (seq === autoIndexDrainSeq && job.epoch === kbEpoch) {
+      if (autoIndexQueue.length > 0) {
+        scheduleDrain();
+      } else {
+        autoIndexDrainScheduled = false;
+        autoIndexBacklogNotified = false;
+        resolveAndClearIdleWaiters();
+      }
+    }
   }
 }
 
@@ -1278,41 +1461,22 @@ export function autoIndex(
 ): void {
   if (!kbConfig || !kbConfig.auto_index) return;
   if (!sqliteStore) return;
-
-  setImmediate(async () => {
-    try {
-      let totalChunks = 0;
-      let flagged = 0;
-      let binarySkipped = 0;
-      const tier = classifyFreshness(query, timeRange, provider, sourceType || provider);
-      for (const r of results) {
-        if (!r.snippet && !r.title) continue;
-        const text = r.snippet || r.title;
-        // REQ-064: a rendered page or snippet carrying raw bytes is not content.
-        if (isLikelyBinary(text)) {
-          binarySkipped++;
-          continue;
-        }
-        const sourceUrl = r.url || "";
-        // REQ-097: content the policy flags is never stored, in every mode.
-        const policy = await checkContent(`${r.title}\n${text}`, sourceUrl);
-        if (policy.flagged) {
-          flagged++;
-          continue;
-        }
-        totalChunks += kbIngest(text, r.title, sourceUrl, provider, collection, sourceType || provider, tier, r.source_updated_at);
-      }
-      if (flagged > 0) {
-        sqliteStore?.appendEvent(`Auto-index skipped ${flagged} flagged item(s) at ${new Date().toISOString()}`);
-      }
-      if (binarySkipped > 0) {
-        sqliteStore?.appendEvent(`Auto-index skipped ${binarySkipped} non-text item(s) at ${new Date().toISOString()}`);
-      }
-      if (totalChunks > 0) flushKbWrites();
-    } catch {
-      sqliteStore?.appendEvent(`Auto-index error at ${new Date().toISOString()}`);
-    }
+  autoIndexQueue.push({
+    provider,
+    ...(collection !== undefined ? { collection } : {}),
+    ...(sourceType !== undefined ? { sourceType } : {}),
+    ...(query !== undefined ? { query } : {}),
+    ...(timeRange !== undefined ? { timeRange } : {}),
+    epoch: kbEpoch,
+    results: [...results],
   });
+  if (!autoIndexDrainScheduled) {
+    autoIndexDrainScheduled = true;
+    const seq = ++autoIndexDrainSeq;
+    setImmediate(() => {
+      void drainNextAutoIndexJob(seq).catch(() => {});
+    });
+  }
 }
 
 /**
@@ -1350,20 +1514,22 @@ export function runMaintenance(): void {
     const tiers = kbConfig?.freshness?.tiers;
     if (!tiers) return;
     const now = Date.now();
-    const removed = sqliteStore.deleteWhere((chunk) => {
-      // REQ-083: a report is a content class whose own requirement declares
-      // indefinite retention, so tier expiry never removes it (REQ-066's
-      // precedence clause). Its confidence still decays with age.
-      if (chunk.source_type === "report") return false;
-      const def = tiers[resolveTier(chunk.freshness_tier)];
-      if (!def || !def.expiry_hours || def.expiry_hours <= 0) return false;
-      const cutoff = now - def.expiry_hours * 60 * 60 * 1000;
-      return chunk.ingested_at <= cutoff;
-    });
+    const { removed, remainingCount } = sqliteStore.deleteWhere(
+      (chunk) => {
+        // REQ-083: a report is a content class whose own requirement declares
+        // indefinite retention, so tier expiry never removes it (REQ-066's
+        // precedence clause). Its confidence still decays with age.
+        if (chunk.source_type === "report") return false;
+        const def = tiers[resolveTier(chunk.freshness_tier)];
+        if (!def || !def.expiry_hours || def.expiry_hours <= 0) return false;
+        const cutoff = now - def.expiry_hours * 60 * 60 * 1000;
+        return chunk.ingested_at <= cutoff;
+      },
+      (matched, remaining) => metaAfterRemoval(sqliteStore!.meta(), matched, remaining)
+    );
     if (removed > 0) {
       prefilter = null;
-      rebuildIdf();
-      refitFittedModel();
+      if (remainingCount === 0) resetFittedBasis();
       sqliteStore.appendEvent(`Maintenance at ${new Date().toISOString()}: removed ${removed} expired chunks`);
     }
   }

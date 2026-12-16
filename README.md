@@ -638,6 +638,16 @@ to a user-scoped path (`~/.local/share/infobroker/knowledge-base`) outside the
 repository, so the content you research and cache stays on your machine and is
 never committed. Each deployed instance accumulates its own store.
 
+The store keeps a lookup index for source documents beside its chunks, so
+deduplication, replacement, and deletion do not scan every stored chunk.
+Auto-indexing runs queued search results in bounded background slices and
+yields between items; snippet-sized items save without a full-store scan. On
+the first open of a store written before that index existed, the server backs
+up the store and rebuilds the index before serving; an interrupted rebuild
+restarts on the next open, and an empty store skips the rebuild. Deep-search
+full-page ingestion still writes a larger payload per item and is outside that
+snippet-sized bound.
+
 ### Content policy
 
 Infobroker reads the open web and caches what it retrieves, so retrieved

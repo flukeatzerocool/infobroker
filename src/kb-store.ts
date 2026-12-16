@@ -11,6 +11,7 @@ import type {
   ReportReceiptManifest,
   ReportReceiptRecord,
 } from "./types.js";
+import type { KbChunkRow, SourceDocumentSummary } from "./kb-source-index.js";
 
 export const LIVE_SQLITE_STORE = "vector-store.sqlite";
 export const LEGACY_JSON_STORE = "vector-store.json";
@@ -46,6 +47,39 @@ export interface KbMeta {
   embed_state?: Record<string, unknown>;
 }
 
+export interface PreflightResult {
+  rawEncryption: string | null;
+  rawSalt: string | null;
+  generation: number;
+  state: string | null;
+  marker: string | null;
+  chunkCount: number;
+  hasMeta: boolean;
+  hasChunks: boolean;
+  hasSourceDocuments: boolean;
+  hasSourceChunks: boolean;
+  sourceDocumentsRows: number;
+  sourceChunksRows: number;
+}
+
+export class KbBackupError extends Error {
+  readonly code = "kb_backup_failed" as const;
+  readonly phase: "pre_schema" | "post_transition";
+  constructor(message: string, phase: "pre_schema" | "post_transition", options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "KbBackupError";
+    this.phase = phase;
+  }
+}
+
+export class KbIndexLockError extends Error {
+  readonly code = "kb_index_locked" as const;
+  constructor(message = "knowledge-base index rebuild is in progress") {
+    super(message);
+    this.name = "KbIndexLockError";
+  }
+}
+
 export interface KbStore {
   readonly backend: "sqlite";
   readonly path: string;
@@ -56,14 +90,31 @@ export interface KbStore {
   flush(): void;
   /** Stream every chunk in insertion order. Never materialize the full set. */
   iterateChunks(): Iterable<KbChunk>;
+  /** Stream every chunk with its SQLite rowid, ordered by (ingested_at, rowid). */
+  iterateChunksWithRowid(): Iterable<KbChunkRow>;
   /** Stream only the given chunk ids, in insertion order. */
   iterateChunksByIds(ids: Iterable<string>): Iterable<KbChunk>;
-  insertChunks(chunks: readonly KbChunk[]): void;
+  readSourceDocument(sourceUrl: string, collection: string, sourceType: string): SourceDocumentSummary | null;
+  querySourceDocuments(input: {
+    collection: string;
+    sourceType: string;
+    originIdentity: string | null;
+    excludeSourceUrl: string;
+  }): SourceDocumentSummary[];
+  sourceChunkIds(sourceUrl: string): string[];
+  chunksForSource(sourceUrl: string): KbChunk[];
+  chunksForCollection(collection: string): KbChunk[];
+  chunkCount(): number;
+  insertChunks(chunks: readonly KbChunk[], meta?: KbMeta): void;
   /** Replace all chunks belonging to a source URL in one transaction; returns the removed chunks. */
-  replaceChunks(sourceUrl: string, chunks: readonly KbChunk[]): KbChunk[];
-  deleteWhere(predicate: (chunk: KbChunk) => boolean): number;
+  replaceChunks(sourceUrl: string, chunks: readonly KbChunk[], meta?: KbMeta): KbChunk[];
+  deleteChunksByIds(ids: readonly string[], meta?: KbMeta): KbChunk[];
+  deleteWhere(
+    predicate: (chunk: KbChunk) => boolean,
+    metaBuilder?: (removed: KbChunk[], remainingCount: number) => KbMeta | undefined
+  ): { removed: number; remainingCount: number };
   /** Drop and rewrite every chunk (used by model reconciliation). */
-  replaceAllChunks(chunks: readonly KbChunk[]): void;
+  replaceAllChunks(chunks: readonly KbChunk[], meta?: KbMeta): void;
   /** Recompute and persist every chunk embedding in place (REQ-082). */
   reembedChunks(embed: (chunk: KbChunk) => readonly number[]): number;
   meta(): KbMeta;

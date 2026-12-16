@@ -1,6 +1,6 @@
 // @implements REQ-084 REQ-108 REQ-085
 import { describe, it, expect } from "vitest";
-import { mkdtempSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -17,7 +17,7 @@ import {
 import { SqliteStore } from "./kb-sqlite.js";
 import { resolveKeySource, rawKeyFromString } from "./kb-crypto.js";
 import { openRow, sealRow } from "./kb-row-crypto.js";
-import type { KbConfig } from "./types.js";
+import type { KbChunk, KbConfig } from "./types.js";
 
 function config(dir: string, keyFile: string, enabled: boolean): KbConfig {
   return {
@@ -126,6 +126,159 @@ describe("SQLite at-rest encryption (REQ-084)", () => {
       expect(kbStoreFormat()).toBe("encrypted");
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+function keyedChunk(): KbChunk {
+  return {
+    id: "keyed-1",
+    text: "Keyed title: secret indexed body content",
+    embedding: [1, 0, 0],
+    source_url: "https://example.com/keyed-doc",
+    chunk_index: 0,
+    title: "Keyed title",
+    provider: "test",
+    collection: "default",
+    source_type: "web_search",
+    freshness_tier: "stable",
+    ingested_at: 100,
+  };
+}
+
+describe("source-index encryption transitions (REQ-084, REQ-086)", () => {
+  it("rekeys, disables, and re-enables a ready indexed store without losing summaries", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-source-enc-"));
+    try {
+      const keyA = { kind: "raw" as const, dek: randomBytes(32) };
+      const keyB = { kind: "raw" as const, dek: randomBytes(32) };
+      const store = new SqliteStore(dir, { secret: keyA, encryptionEnabled: true, journalMode: "DELETE" });
+      store.init();
+      store.insertChunks([keyedChunk()]);
+      expect(store.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
+        "Keyed title"
+      );
+      store.rekey(keyA, keyB);
+      expect(store.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
+        "Keyed title"
+      );
+      expect(
+        store.querySourceDocuments({
+          collection: "default",
+          sourceType: "web_search",
+          originIdentity: "example.com/keyed-doc",
+          excludeSourceUrl: "",
+        })
+      ).toHaveLength(1);
+      store.close();
+
+      const reopened = new SqliteStore(dir, { secret: keyB, journalMode: "DELETE" });
+      reopened.init();
+      expect(reopened.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
+        "Keyed title"
+      );
+      reopened.disableEncryption(keyB);
+      expect(reopened.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
+        "Keyed title"
+      );
+      expect(
+        reopened.querySourceDocuments({
+          collection: "default",
+          sourceType: "web_search",
+          originIdentity: null,
+          excludeSourceUrl: "",
+        })
+      ).toHaveLength(1);
+      reopened.close();
+
+      const plain = new SqliteStore(dir, { journalMode: "DELETE" });
+      plain.init();
+      expect(plain.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
+        "Keyed title"
+      );
+      plain.close();
+      expect(readdirSync(dir).filter((name) => name.includes("pre-rollback"))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("skips stale derived tables during a transition and leaves the marker stale", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-source-stale-"));
+    const path = join(dir, "vector-store.sqlite");
+    try {
+      const key = { kind: "raw" as const, dek: randomBytes(32) };
+      const store = new SqliteStore(dir, { journalMode: "DELETE" });
+      store.init();
+      store.insertChunks([keyedChunk()]);
+      const raw = new DatabaseSync(path);
+      raw.prepare("UPDATE meta SET value = '0' WHERE key = 'source_index_generation'").run();
+      raw.prepare("UPDATE source_documents SET payload = ?").run(Buffer.from("corrupt stale summary", "utf-8"));
+      raw.close();
+      // The stale marker makes sourceIndexSynced false; padding tables are
+      // skipped rather than decoded, so the transition succeeds and the marker
+      // remains stale for the later rebuild.
+      store.enableEncryption(key);
+      expect(store.format()).toBe("encrypted");
+      const check = new DatabaseSync(path, { readOnly: true });
+      try {
+        const marker = check.prepare("SELECT value FROM meta WHERE key = 'source_index_generation'").get() as
+          | { value: string }
+          | undefined;
+        expect(marker?.value).toBe("0");
+        const payload = check.prepare("SELECT payload FROM source_documents").get() as
+          | { payload: Uint8Array }
+          | undefined;
+        expect(Buffer.from(payload!.payload).toString("utf-8")).toBe("corrupt stale summary");
+      } finally {
+        check.close();
+      }
+      store.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("enables encryption on a stale plaintext store without leaving plaintext summaries in the DB or backup", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-source-enable-"));
+    const path = join(dir, "vector-store.sqlite");
+    try {
+      const key = { kind: "raw" as const, dek: randomBytes(32) };
+      const seed = new SqliteStore(dir, { journalMode: "DELETE" });
+      seed.init();
+      seed.insertChunks([keyedChunk()]);
+      seed.close();
+      const raw = new DatabaseSync(path);
+      raw.prepare("DELETE FROM meta WHERE key IN ('source_index_state','source_index_generation')").run();
+      raw.close();
+
+      const encrypted = new SqliteStore(dir, {
+        secret: key,
+        encryptionEnabled: true,
+        journalMode: "DELETE",
+      });
+      encrypted.init();
+      expect(encrypted.format()).toBe("encrypted");
+      expect(encrypted.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
+        "Keyed title"
+      );
+      expect(encrypted.events().some((event) => event.startsWith("Source index backup at "))).toBe(true);
+      expect(
+        encrypted.events().some((event) => /Source index rebuild completed at .*: 1 documents indexed/.test(event))
+      ).toBe(true);
+      encrypted.close();
+
+      const backups = readdirSync(dir).filter((name) => /^vector-store\.pre-rollback-\d+\.sqlite\.enc$/.test(name));
+      expect(backups).toHaveLength(1);
+      expect(statSync(join(dir, backups[0]!)).mode & 0o777).toBe(0o600);
+      expect(existsSync(join(dir, backups[0]!))).toBe(true);
+      for (const file of [path, join(dir, backups[0]!)]) {
+        const bytes = readFileSync(file);
+        expect(bytes.includes(Buffer.from("Keyed title"))).toBe(false);
+        expect(bytes.includes(Buffer.from("https://example.com/keyed-doc"))).toBe(false);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 });

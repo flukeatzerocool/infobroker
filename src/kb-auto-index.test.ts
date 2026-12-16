@@ -3,13 +3,28 @@
 // `auto_index` toggle, the synchronous return before deferred ingestion, and
 // the swallowed failure path. The Arena file `debate-club/src/kb-auto-index.test.ts`
 // covers the three tool hook sites; this file covers the seam itself.
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { testTmpDir } from "./lib/test-tmp.js";
 
-import { autoIndex, flushKbWrites, initKb, kbList, kbStats } from "./kb.js";
-import type { KbConfig } from "./types.js";
+const policyState = vi.hoisted(() => ({
+  impl: null as null | ((text: string, url: string) => Promise<{ flagged: boolean; reason: string | null; source: "builtin" | "external" | "disabled" }>),
+}));
+
+vi.mock("./content-policy.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./content-policy.js")>();
+  return {
+    ...actual,
+    checkContent: (text: string, url: string) =>
+      policyState.impl ? policyState.impl(text, url) : actual.checkContent(text, url),
+  };
+});
+
+import { autoIndex, autoIndexIdle, flushKbWrites, initKb, kbDelete, kbIngest, kbList, kbStats } from "./kb.js";
+import { SqliteStore } from "./kb-sqlite.js";
+import { createModel } from "./embed.js";
+import type { KbChunk, KbConfig } from "./types.js";
 
 const root = testTmpDir("kb-auto-index-");
 
@@ -45,6 +60,11 @@ function indexable(url: string) {
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
+});
+
+afterEach(() => {
+  policyState.impl = null;
+  vi.restoreAllMocks();
 });
 
 describe("auto-index toggle (REQ-064)", () => {
@@ -84,6 +104,156 @@ describe("auto-index deferral (REQ-064)", () => {
     expect(entry.source_url).toBe(url);
     expect(entry.source_type).toBe("wikipedia");
     expect(entry.chunk_count).toBeGreaterThan(0);
+  });
+});
+
+function seedCorpus(dir: string, model: "signed-hash-tfidf" | "lsa"): void {
+  const store = new SqliteStore(dir);
+  store.init();
+  try {
+    const batch: KbChunk[] = [];
+    for (let i = 0; i < 5000; i++) {
+      for (let part = 0; part < 2; part++) {
+        const text = `Seed document ${i} part ${part} carries deterministic snippet text for the responsiveness corpus.`.slice(0, 500);
+        batch.push({
+          id: `seed-${i}-${part}`,
+          text: `seed ${i}: ${text}`,
+          embedding: [],
+          source_url: `https://seed.test/page-${i}`,
+          chunk_index: part,
+          title: `seed ${i}`,
+          provider: "test",
+          collection: "default",
+          source_type: "web_search",
+          freshness_tier: "stable",
+          ingested_at: 1000 + i,
+        });
+      }
+      if (batch.length >= 500) {
+        store.insertChunks(batch.splice(0, batch.length));
+      }
+    }
+    if (batch.length > 0) store.insertChunks(batch);
+    const meta: Record<string, unknown> = {
+      idf: {},
+      docCount: 10000,
+      model,
+    };
+    if (model === "lsa") {
+      const fitted = createModel("lsa")!;
+      fitted.fit(Array.from({ length: 10 }, (_, i) => `topic${i} alpha beta gamma delta ${i}`));
+      meta["embed_state"] = fitted.serialize();
+    }
+    store.setMeta(meta as unknown as Parameters<SqliteStore["setMeta"]>[0]);
+  } finally {
+    store.close();
+  }
+}
+
+function newResults(prefix: string, count = 8) {
+  return Array.from({ length: count }, (_, i) => ({
+    title: `New result ${prefix} ${i}`,
+    url: `https://example.com/${prefix}-${i}`,
+    snippet: `Fresh snippet ${prefix} ${i} content for background indexing.`.slice(0, 500),
+  }));
+}
+
+// @implements REQ-064 background-slices
+describe("auto-index responsiveness (REQ-064 background-slices)", () => {
+  for (const model of ["signed-hash-tfidf", "lsa"] as const) {
+    it(`keeps event-loop drift and synchronous ingest bounded with zero chunk scans (${model})`, async () => {
+      const dir = join(root, `responsive-${model}`);
+      seedCorpus(dir, model);
+      initKb(makeConfig(dir, { embedding_model: model }));
+      const iterate = vi.spyOn(SqliteStore.prototype, "iterateChunks");
+      const iterateRowid = vi.spyOn(SqliteStore.prototype, "iterateChunksWithRowid");
+      const unhandled = vi.fn();
+      process.on("unhandledRejection", unhandled);
+
+      let last = Date.now();
+      let maxDrift = 0;
+      const timer = setInterval(() => {
+        const now = Date.now();
+        const drift = now - last - 10;
+        if (drift > maxDrift) maxDrift = drift;
+        last = now;
+      }, 10);
+      autoIndex(newResults(`auto-${model}`), "wikipedia");
+      await autoIndexIdle();
+      clearInterval(timer);
+      expect(maxDrift).toBeLessThan(250);
+      expect(unhandled).not.toHaveBeenCalled();
+      process.off("unhandledRejection", unhandled);
+
+      const syncUrl = `https://example.com/sync-${model}`;
+      const start = performance.now();
+      kbIngest("single synchronous snippet content for latency measurement", "sync", syncUrl, "test");
+      const elapsed = performance.now() - start;
+      expect(elapsed).toBeLessThan(500);
+      // Second ingest hits replaceChunks; delete hits sqliteDelete/chunksForSource.
+      kbIngest("replacement synchronous snippet content for same url", "sync", syncUrl, "test");
+      kbDelete(undefined, syncUrl);
+      expect(iterate).not.toHaveBeenCalled();
+      expect(iterateRowid).not.toHaveBeenCalled();
+      expect(kbList().length).toBeGreaterThanOrEqual(8);
+    }, 120_000);
+  }
+
+  it("runs separate jobs with different metadata for the same URL", async () => {
+    const dir = join(root, "jobs-meta");
+    initKb(makeConfig(dir));
+    const replace = vi.spyOn(SqliteStore.prototype, "replaceChunks");
+    autoIndex(indexable("https://example.com/same-url"), "wikipedia", "col-one");
+    autoIndex(indexable("https://example.com/same-url"), "wikipedia", "col-two");
+    await autoIndexIdle();
+    expect(replace).toHaveBeenCalledTimes(2);
+    expect(kbList("col-two").map((entry) => entry.source_url)).toContain("https://example.com/same-url");
+  });
+
+  it("cancels an in-flight drain when initKb resets the epoch and waits for the new job", async () => {
+    const dirOld = join(root, "epoch-old");
+    const dirNew = join(root, "epoch-new");
+    initKb(makeConfig(dirOld));
+    const gate: { release: null | (() => void) } = { release: null };
+    let startedResolve: (() => void) | null = null;
+    const started = new Promise<void>((resolve) => {
+      startedResolve = resolve;
+    });
+    policyState.impl = async () => {
+      startedResolve?.();
+      await new Promise<void>((resolve) => {
+        gate.release = resolve;
+      });
+      return { flagged: false, reason: null, source: "builtin" };
+    };
+    autoIndex(indexable("https://example.com/old-epoch"), "wikipedia");
+    await started;
+
+    policyState.impl = null;
+    initKb(makeConfig(dirNew));
+    autoIndex(indexable("https://example.com/new-epoch"), "wikipedia");
+    let idle = false;
+    const waiting = autoIndexIdle().then(() => {
+      idle = true;
+    });
+    await vi.waitFor(() => expect(idle).toBe(true), { timeout: 3000, interval: 10 });
+    await waiting;
+    expect(kbList().map((entry) => entry.source_url)).toEqual(["https://example.com/new-epoch"]);
+
+    gate.release?.();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(kbList().map((entry) => entry.source_url)).toEqual(["https://example.com/new-epoch"]);
+  });
+
+  it("emits one backlog event per episode when more than 100 jobs are pending", async () => {
+    const dir = join(root, "backlog");
+    initKb(makeConfig(dir));
+    for (let i = 0; i < 105; i++) {
+      autoIndex([], "wikipedia");
+    }
+    await autoIndexIdle();
+    const backlogEvents = kbStats().events.filter((event) => event.includes("Auto-index backlog"));
+    expect(backlogEvents).toHaveLength(1);
   });
 });
 

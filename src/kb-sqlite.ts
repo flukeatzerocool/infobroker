@@ -5,8 +5,23 @@
 // messages are sealed; the salt and encryption marker live in `meta`.
 import { DatabaseSync } from "node:sqlite";
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readSync, readdirSync, renameSync, unlinkSync } from "node:fs";
-import { dirname, join } from "node:path";
+import {
+  chmodSync,
+  closeSync,
+  copyFileSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type {
   ClaimLedgerQuery,
   ClaimLedgerResult,
@@ -17,15 +32,25 @@ import type {
   ReportReceiptRecord,
 } from "./types.js";
 import {
+  KbBackupError,
+  KbIndexLockError,
   KbStaleWriteError,
   LEGACY_JSON_STORE,
   LIVE_SQLITE_STORE,
   isKbArchiveArtifact,
   type KbMeta,
   type KbStore,
+  type PreflightResult,
 } from "./kb-store.js";
 import { deriveRowKey, newRowSalt, openRow, sealRow } from "./kb-row-crypto.js";
 import type { ResolvedKey } from "./kb-crypto.js";
+import {
+  applyChunkToSummary,
+  deriveSourceSummary,
+  type KbChunkRow,
+  type SourceDocumentSummary,
+} from "./kb-source-index.js";
+import { originIdentity } from "./origin-identity.js";
 
 /** Row bound for one claim read (REQ-060h); hitting it reports truncated. */
 export const CLAIM_SCAN_LIMIT = 5000;
@@ -77,6 +102,19 @@ export interface StoreProbe {
   error?: unknown;
 }
 
+const INDEX_FIELD_MARKERS = {
+  id: Buffer.from('"id":', "utf8"),
+  text: Buffer.from('"text":', "utf8"),
+  source_url: Buffer.from('"source_url":', "utf8"),
+  collection: Buffer.from('"collection":', "utf8"),
+  source_type: Buffer.from('"source_type":', "utf8"),
+  title: Buffer.from('"title":', "utf8"),
+  ingested_at: Buffer.from('"ingested_at":', "utf8"),
+  source_updated_at: Buffer.from('"source_updated_at":', "utf8"),
+} as const;
+const EMBEDDING_MARKER = Buffer.from('"embedding":', "utf8");
+const CLOSE_BRACKET = Buffer.from("]", "utf8");
+
 export const SQLITE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS chunks (
@@ -116,6 +154,29 @@ CREATE TABLE IF NOT EXISTS report_receipts (
   encrypted INTEGER NOT NULL DEFAULT 0,
   payload BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS source_documents (
+  source_key TEXT NOT NULL,
+  collection_key TEXT NOT NULL,
+  source_type_key TEXT NOT NULL,
+  origin_key TEXT,
+  encrypted INTEGER NOT NULL DEFAULT 0,
+  payload BLOB NOT NULL,
+  first_ingested_at INTEGER NOT NULL,
+  first_chunk_order INTEGER NOT NULL,
+  PRIMARY KEY (source_key, collection_key, source_type_key)
+);
+CREATE INDEX IF NOT EXISTS source_documents_scope_origin ON source_documents(collection_key, source_type_key, origin_key);
+CREATE INDEX IF NOT EXISTS source_documents_origin ON source_documents(origin_key);
+CREATE TABLE IF NOT EXISTS source_chunks (
+  chunk_id TEXT PRIMARY KEY,
+  source_key TEXT,
+  collection_key TEXT NOT NULL,
+  source_type_key TEXT NOT NULL,
+  chunk_order INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS source_chunks_source ON source_chunks(source_key);
+CREATE INDEX IF NOT EXISTS source_chunks_scope ON source_chunks(collection_key, source_type_key);
+CREATE INDEX IF NOT EXISTS source_chunks_source_scope ON source_chunks(source_key, collection_key, source_type_key);
 `;
 
 export interface SqliteStoreOptions {
@@ -136,6 +197,10 @@ export interface SqliteStoreOptions {
    * must survive until the database commit and archive rename complete.
    */
   protectedLegacyPath?: string;
+  /** Injectable sleep for index-lock tests (defaults to Atomics.wait). */
+  lockSleep?: (ms: number) => void;
+  /** Injectable backup writer for rebuild-backup failure tests. */
+  backupWriter?: (db: DatabaseSync, sourcePath: string, destPath: string) => void;
 }
 
 const defaultOpenDatabase = (path: string, options?: { readOnly?: boolean }): DatabaseSync =>
@@ -278,11 +343,13 @@ export class SqliteStore implements KbStore {
         this.recoverCorruptStore();
         return;
       case "new":
-        this.bootstrap(true);
+        this.bootstrapFresh();
         return;
-      case "ok":
-        this.bootstrap(false);
+      case "ok": {
+        const preflight = this.preflightExistingStore();
+        this.bootstrapExisting(preflight);
         return;
+      }
     }
   }
 
@@ -290,19 +357,114 @@ export class SqliteStore implements KbStore {
     return this.opts.openDatabase ?? defaultOpenDatabase;
   }
 
+  private openWritable(): void {
+    this.db = this.openDatabase(this.path);
+    this.db.exec(`PRAGMA journal_mode = ${this.opts.journalMode ?? "WAL"}`);
+    this.db.exec("PRAGMA busy_timeout = 5000");
+    this.db.exec("PRAGMA secure_delete = ON");
+  }
+
   /**
-   * Open the store and run the existing startup sequence. `fresh` is true for a
-   * newly created file, which owes the format marker.
+   * Read-only preflight for an existing store before anything opens it
+   * writable. Verifies encryption state and reports the live index state so
+   * bootstrap can choose the lock/backup/rebuild branch without writing.
    */
-  private bootstrap(fresh: boolean): void {
+  private preflightExistingStore(): PreflightResult {
+    const sidecars = [`${this.path}-wal`, `${this.path}-shm`];
+    const preexisting = sidecars.filter((name) => existsSync(name));
+    const cleanup = (): void => {
+      for (const name of sidecars) {
+        if (preexisting.includes(name)) continue;
+        if (!existsSync(name)) continue;
+        try {
+          unlinkSync(name);
+        } catch {
+          // best effort: a sidecar that cannot be removed still belongs to the store
+        }
+      }
+    };
+    let db: DatabaseSync | null = null;
     try {
-      this.db = this.openDatabase(this.path);
-      this.db.exec(`PRAGMA journal_mode = ${this.opts.journalMode ?? "WAL"}`);
-      this.db.exec("PRAGMA busy_timeout = 5000");
-      this.db.exec("PRAGMA secure_delete = ON");
-      this.db.exec(SQLITE_SCHEMA);
-      if (fresh) this.db.exec(`PRAGMA user_version = ${SQLITE_FORMAT_VERSION}`);
-      this.startup();
+      db = this.openDatabase(this.path, { readOnly: true });
+      const tables = new Set<string>();
+      for (const row of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>) {
+        tables.add(row.name);
+      }
+      const hasMeta = tables.has("meta");
+      const hasChunks = tables.has("chunks");
+      if (hasChunks !== hasMeta) {
+        throw new KbStoreFormatError("kb_store_unrecognized_format", "knowledge base store is missing required tables");
+      }
+      const hasSourceDocuments = tables.has("source_documents");
+      const hasSourceChunks = tables.has("source_chunks");
+      const metaValue = (key: string): string | null => {
+        if (!hasMeta) return null;
+        const row = db!.prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
+        return row?.value ?? null;
+      };
+      const rawEncryption = metaValue("encryption");
+      const rawSalt = metaValue("salt");
+      const generationRaw = metaValue("generation");
+      const generation = generationRaw === null ? 0 : Number(generationRaw) || 0;
+      const state = metaValue("source_index_state");
+      const marker = metaValue("source_index_generation");
+      const count = (table: string, exists: boolean): number => {
+        if (!exists) return 0;
+        const row = db!.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number } | undefined;
+        return row?.n ?? 0;
+      };
+      const chunkCount = count("chunks", hasChunks);
+      const sourceDocumentsRows = count("source_documents", hasSourceDocuments);
+      const sourceChunksRows = count("source_chunks", hasSourceChunks);
+      if (rawEncryption === "1") {
+        if (!this.opts.secret || !rawSalt) {
+          throw new Error("knowledge base is encrypted but no key is available");
+        }
+        const key = deriveRowKey(this.opts.secret, Buffer.from(rawSalt, "base64"));
+        const check = metaValue("check");
+        let ok = false;
+        try {
+          ok = Boolean(check) && openRow(key, Buffer.from(check!, "base64")).toString("utf-8") === "ok";
+        } catch {
+          ok = false;
+        }
+        if (!ok) throw new Error("knowledge base key does not match the encrypted store");
+      }
+      return {
+        rawEncryption,
+        rawSalt,
+        generation,
+        state,
+        marker,
+        chunkCount,
+        hasMeta,
+        hasChunks,
+        hasSourceDocuments,
+        hasSourceChunks,
+        sourceDocumentsRows,
+        sourceChunksRows,
+      };
+    } finally {
+      try {
+        db?.close();
+      } catch {
+        // an unclosed read-only handle is released by the OS at process exit
+      }
+      cleanup();
+    }
+  }
+
+  /** Create and initialize a brand-new store, including the ready marker. */
+  private bootstrapFresh(): void {
+    try {
+      this.openWritable();
+      this.observedGeneration = 0;
+      this.db!.exec(SQLITE_SCHEMA);
+      this.db!.exec(`PRAGMA user_version = ${SQLITE_FORMAT_VERSION}`);
+      this.writeRawMeta("generation", "0");
+      this.writeRawMeta("source_index_state", "ready");
+      this.writeRawMeta("source_index_generation", "0");
+      this.startup(false, false);
     } catch (e) {
       this.db?.close();
       this.db = null;
@@ -310,7 +472,100 @@ export class SqliteStore implements KbStore {
     }
   }
 
-  private startup(): void {
+  /** Open an existing store through the lock/backup/rebuild branch ordering. */
+  private bootstrapExisting(preflight: PreflightResult): void {
+    try {
+      this.openWritable();
+      this.observedGeneration = preflight.generation;
+      this.encrypted = preflight.rawEncryption === "1";
+      this.salt = preflight.rawSalt ? Buffer.from(preflight.rawSalt, "base64") : null;
+      if (this.encrypted && this.opts.secret && this.salt) {
+        this.rowKey = deriveRowKey(this.opts.secret, this.salt);
+      } else {
+        this.rowKey = null;
+      }
+      const willEnableEncryption =
+        preflight.rawEncryption !== "1" && this.opts.encryptionEnabled === true && Boolean(this.opts.secret);
+      const needsRebuild =
+        preflight.chunkCount > 0 &&
+        (preflight.state !== "ready" ||
+          preflight.marker !== String(preflight.generation) ||
+          !preflight.hasSourceDocuments ||
+          !preflight.hasSourceChunks ||
+          preflight.sourceChunksRows !== preflight.chunkCount);
+
+      if (preflight.chunkCount === 0) {
+        const release = this.acquireIndexRebuildLock();
+        try {
+          this.db!.exec(SQLITE_SCHEMA);
+          const cleanAndReady =
+            preflight.state === "ready" &&
+            preflight.marker === String(preflight.generation) &&
+            preflight.hasSourceDocuments &&
+            preflight.hasSourceChunks &&
+            preflight.sourceDocumentsRows === 0 &&
+            preflight.sourceChunksRows === 0;
+          if (!cleanAndReady) {
+            this.transaction(() => {
+              this.db!.exec("DELETE FROM source_documents");
+              this.db!.exec("DELETE FROM source_chunks");
+              this.writeRawMeta("source_index_state", "ready");
+              this.writeRawMeta("source_index_generation", String(this.readGenerationRaw()));
+            });
+          }
+          this.startup(true, true);
+        } finally {
+          release();
+        }
+        return;
+      }
+
+      if (needsRebuild && !willEnableEncryption) {
+        const release = this.acquireIndexRebuildLock();
+        try {
+          const dest = join(
+            dirname(this.path),
+            `vector-store.pre-rollback-${Date.now()}.sqlite${preflight.rawEncryption === "1" ? ".enc" : ""}`
+          );
+          this.backupStoreForIndexRebuild(dest, "pre_schema");
+          this.db!.exec(SQLITE_SCHEMA);
+          this.startup(true, true);
+        } finally {
+          release();
+        }
+        return;
+      }
+
+      if (needsRebuild && willEnableEncryption) {
+        const release = this.acquireIndexRebuildLock();
+        try {
+          const dest = join(dirname(this.path), `vector-store.pre-rollback-${Date.now()}.sqlite.enc`);
+          this.transaction(() => {
+            if (preflight.hasSourceDocuments) this.db!.exec("DELETE FROM source_documents");
+            if (preflight.hasSourceChunks) this.db!.exec("DELETE FROM source_chunks");
+            this.writeRawMeta("source_index_state", "rebuild");
+            this.writeRawMeta("source_index_generation", "0");
+          });
+          this.enableEncryption(this.opts.secret!);
+          this.backupStoreForIndexRebuild(dest, "post_transition");
+          this.db!.exec(SQLITE_SCHEMA);
+          this.startup(true, true);
+        } finally {
+          release();
+        }
+        return;
+      }
+
+      this.db!.exec(SQLITE_SCHEMA);
+      this.startup(false, false);
+    } catch (e) {
+      this.db?.close();
+      this.db = null;
+      throw e;
+    }
+  }
+
+  private startup(alreadyLocked: boolean, backupAlreadyTaken: boolean): void {
     // REQ-085: remember the generation this handle opened at, so a later write
     // can detect another instance advancing the store in between.
     this.observedGeneration = this.readGenerationRaw();
@@ -333,6 +588,31 @@ export class SqliteStore implements KbStore {
       if (!this.opts.secret) throw new Error("encryption is enabled but no key is available");
       this.enableEncryption(this.opts.secret);
     }
+
+    let release: (() => void) | null = null;
+    try {
+      let needsRebuildNow = this.liveNeedsRebuild();
+      if (needsRebuildNow) {
+        if (!alreadyLocked) {
+          release = this.acquireIndexRebuildLock();
+          needsRebuildNow = this.liveNeedsRebuild();
+        }
+        if (needsRebuildNow) {
+          if (!backupAlreadyTaken) {
+            const rawEncryption = this.rawMeta("encryption");
+            const dest = join(
+              dirname(this.path),
+              `vector-store.pre-rollback-${Date.now()}.sqlite${rawEncryption === "1" ? ".enc" : ""}`
+            );
+            this.backupStoreForIndexRebuild(dest, "post_transition");
+          }
+          this.purgeAndRebuildSourceIndex();
+        }
+      }
+    } finally {
+      release?.();
+    }
+
     // REQ-108: a metadata value that cannot be parsed must not be fatal. Force
     // one parse so the guard runs, then preserve the pre-repair file before the
     // caller rebuilds the index.
@@ -395,7 +675,7 @@ export class SqliteStore implements KbStore {
       for (const name of [`${this.path}-wal`, `${this.path}-shm`]) {
         if (existsSync(name)) unlinkSync(name);
       }
-      this.bootstrap(true);
+      this.bootstrapFresh();
       // Verify before reporting: a store that cannot answer a trivial query is
       // not a recovery.
       this.db!.prepare("SELECT count(*) AS n FROM chunks").get();
@@ -462,6 +742,343 @@ export class SqliteStore implements KbStore {
     this.db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(key, value);
   }
 
+  // --- Rebuild lock, backup, and restartable source-index rebuild -----------
+
+  private acquireIndexRebuildLock(): () => void {
+    const lockPath = join(dirname(this.path), `${basename(this.path)}.index-lock`);
+    const startedAt = Date.now();
+    const payload = JSON.stringify({ pid: process.pid, startedAt });
+    const sleep =
+      this.opts.lockSleep ??
+      ((ms: number): void => {
+        const buf = new Int32Array(new SharedArrayBuffer(4));
+        Atomics.wait(buf, 0, 0, ms);
+      });
+    const readState = (): { valid: true; pid: number } | { valid: false } => {
+      try {
+        const parsed = JSON.parse(readFileSync(lockPath, "utf-8")) as { pid?: unknown };
+        if (typeof parsed.pid === "number" && Number.isInteger(parsed.pid) && parsed.pid > 0) {
+          return { valid: true, pid: parsed.pid };
+        }
+        return { valid: false };
+      } catch {
+        return { valid: false };
+      }
+    };
+    const pidAlive = (pid: number): boolean => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code;
+        if (code === "ESRCH") return false;
+        // EPERM and other errors mean the pid exists or cannot be probed.
+        return true;
+      }
+    };
+    const unlinkOrThrow = (): void => {
+      try {
+        unlinkSync(lockPath);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") return;
+        throw new KbIndexLockError(`index lock could not be cleared: ${errorMessage(e)}`);
+      }
+    };
+    const tryCreate = (): boolean => {
+      let fd: number;
+      try {
+        fd = openSync(lockPath, "wx", 0o600);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+        throw e;
+      }
+      try {
+        try {
+          writeFileSync(fd, payload);
+          fsyncSync(fd);
+        } finally {
+          closeSync(fd);
+        }
+      } catch (e) {
+        try {
+          unlinkSync(lockPath);
+        } catch {
+          // best effort: remove the just-created lock after a failed write
+        }
+        throw e;
+      }
+      return true;
+    };
+    let released = false;
+    const release = (): void => {
+      if (released) return;
+      released = true;
+      try {
+        const content = readFileSync(lockPath, "utf-8");
+        const parsed = JSON.parse(content) as { pid?: unknown; startedAt?: unknown };
+        if (parsed.pid === process.pid && parsed.startedAt === startedAt) {
+          try {
+            unlinkSync(lockPath);
+          } catch {
+            // best effort: the lock belongs to this process and is being released
+          }
+        }
+      } catch {
+        // unreadable or already removed: never unlink a lock we cannot verify
+      }
+    };
+
+    if (tryCreate()) return release;
+    let recovered = false;
+    while (true) {
+      let state = readState();
+      if (!state.valid) {
+        if (recovered) throw new KbIndexLockError("index lock file is unreadable");
+        sleep(250);
+        state = readState();
+        if (!state.valid) {
+          unlinkOrThrow();
+          recovered = true;
+          if (tryCreate()) return release;
+          const after = readState();
+          if (!after.valid) throw new KbIndexLockError("index lock file is unreadable");
+          state = after;
+        }
+      }
+      if (!pidAlive(state.pid)) {
+        if (recovered) throw new KbIndexLockError("index lock is stale and could not be cleared");
+        unlinkOrThrow();
+        recovered = true;
+        if (tryCreate()) return release;
+        const after = readState();
+        if (!after.valid) throw new KbIndexLockError("index lock file is unreadable");
+        if (!pidAlive(after.pid)) throw new KbIndexLockError("index lock is stale and could not be cleared");
+        state = after;
+      }
+      // A live holder: poll for up to 30 s (300 x 100 ms).
+      for (let attempt = 0; attempt < 300; attempt++) {
+        sleep(100);
+        if (tryCreate()) return release;
+      }
+      throw new KbIndexLockError("knowledge-base index rebuild is in progress");
+    }
+  }
+
+  private backupStoreForIndexRebuild(destPath: string, phase: "pre_schema" | "post_transition"): void {
+    if (existsSync(destPath)) {
+      throw new KbBackupError(`backup destination already exists: ${destPath}`, phase);
+    }
+    const cleanupPartial = (): void => {
+      try {
+        if (existsSync(destPath)) unlinkSync(destPath);
+      } catch {
+        // best effort: a partial backup must not be kept
+      }
+    };
+    const defaultWriter = (db: DatabaseSync, sourcePath: string, dest: string): void => {
+      try {
+        db.exec("VACUUM INTO '" + dest.replaceAll("'", "''") + "'");
+        return;
+      } catch {
+        // fall through to checkpoint + file copy
+      }
+      let busy = 0;
+      try {
+        const rows = db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").all() as Array<Record<string, unknown>>;
+        busy = Number(rows[0]?.["busy"] ?? 0);
+      } catch (e) {
+        throw new KbBackupError(`backup failed: ${errorMessage(e)}`, phase);
+      }
+      if (busy !== 0) {
+        throw new KbBackupError("WAL checkpoint busy; close other handles and retry", phase);
+      }
+      copyFileSync(sourcePath, dest);
+    };
+    try {
+      (this.opts.backupWriter ?? defaultWriter)(this.db!, this.path, destPath);
+    } catch (e) {
+      cleanupPartial();
+      if (e instanceof KbBackupError) throw e;
+      throw new KbBackupError(`backup failed: ${errorMessage(e)}`, phase);
+    }
+    try {
+      if (statSync(destPath).size <= 0) {
+        cleanupPartial();
+        throw new KbBackupError("backup is empty", phase);
+      }
+      chmodSync(destPath, 0o600);
+      const probe = probeStoreFile(destPath, this.openDatabase);
+      if (probe.state !== "ok") {
+        cleanupPartial();
+        throw new KbBackupError("backup integrity check failed", phase);
+      }
+    } catch (e) {
+      cleanupPartial();
+      if (e instanceof KbBackupError) throw e;
+      throw new KbBackupError(`backup failed: ${errorMessage(e)}`, phase);
+    }
+    const suffix = destPath.endsWith(".sqlite.enc") ? ".sqlite.enc" : ".sqlite";
+    this.pruneIndexBackups(dirname(destPath), suffix, destPath);
+    this.appendEvent(`Source index backup at ${new Date().toISOString()}: ${basename(destPath)}`);
+  }
+
+  private pruneIndexBackups(dir: string, suffix: ".sqlite" | ".sqlite.enc", keepPath: string): string[] {
+    const keep = basename(keepPath);
+    const matcher =
+      suffix === ".sqlite.enc"
+        ? /^vector-store\.pre-rollback-\d+\.sqlite\.enc$/
+        : /^vector-store\.pre-rollback-\d+\.sqlite$/;
+    const pruned: string[] = [];
+    let names: string[];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      return pruned;
+    }
+    for (const name of names) {
+      if (name === keep || !matcher.test(name)) continue;
+      try {
+        unlinkSync(join(dir, name));
+        pruned.push(name);
+      } catch {
+        try {
+          this.appendEvent(`Source index backup prune failed at ${new Date().toISOString()}: ${name}`);
+        } catch {
+          // event history is best effort during prune cleanup
+        }
+      }
+    }
+    return pruned;
+  }
+
+  private liveNeedsRebuild(): boolean {
+    if (!this.db) return false;
+    const chunkCount = this.chunkCount();
+    if (chunkCount === 0) return false;
+    const state = this.rawMeta("source_index_state");
+    const marker = this.rawMeta("source_index_generation");
+    const hasTable = (name: string): boolean =>
+      Boolean(
+        this.db!.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(name)
+      );
+    const hasSourceDocuments = hasTable("source_documents");
+    const hasSourceChunks = hasTable("source_chunks");
+    if (
+      state !== "ready" ||
+      marker !== String(this.readGenerationRaw()) ||
+      !hasSourceDocuments ||
+      !hasSourceChunks
+    ) {
+      return true;
+    }
+    const row = this.db.prepare("SELECT COUNT(*) AS n FROM source_chunks").get() as { n: number } | undefined;
+    return (row?.n ?? 0) !== chunkCount;
+  }
+
+  /**
+   * Restartable clear-and-rebuild of the derived source index from chunks.
+   * Caller holds the rebuild lock. Each batch commits while state stays
+   * `rebuild`; the final transaction flips the marker to `ready`.
+   */
+  private purgeAndRebuildSourceIndex(): void {
+    if (!this.db) throw new Error("knowledge base store is not open");
+    this.transaction(() => {
+      this.db!.exec("DELETE FROM source_documents");
+      this.db!.exec("DELETE FROM source_chunks");
+      this.writeRawMeta("source_index_state", "rebuild");
+      this.writeRawMeta("source_index_generation", "0");
+    });
+    let lastIngested: number | null = null;
+    let lastRowid = 0;
+    const batchSize = 500;
+    const firstBatchStmt = this.db.prepare(
+      "SELECT rowid AS rowid, ingested_at AS ingested_at, payload AS payload FROM chunks ORDER BY ingested_at, rowid LIMIT ?"
+    );
+    const nextBatchStmt = this.db.prepare(
+      "SELECT rowid AS rowid, ingested_at AS ingested_at, payload AS payload FROM chunks WHERE (ingested_at, rowid) > (?, ?) ORDER BY ingested_at, rowid LIMIT ?"
+    );
+    const insertSourceChunk = this.db.prepare(
+      "INSERT OR REPLACE INTO source_chunks (chunk_id, source_key, collection_key, source_type_key, chunk_order) VALUES (?, ?, ?, ?, ?)"
+    );
+    const insertSourceDocument = this.db.prepare(
+      `INSERT OR REPLACE INTO source_documents
+        (source_key, collection_key, source_type_key, origin_key, encrypted, payload, first_ingested_at, first_chunk_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    const hashCache = new Map<string, string>();
+    const hashOf = (value: string): string => {
+      let hashed = hashCache.get(value);
+      if (hashed === undefined) {
+        hashed = this.keyedHash(value);
+        hashCache.set(value, hashed);
+      }
+      return hashed;
+    };
+    const summaryCache = new Map<string, SourceDocumentSummary | null>();
+    while (true) {
+      const rows: Array<{ rowid: number; ingested_at: number; payload: Uint8Array }> =
+        lastIngested === null
+          ? (firstBatchStmt.all(batchSize) as Array<{
+              rowid: number;
+              ingested_at: number;
+              payload: Uint8Array;
+            }>)
+          : (nextBatchStmt.all(lastIngested, lastRowid, batchSize) as Array<{
+              rowid: number;
+              ingested_at: number;
+              payload: Uint8Array;
+            }>);
+      if (rows.length === 0) break;
+      const chunkRows: KbChunkRow[] = [];
+      for (const row of rows) {
+        lastIngested = Number(row.ingested_at);
+        lastRowid = Number(row.rowid);
+        if (!(row.payload instanceof Uint8Array)) continue;
+        const chunk = this.decodeChunkForSourceIndex(row.payload);
+        if (chunk) chunkRows.push({ chunk, rowid: Number(row.rowid) });
+      }
+      const changed = new Map<string, SourceDocumentSummary>();
+      this.transaction(() => {
+        for (const row of chunkRows) {
+          const { chunk, rowid } = row;
+          const sourceKey = chunk.source_url === "" ? null : hashOf(chunk.source_url);
+          const collectionKey = hashOf(chunk.collection);
+          const sourceTypeKey = hashOf(chunk.source_type);
+          insertSourceChunk.run(chunk.id, sourceKey, collectionKey, sourceTypeKey, rowid);
+          if (sourceKey === null) continue;
+          const scopeKey = this.scopeMapKey(sourceKey, collectionKey, sourceTypeKey);
+          const existing = summaryCache.get(scopeKey) ?? null;
+          const next = applyChunkToSummary(existing, row);
+          summaryCache.set(scopeKey, next);
+          if (next) changed.set(scopeKey, next);
+        }
+        for (const summary of changed.values()) {
+          const sourceKey = hashOf(summary.source_url);
+          const collectionKey = hashOf(summary.collection);
+          const sourceTypeKey = hashOf(summary.source_type);
+          const originKey = summary.origin_identity === null ? null : hashOf(summary.origin_identity);
+          insertSourceDocument.run(
+            sourceKey,
+            collectionKey,
+            sourceTypeKey,
+            originKey,
+            this.encrypted ? 1 : 0,
+            this.encodeSourceSummary(summary),
+            summary.first_ingested_at,
+            summary.first_chunk_order
+          );
+        }
+      });
+    }
+    this.transaction(() => {
+      this.writeRawMeta("source_index_state", "ready");
+      this.writeRawMeta("source_index_generation", String(this.readGenerationRaw()));
+    });
+    const countRow = this.db.prepare("SELECT COUNT(*) AS n FROM source_documents").get() as { n: number } | undefined;
+    const documents = countRow?.n ?? 0;
+    this.appendEvent(`Source index rebuild completed at ${new Date().toISOString()}: ${documents} documents indexed`);
+  }
+
   private encodePayload(chunk: KbChunk): Buffer {
     const clear = Buffer.from(JSON.stringify(chunk), "utf-8");
     return this.encrypted && this.rowKey ? sealRow(this.rowKey, clear) : clear;
@@ -473,6 +1090,341 @@ export class SqliteStore implements KbStore {
       return JSON.parse(clear.toString("utf-8")) as KbChunk;
     } catch {
       return null;
+    }
+  }
+
+  private encodeSourceSummary(summary: SourceDocumentSummary): Buffer {
+    const payload = {
+      source_url: summary.source_url,
+      collection: summary.collection,
+      source_type: summary.source_type,
+      title: summary.title,
+      chunk_text_prefix: summary.chunk_text_prefix,
+      body_prefix: summary.body_prefix,
+      ...(summary.source_updated_at ? { source_updated_at: summary.source_updated_at } : {}),
+    };
+    const clear = Buffer.from(JSON.stringify(payload), "utf-8");
+    return this.encrypted && this.rowKey ? sealRow(this.rowKey, clear) : clear;
+  }
+
+  /**
+   * Decode only the chunk fields the source index needs, skipping the large
+   * embedding array so rebuilding a large store does not parse every vector.
+   */
+  private decodeChunkForSourceIndex(payload: Uint8Array): KbChunk | null {
+    try {
+      const clear = this.encrypted && this.rowKey ? openRow(this.rowKey, Buffer.from(payload)) : Buffer.from(payload);
+      const readString = (marker: Buffer, from: number, to: number): string | undefined => {
+        const found = clear.indexOf(marker, from);
+        if (found < 0 || found >= to) return undefined;
+        let pos = found + marker.length;
+        while (pos < to) {
+          const b = clear[pos];
+          if (b === 32 || b === 9 || b === 10 || b === 13) pos++;
+          else break;
+        }
+        if (clear[pos] !== 34) return undefined;
+        let end = pos + 1;
+        let escaped = false;
+        for (; end < to; end++) {
+          const b = clear[end];
+          if (escaped) {
+            escaped = false;
+          } else if (b === 92) {
+            escaped = true;
+          } else if (b === 34) {
+            break;
+          }
+        }
+        if (end >= to) return undefined;
+        return JSON.parse(clear.subarray(pos, end + 1).toString("utf8")) as string;
+      };
+      const readNumber = (marker: Buffer, from: number, to: number): number | undefined => {
+        const found = clear.indexOf(marker, from);
+        if (found < 0 || found >= to) return undefined;
+        let pos = found + marker.length;
+        let end = pos;
+        while (end < to && clear[end] !== 44 && clear[end] !== 125) end++;
+        const value = Number(clear.subarray(pos, end).toString("utf8"));
+        return Number.isFinite(value) ? value : undefined;
+      };
+      // The embedding is written between the head fields and the tail fields
+      // by JSON.stringify's insertion order; read the small regions on either
+      // side and never scan or parse the vector array.
+      const embeddingStart = clear.indexOf(EMBEDDING_MARKER);
+      const closeBracket = embeddingStart >= 0 ? clear.indexOf(CLOSE_BRACKET, embeddingStart) : -1;
+      if (embeddingStart < 0 || closeBracket < 0) {
+        let text = clear.toString("utf-8");
+        const start = text.indexOf('"embedding":');
+        if (start >= 0) {
+          const bracket = text.indexOf("]", start);
+          if (bracket < 0) return null;
+          let end = bracket + 1;
+          if (text[end] === ",") end++;
+          text = text.slice(0, start) + text.slice(end);
+        }
+        return JSON.parse(text) as KbChunk;
+      }
+      const suffixStart = closeBracket + 1;
+      const id = readString(INDEX_FIELD_MARKERS.id, 0, embeddingStart);
+      const text = readString(INDEX_FIELD_MARKERS.text, 0, embeddingStart);
+      const sourceUrl = readString(INDEX_FIELD_MARKERS.source_url, suffixStart, clear.length);
+      const collection = readString(INDEX_FIELD_MARKERS.collection, suffixStart, clear.length);
+      const sourceType = readString(INDEX_FIELD_MARKERS.source_type, suffixStart, clear.length);
+      const title = readString(INDEX_FIELD_MARKERS.title, suffixStart, clear.length);
+      const ingestedAt = readNumber(INDEX_FIELD_MARKERS.ingested_at, suffixStart, clear.length);
+      if (
+        id === undefined ||
+        text === undefined ||
+        sourceUrl === undefined ||
+        collection === undefined ||
+        sourceType === undefined ||
+        title === undefined ||
+        ingestedAt === undefined
+      ) {
+        // Unusual field order: fall back to the stripped full decode.
+        let raw = clear.toString("utf-8");
+        const start = raw.indexOf('"embedding":');
+        const bracket = raw.indexOf("]", start);
+        if (start < 0 || bracket < 0) return null;
+        let end = bracket + 1;
+        if (raw[end] === ",") end++;
+        raw = raw.slice(0, start) + raw.slice(end);
+        return JSON.parse(raw) as KbChunk;
+      }
+      if (
+        id === undefined ||
+        text === undefined ||
+        sourceUrl === undefined ||
+        collection === undefined ||
+        sourceType === undefined ||
+        title === undefined ||
+        ingestedAt === undefined
+      ) {
+        return null;
+      }
+      const sourceUpdatedAt = readString(
+        INDEX_FIELD_MARKERS.source_updated_at,
+        suffixStart,
+        clear.length
+      );
+      return {
+        id,
+        text,
+        embedding: [],
+        source_url: sourceUrl,
+        chunk_index: 0,
+        title,
+        provider: "",
+        collection,
+        source_type: sourceType,
+        freshness_tier: "",
+        ingested_at: ingestedAt,
+        ...(sourceUpdatedAt !== undefined ? { source_updated_at: sourceUpdatedAt } : {}),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private decodeSourceSummary(
+    payload: Uint8Array,
+    firstIngestedAt: number,
+    firstChunkOrder: number
+  ): SourceDocumentSummary | null {
+    try {
+      const clear = this.encrypted && this.rowKey ? openRow(this.rowKey, Buffer.from(payload)) : Buffer.from(payload);
+      const data = JSON.parse(clear.toString("utf-8")) as Record<string, unknown>;
+      if (
+        typeof data["source_url"] !== "string" ||
+        typeof data["collection"] !== "string" ||
+        typeof data["source_type"] !== "string" ||
+        typeof data["title"] !== "string" ||
+        typeof data["chunk_text_prefix"] !== "string" ||
+        typeof data["body_prefix"] !== "string"
+      ) {
+        return null;
+      }
+      const sourceUpdatedAt = data["source_updated_at"];
+      return {
+        source_url: data["source_url"],
+        collection: data["collection"],
+        source_type: data["source_type"],
+        origin_identity: originIdentity(data["source_url"]),
+        title: data["title"],
+        chunk_text_prefix: data["chunk_text_prefix"],
+        body_prefix: data["body_prefix"],
+        ...(typeof sourceUpdatedAt === "string" && sourceUpdatedAt.length > 0
+          ? { source_updated_at: sourceUpdatedAt }
+          : {}),
+        first_ingested_at: firstIngestedAt,
+        first_chunk_order: firstChunkOrder,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private scopeKeys(
+    sourceUrl: string,
+    collection: string,
+    sourceType: string
+  ): { sourceKey: string | null; collectionKey: string; sourceTypeKey: string } {
+    return {
+      sourceKey: sourceUrl === "" ? null : this.keyedHash(sourceUrl),
+      collectionKey: this.keyedHash(collection),
+      sourceTypeKey: this.keyedHash(sourceType),
+    };
+  }
+
+  private scopeMapKey(sourceKey: string, collectionKey: string, sourceTypeKey: string): string {
+    return `${sourceKey}\u0000${collectionKey}\u0000${sourceTypeKey}`;
+  }
+
+  private upsertSourceChunkRow(chunk: KbChunk, rowid: number): void {
+    if (!this.db) throw new Error("knowledge base store is not open");
+    const keys = this.scopeKeys(chunk.source_url, chunk.collection, chunk.source_type);
+    this.db
+      .prepare(
+        "INSERT OR REPLACE INTO source_chunks (chunk_id, source_key, collection_key, source_type_key, chunk_order) VALUES (?, ?, ?, ?, ?)"
+      )
+      .run(chunk.id, keys.sourceKey, keys.collectionKey, keys.sourceTypeKey, rowid);
+  }
+
+  private upsertSourceSummary(summary: SourceDocumentSummary): void {
+    if (!this.db) throw new Error("knowledge base store is not open");
+    const keys = this.scopeKeys(summary.source_url, summary.collection, summary.source_type);
+    if (!keys.sourceKey) return;
+    const originKey = summary.origin_identity === null ? null : this.keyedHash(summary.origin_identity);
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO source_documents
+          (source_key, collection_key, source_type_key, origin_key, encrypted, payload, first_ingested_at, first_chunk_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        keys.sourceKey,
+        keys.collectionKey,
+        keys.sourceTypeKey,
+        originKey,
+        this.encrypted ? 1 : 0,
+        this.encodeSourceSummary(summary),
+        summary.first_ingested_at,
+        summary.first_chunk_order
+      );
+  }
+
+  private readSourceDocumentKeys(
+    sourceKey: string,
+    collectionKey: string,
+    sourceTypeKey: string
+  ): SourceDocumentSummary | null {
+    if (!this.db) return null;
+    const row = this.db
+      .prepare(
+        "SELECT payload, first_ingested_at, first_chunk_order FROM source_documents WHERE source_key = ? AND collection_key = ? AND source_type_key = ?"
+      )
+      .get(sourceKey, collectionKey, sourceTypeKey) as
+      | { payload: Uint8Array; first_ingested_at: number; first_chunk_order: number }
+      | undefined;
+    if (!row || !(row.payload instanceof Uint8Array)) return null;
+    return this.decodeSourceSummary(row.payload, Number(row.first_ingested_at), Number(row.first_chunk_order));
+  }
+
+  private refreshSourceSummary(
+    sourceKey: string,
+    collectionKey: string,
+    sourceTypeKey: string,
+    sourceUpdatedAtOverride?: string
+  ): void {
+    if (!this.db) throw new Error("knowledge base store is not open");
+    const rows = this.db
+      .prepare(
+        `SELECT c.rowid AS rowid, c.payload AS payload
+         FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id
+         WHERE sc.source_key = ? AND sc.collection_key = ? AND sc.source_type_key = ?
+         ORDER BY c.ingested_at, c.rowid`
+      )
+      .all(sourceKey, collectionKey, sourceTypeKey) as Array<{ rowid: number; payload: Uint8Array }>;
+    const chunkRows: KbChunkRow[] = [];
+    for (const row of rows) {
+      if (!(row.payload instanceof Uint8Array)) continue;
+      const chunk = this.decodePayload(row.payload);
+      if (chunk) chunkRows.push({ chunk, rowid: Number(row.rowid) });
+    }
+    let summary = deriveSourceSummary(chunkRows);
+    if (summary && sourceUpdatedAtOverride) {
+      summary = { ...summary, source_updated_at: sourceUpdatedAtOverride };
+    }
+    if (!summary) {
+      this.db
+        .prepare(
+          "DELETE FROM source_documents WHERE source_key = ? AND collection_key = ? AND source_type_key = ?"
+        )
+        .run(sourceKey, collectionKey, sourceTypeKey);
+      return;
+    }
+    this.upsertSourceSummary(summary);
+  }
+
+  private sourceScopeRowsForChunkIds(
+    ids: readonly string[]
+  ): Array<{ sourceKey: string; collectionKey: string; sourceTypeKey: string }> {
+    if (!this.db || ids.length === 0) return [];
+    const out: Array<{ sourceKey: string; collectionKey: string; sourceTypeKey: string }> = [];
+    const batchSize = 400;
+    for (let start = 0; start < ids.length; start += batchSize) {
+      const batch = ids.slice(start, start + batchSize);
+      const placeholders = batch.map(() => "?").join(",");
+      const rows = this.db
+        .prepare(
+          `SELECT DISTINCT source_key, collection_key, source_type_key FROM source_chunks WHERE chunk_id IN (${placeholders})`
+        )
+        .all(...batch) as Array<{
+        source_key: string | null;
+        collection_key: string;
+        source_type_key: string;
+      }>;
+      for (const row of rows) {
+        if (row.source_key === null) continue;
+        out.push({
+          sourceKey: row.source_key,
+          collectionKey: row.collection_key,
+          sourceTypeKey: row.source_type_key,
+        });
+      }
+    }
+    return out;
+  }
+
+  private deleteChunkRows(ids: readonly string[]): void {
+    if (!this.db || ids.length === 0) return;
+    const delChunk = this.db.prepare("DELETE FROM chunks WHERE id = ?");
+    const delSource = this.db.prepare("DELETE FROM source_chunks WHERE chunk_id = ?");
+    for (const id of ids) {
+      delChunk.run(id);
+      delSource.run(id);
+    }
+  }
+
+  private trackAffectedScope(
+    affected: Map<string, { sourceKey: string; collectionKey: string; sourceTypeKey: string; override?: string }>,
+    chunk: KbChunk
+  ): void {
+    if (chunk.source_url === "") return;
+    const keys = this.scopeKeys(chunk.source_url, chunk.collection, chunk.source_type);
+    if (!keys.sourceKey) return;
+    const key = this.scopeMapKey(keys.sourceKey, keys.collectionKey, keys.sourceTypeKey);
+    const existing = affected.get(key);
+    if (existing) {
+      if (!existing.override && chunk.source_updated_at) existing.override = chunk.source_updated_at;
+    } else {
+      affected.set(key, {
+        sourceKey: keys.sourceKey,
+        collectionKey: keys.collectionKey,
+        sourceTypeKey: keys.sourceTypeKey,
+        ...(chunk.source_updated_at ? { override: chunk.source_updated_at } : {}),
+      });
     }
   }
 
@@ -492,15 +1444,19 @@ export class SqliteStore implements KbStore {
     this.hardenPermissions();
   }
 
-  *iterateChunks(): Iterable<KbChunk> {
+  *iterateChunksWithRowid(): Iterable<KbChunkRow> {
     if (!this.db) return;
-    const stmt = this.db.prepare("SELECT payload FROM chunks ORDER BY ingested_at, rowid");
+    const stmt = this.db.prepare("SELECT rowid AS rowid, payload FROM chunks ORDER BY ingested_at, rowid");
     for (const row of stmt.iterate() as Iterable<Record<string, unknown>>) {
       const payload = row["payload"];
       if (!(payload instanceof Uint8Array)) continue;
       const chunk = this.decodePayload(payload);
-      if (chunk) yield chunk;
+      if (chunk) yield { chunk, rowid: Number(row["rowid"]) };
     }
+  }
+
+  *iterateChunks(): Iterable<KbChunk> {
+    for (const row of this.iterateChunksWithRowid()) yield row.chunk;
   }
 
   *iterateChunksByIds(ids: Iterable<string>): Iterable<KbChunk> {
@@ -523,34 +1479,188 @@ export class SqliteStore implements KbStore {
     }
   }
 
-  private insertOne(chunk: KbChunk): void {
-    if (!this.db) throw new Error("knowledge base store is not open");
-    this.db
-      .prepare("INSERT OR REPLACE INTO chunks (id, ingested_at, encrypted, payload) VALUES (?, ?, ?, ?)")
-      .run(chunk.id, chunk.ingested_at, this.encrypted ? 1 : 0, this.encodePayload(chunk));
+  readSourceDocument(sourceUrl: string, collection: string, sourceType: string): SourceDocumentSummary | null {
+    if (!this.db || sourceUrl === "") return null;
+    return this.readSourceDocumentKeys(
+      this.keyedHash(sourceUrl),
+      this.keyedHash(collection),
+      this.keyedHash(sourceType)
+    );
   }
 
-  insertChunks(chunks: readonly KbChunk[]): void {
+  querySourceDocuments(input: {
+    collection: string;
+    sourceType: string;
+    originIdentity: string | null;
+    excludeSourceUrl: string;
+  }): SourceDocumentSummary[] {
+    if (!this.db) return [];
+    const collectionKey = this.keyedHash(input.collection);
+    const sourceTypeKey = this.keyedHash(input.sourceType);
+    let sql =
+      "SELECT payload, first_ingested_at, first_chunk_order FROM source_documents WHERE collection_key = ? AND source_type_key = ?";
+    const params: string[] = [collectionKey, sourceTypeKey];
+    if (input.originIdentity !== null) {
+      sql += " AND (origin_key = ? OR origin_key IS NULL)";
+      params.push(this.keyedHash(input.originIdentity));
+    }
+    sql += " ORDER BY first_ingested_at ASC, first_chunk_order ASC";
+    const rows = this.db.prepare(sql).all(...params) as Array<{
+      payload: Uint8Array;
+      first_ingested_at: number;
+      first_chunk_order: number;
+    }>;
+    const out: SourceDocumentSummary[] = [];
+    for (const row of rows) {
+      if (!(row.payload instanceof Uint8Array)) continue;
+      const summary = this.decodeSourceSummary(
+        row.payload,
+        Number(row.first_ingested_at),
+        Number(row.first_chunk_order)
+      );
+      if (!summary) continue;
+      if (input.excludeSourceUrl !== "" && summary.source_url === input.excludeSourceUrl) continue;
+      out.push(summary);
+    }
+    return out;
+  }
+
+  sourceChunkIds(sourceUrl: string): string[] {
+    if (!this.db) return [];
+    const rows =
+      sourceUrl === ""
+        ? (this.db
+            .prepare("SELECT chunk_id FROM source_chunks WHERE source_key IS NULL ORDER BY chunk_order ASC")
+            .all() as Array<{ chunk_id: string }>)
+        : (this.db
+            .prepare("SELECT chunk_id FROM source_chunks WHERE source_key = ? ORDER BY chunk_order ASC")
+            .all(this.keyedHash(sourceUrl)) as Array<{ chunk_id: string }>);
+    return rows.map((row) => row.chunk_id);
+  }
+
+  chunksForSource(sourceUrl: string): KbChunk[] {
+    if (!this.db) return [];
+    const rows =
+      sourceUrl === ""
+        ? (this.db
+            .prepare(
+              "SELECT c.payload AS payload FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id WHERE sc.source_key IS NULL ORDER BY c.ingested_at, c.rowid"
+            )
+            .all() as Array<{ payload: Uint8Array }>)
+        : (this.db
+            .prepare(
+              "SELECT c.payload AS payload FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id WHERE sc.source_key = ? ORDER BY c.ingested_at, c.rowid"
+            )
+            .all(this.keyedHash(sourceUrl)) as Array<{ payload: Uint8Array }>);
+    const out: KbChunk[] = [];
+    for (const row of rows) {
+      if (!(row.payload instanceof Uint8Array)) continue;
+      const chunk = this.decodePayload(row.payload);
+      if (chunk) out.push(chunk);
+    }
+    return out;
+  }
+
+  chunksForCollection(collection: string): KbChunk[] {
+    if (!this.db) return [];
+    const rows = this.db
+      .prepare(
+        "SELECT c.payload AS payload FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id WHERE sc.collection_key = ? ORDER BY c.ingested_at, c.rowid"
+      )
+      .all(this.keyedHash(collection)) as Array<{ payload: Uint8Array }>;
+    const out: KbChunk[] = [];
+    for (const row of rows) {
+      if (!(row.payload instanceof Uint8Array)) continue;
+      const chunk = this.decodePayload(row.payload);
+      if (chunk) out.push(chunk);
+    }
+    return out;
+  }
+
+  chunkCount(): number {
+    if (!this.db) return 0;
+    const row = this.db.prepare("SELECT COUNT(*) AS n FROM chunks").get() as { n: number } | undefined;
+    return row?.n ?? 0;
+  }
+
+  private insertOne(chunk: KbChunk): number {
+    if (!this.db) throw new Error("knowledge base store is not open");
+    const result = this.db
+      .prepare("INSERT OR REPLACE INTO chunks (id, ingested_at, encrypted, payload) VALUES (?, ?, ?, ?)")
+      .run(chunk.id, chunk.ingested_at, this.encrypted ? 1 : 0, this.encodePayload(chunk));
+    return Number(result.lastInsertRowid);
+  }
+
+  insertChunks(chunks: readonly KbChunk[], meta?: KbMeta): void {
     this.transaction(() => {
-      for (const chunk of chunks) this.insertOne(chunk);
+      const affected = new Map<
+        string,
+        { sourceKey: string; collectionKey: string; sourceTypeKey: string; override?: string }
+      >();
+      for (const chunk of chunks) {
+        const rowid = this.insertOne(chunk);
+        this.upsertSourceChunkRow(chunk, rowid);
+        this.trackAffectedScope(affected, chunk);
+      }
+      for (const scope of affected.values()) {
+        this.refreshSourceSummary(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey, scope.override);
+      }
+      if (meta) this.writeMetaInTransaction(meta);
     });
+    if (meta) this.metaCache = meta;
     this.hardenPermissions();
   }
 
-  replaceChunks(sourceUrl: string, chunks: readonly KbChunk[]): KbChunk[] {
+  replaceChunks(sourceUrl: string, chunks: readonly KbChunk[], meta?: KbMeta): KbChunk[] {
     const removed: KbChunk[] = [];
     this.transaction(() => {
-      const ids: string[] = [];
-      for (const chunk of this.iterateChunks()) {
-        if (chunk.source_url === sourceUrl) {
-          ids.push(chunk.id);
-          removed.push(chunk);
+      const oldIds = this.sourceChunkIds(sourceUrl);
+      const affected = new Map<
+        string,
+        { sourceKey: string; collectionKey: string; sourceTypeKey: string; override?: string }
+      >();
+      if (oldIds.length > 0) {
+        for (const chunk of this.iterateChunksByIds(oldIds)) removed.push(chunk);
+        for (const scope of this.sourceScopeRowsForChunkIds(oldIds)) {
+          const key = this.scopeMapKey(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey);
+          if (!affected.has(key)) {
+            affected.set(key, {
+              sourceKey: scope.sourceKey,
+              collectionKey: scope.collectionKey,
+              sourceTypeKey: scope.sourceTypeKey,
+            });
+          }
         }
+        this.deleteChunkRows(oldIds);
       }
-      const del = this.db!.prepare("DELETE FROM chunks WHERE id = ?");
-      for (const id of ids) del.run(id);
-      for (const chunk of chunks) this.insertOne(chunk);
+      for (const chunk of chunks) {
+        const rowid = this.insertOne(chunk);
+        this.upsertSourceChunkRow(chunk, rowid);
+        this.trackAffectedScope(affected, chunk);
+      }
+      for (const scope of affected.values()) {
+        this.refreshSourceSummary(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey, scope.override);
+      }
+      if (meta) this.writeMetaInTransaction(meta);
     });
+    if (meta) this.metaCache = meta;
+    this.hardenPermissions();
+    return removed;
+  }
+
+  deleteChunksByIds(ids: readonly string[], meta?: KbMeta): KbChunk[] {
+    if (!this.db) return [];
+    const removed: KbChunk[] = [];
+    this.transaction(() => {
+      for (const chunk of this.iterateChunksByIds(ids)) removed.push(chunk);
+      const scopes = this.sourceScopeRowsForChunkIds(ids);
+      this.deleteChunkRows(ids);
+      for (const scope of scopes) {
+        this.refreshSourceSummary(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey);
+      }
+      if (meta) this.writeMetaInTransaction(meta);
+    });
+    if (meta) this.metaCache = meta;
     this.hardenPermissions();
     return removed;
   }
@@ -581,26 +1691,59 @@ export class SqliteStore implements KbStore {
     return updated;
   }
 
-  deleteWhere(predicate: (chunk: KbChunk) => boolean): number {
-    if (!this.db) return 0;
-    const ids: string[] = [];
-    for (const chunk of this.iterateChunks()) {
-      if (predicate(chunk)) ids.push(chunk.id);
+  deleteWhere(
+    predicate: (chunk: KbChunk) => boolean,
+    metaBuilder?: (removed: KbChunk[], remainingCount: number) => KbMeta | undefined
+  ): { removed: number; remainingCount: number } {
+    if (!this.db) return { removed: 0, remainingCount: 0 };
+    const matched: KbChunk[] = [];
+    for (const row of this.iterateChunksWithRowid()) {
+      if (predicate(row.chunk)) matched.push(row.chunk);
     }
-    if (ids.length === 0) return 0;
+    if (matched.length === 0) return { removed: 0, remainingCount: this.chunkCount() };
+    const remainingCount = Math.max(0, this.chunkCount() - matched.length);
+    const ids = matched.map((chunk) => chunk.id);
+    let meta: KbMeta | undefined;
     this.transaction(() => {
-      const del = this.db!.prepare("DELETE FROM chunks WHERE id = ?");
-      for (const id of ids) del.run(id);
+      const scopes = this.sourceScopeRowsForChunkIds(ids);
+      meta = metaBuilder?.(matched, remainingCount);
+      this.deleteChunkRows(ids);
+      for (const scope of scopes) {
+        this.refreshSourceSummary(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey);
+      }
+      if (meta) this.writeMetaInTransaction(meta);
     });
+    if (meta) this.metaCache = meta;
     this.hardenPermissions();
-    return ids.length;
+    return { removed: matched.length, remainingCount };
   }
 
-  replaceAllChunks(chunks: readonly KbChunk[]): void {
+  replaceAllChunks(chunks: readonly KbChunk[], meta?: KbMeta): void {
     this.transaction(() => {
       this.db!.exec("DELETE FROM chunks");
-      for (const chunk of chunks) this.insertOne(chunk);
+      this.db!.exec("DELETE FROM source_chunks");
+      this.db!.exec("DELETE FROM source_documents");
+      const rows: KbChunkRow[] = [];
+      for (const chunk of chunks) {
+        const rowid = this.insertOne(chunk);
+        this.upsertSourceChunkRow(chunk, rowid);
+        rows.push({ chunk, rowid });
+      }
+      const groups = new Map<string, KbChunkRow[]>();
+      for (const row of rows) {
+        if (row.chunk.source_url === "") continue;
+        const key = `${row.chunk.source_url}\u0000${row.chunk.collection}\u0000${row.chunk.source_type}`;
+        const group = groups.get(key);
+        if (group) group.push(row);
+        else groups.set(key, [row]);
+      }
+      for (const groupRows of groups.values()) {
+        const summary = deriveSourceSummary(groupRows);
+        if (summary) this.upsertSourceSummary(summary);
+      }
+      if (meta) this.writeMetaInTransaction(meta);
     });
+    if (meta) this.metaCache = meta;
     this.hardenPermissions();
   }
 
@@ -615,10 +1758,17 @@ export class SqliteStore implements KbStore {
       if (current !== this.observedGeneration) {
         throw new KbStaleWriteError(this.observedGeneration, current);
       }
+      const wasSynced =
+        this.rawMeta("source_index_state") === "ready" &&
+        this.rawMeta("source_index_generation") === String(current);
+      const next = current + 1;
+      this.writeRawMeta("generation", String(next));
       fn();
-      this.writeRawMeta("generation", String(current + 1));
+      if (wasSynced && this.rawMeta("source_index_state") === "ready") {
+        this.writeRawMeta("source_index_generation", String(next));
+      }
       this.db.exec("COMMIT");
-      this.observedGeneration = current + 1;
+      this.observedGeneration = next;
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
@@ -666,14 +1816,21 @@ export class SqliteStore implements KbStore {
     return sealRow(this.rowKey, Buffer.from(value, "utf-8")).toString("base64");
   }
 
+  private writeMetaInTransaction(meta: KbMeta): void {
+    if (!this.db) throw new Error("knowledge base store is not open");
+    this.writeRawMeta("docCount", String(meta.docCount));
+    if (meta.model) this.writeRawMeta("model", meta.model);
+    this.writeRawMeta("idf", this.sealMetaValue(JSON.stringify(meta.idf)));
+    if (meta.embed_state) {
+      this.writeRawMeta("embed_state", this.sealMetaValue(JSON.stringify(meta.embed_state)));
+    } else {
+      this.db.prepare("DELETE FROM meta WHERE key = 'embed_state'").run();
+    }
+  }
+
   setMeta(meta: KbMeta): void {
     if (!this.db) throw new Error("knowledge base store is not open");
-    this.transaction(() => {
-      this.writeRawMeta("docCount", String(meta.docCount));
-      if (meta.model) this.writeRawMeta("model", meta.model);
-      this.writeRawMeta("idf", this.sealMetaValue(JSON.stringify(meta.idf)));
-      if (meta.embed_state) this.writeRawMeta("embed_state", this.sealMetaValue(JSON.stringify(meta.embed_state)));
-    });
+    this.transaction(() => this.writeMetaInTransaction(meta));
     this.metaCache = meta;
   }
 
@@ -1086,6 +2243,33 @@ export class SqliteStore implements KbStore {
       }
     });
 
+    const sourceIndexSynced =
+      this.rawMeta("source_index_state") === "ready" &&
+      this.rawMeta("source_index_generation") === String(this.readGenerationRaw());
+    let decodedSourceDocuments: Array<{ source: SourceDocumentSummary | null }> = [];
+    let sourceChunkRows: Array<{ chunk_id: string; chunk_order: number }> = [];
+    if (sourceIndexSynced) {
+      const docRows = this.db
+        .prepare("SELECT payload, first_ingested_at, first_chunk_order FROM source_documents")
+        .all() as Array<{ payload: Uint8Array; first_ingested_at: number; first_chunk_order: number }>;
+      decodedSourceDocuments = docRows.map((row) => ({
+        source:
+          row.payload instanceof Uint8Array
+            ? this.decodeSourceSummary(row.payload, Number(row.first_ingested_at), Number(row.first_chunk_order))
+            : null,
+      }));
+      if (decodedSourceDocuments.some((item) => item.source === null)) {
+        throw new Error("source document row could not be decoded during reseal");
+      }
+      sourceChunkRows = this.db
+        .prepare("SELECT chunk_id, chunk_order FROM source_chunks")
+        .all() as Array<{ chunk_id: string; chunk_order: number }>;
+    }
+    const chunkById = new Map<string, KbChunk>();
+    for (const item of decoded) {
+      if (item.chunk) chunkById.set(item.id, item.chunk);
+    }
+
     const previous = {
       rowKey: this.rowKey,
       encrypted: this.encrypted,
@@ -1101,6 +2285,48 @@ export class SqliteStore implements KbStore {
         for (const item of decoded) {
           if (!item.chunk) continue; // unreachable: checked above
           update.run(next.encrypted ? 1 : 0, this.encodePayload(item.chunk), item.id);
+        }
+        if (sourceIndexSynced) {
+          this.db!.exec("DELETE FROM source_documents");
+          this.db!.exec("DELETE FROM source_chunks");
+          const insertDoc = this.db!.prepare(
+            `INSERT INTO source_documents
+              (source_key, collection_key, source_type_key, origin_key, encrypted, payload, first_ingested_at, first_chunk_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          );
+          for (const item of decodedSourceDocuments) {
+            const summary = item.source;
+            if (!summary) continue; // unreachable: checked above
+            const sourceKey = this.keyedHash(summary.source_url);
+            const collectionKey = this.keyedHash(summary.collection);
+            const sourceTypeKey = this.keyedHash(summary.source_type);
+            const originKey = summary.origin_identity === null ? null : this.keyedHash(summary.origin_identity);
+            insertDoc.run(
+              sourceKey,
+              collectionKey,
+              sourceTypeKey,
+              originKey,
+              next.encrypted ? 1 : 0,
+              this.encodeSourceSummary(summary),
+              summary.first_ingested_at,
+              summary.first_chunk_order
+            );
+          }
+          const insertSourceChunk = this.db!.prepare(
+            "INSERT INTO source_chunks (chunk_id, source_key, collection_key, source_type_key, chunk_order) VALUES (?, ?, ?, ?, ?)"
+          );
+          for (const row of sourceChunkRows) {
+            const chunk = chunkById.get(row.chunk_id);
+            if (!chunk) continue;
+            const keys = this.scopeKeys(chunk.source_url, chunk.collection, chunk.source_type);
+            insertSourceChunk.run(
+              row.chunk_id,
+              keys.sourceKey,
+              keys.collectionKey,
+              keys.sourceTypeKey,
+              Number(row.chunk_order)
+            );
+          }
         }
         const updateClaim = this.db!.prepare(
           "UPDATE claims SET claim_key = ?, encrypted = ?, payload = ? WHERE id = ?"

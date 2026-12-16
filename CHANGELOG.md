@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — Search responsiveness and fallback transparency
+
+- Knowledge-base automatic saving no longer blocks the next tool call.
+  Auto-indexing now drains queued results in bounded background slices, yields
+  between items, and saves each result without scanning the whole store.
+  Deduplication, source replacement, and deletion read a new keyed source
+  index (`source_documents` and `source_chunks`) updated in the same
+  transaction as every chunk write; fitted embedding models keep their basis
+  and only refit on startup, model change, config change, or reload. An
+  older store is backed up and its index rebuilt before serving on first
+  open; rebuilds restart after interruption and encrypted stores re-seal the
+  index with their key. (REQ-064, REQ-072, REQ-084, REQ-085, REQ-087,
+  REQ-108)
+
 ## 2026.12.9 — Distribution contract admits the published package
 
 - The specification no longer says the server is distributed only as a source

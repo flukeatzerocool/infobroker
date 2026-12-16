@@ -1,12 +1,13 @@
 // @implements REQ-108 REQ-060a REQ-060b REQ-060c REQ-060d REQ-060e REQ-060f REQ-072 REQ-087 REQ-086
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, rmSync, existsSync, writeFileSync, readdirSync, readFileSync, openSync, readSync, closeSync } from "node:fs";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { mkdtempSync, rmSync, existsSync, writeFileSync, readdirSync, readFileSync, openSync, readSync, closeSync, statSync, mkdirSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testTmpDir } from "./lib/test-tmp.js";
 import { DatabaseSync } from "node:sqlite";
 import { KbStoreFormatError, SQLITE_FORMAT_VERSION, SqliteStore, probeStoreFile } from "./kb-sqlite.js";
+import { KbBackupError, KbIndexLockError } from "./kb-store.js";
 import type { KbChunk } from "./types.js";
 import {
   initKb,
@@ -72,6 +73,10 @@ describe("KB artifact predicates (REQ-108)", () => {
     expect(isKbArchiveArtifact("vector-store.corrupt-1234.sqlite-wal")).toBe(true);
     expect(isKbArchiveArtifact("vector-store.corrupt-1234.sqlite.enc")).toBe(false);
     expect(isKbArchiveArtifact("vector-store.corrupt-1234.sqlite.enc-wal")).toBe(false);
+    expect(isKbArchiveArtifact("vector-store.pre-rollback-1234.sqlite.enc")).toBe(false);
+    expect(isKbStoreArtifact("vector-store.pre-rollback-1234.sqlite.enc")).toBe(false);
+    expect(isKbArchiveArtifact("vector-store.pre-rollback-1234.sqlite")).toBe(true);
+    expect(isKbStoreArtifact("vector-store.pre-rollback-1234.sqlite")).toBe(true);
     // The timestamp is Date.now() digits so the plaintext form stays eligible.
     expect(/^vector-store\.corrupt-\d+\.sqlite$/.test(`vector-store.corrupt-${Date.now()}.sqlite`)).toBe(true);
   });
@@ -248,6 +253,232 @@ describe("encrypted archive cleanup (REQ-084, REQ-085)", () => {
       expect(existsSync(join(archiveDir, "vector-store.json.migrated-2"))).toBe(false);
     } finally {
       rmSync(archiveDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+});
+
+function makePreUpgradeStore(target: string): void {
+  const store = new SqliteStore(target);
+  store.init();
+  store.insertChunks([fixtureChunk("old1", "old content that must gain an index")]);
+  store.close();
+  const db = new DatabaseSync(join(target, "vector-store.sqlite"));
+  db.exec("DROP TABLE source_documents");
+  db.exec("DROP TABLE source_chunks");
+  db.prepare("DELETE FROM meta WHERE key IN ('source_index_state','source_index_generation')").run();
+  db.close();
+}
+
+describe("source-index rebuild, backup, and locking (REQ-064, REQ-108)", () => {
+  it("rebuilds a pre-upgrade store with a verified backup, retention, and events", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-rebuild-"));
+    try {
+      makePreUpgradeStore(dir);
+      writeFileSync(join(dir, "vector-store.pre-rollback-1.sqlite"), "old backup one");
+      writeFileSync(join(dir, "vector-store.pre-rollback-2.sqlite"), "old backup two");
+      writeFileSync(join(dir, "vector-store.pre-rollback-3.sqlite.enc"), "sealed backup");
+      const store = new SqliteStore(dir);
+      store.init();
+      try {
+        const summary = store.readSourceDocument(
+          "https://example.com/old1",
+          "default",
+          "web_search"
+        );
+        expect(summary?.title).toBe("old1");
+        expect(store.chunkCount()).toBe(1);
+        const events = store.events();
+        expect(events.some((event) => event.startsWith("Source index backup at "))).toBe(true);
+        expect(
+          events.some((event) => /Source index rebuild completed at .*: 1 documents indexed/.test(event))
+        ).toBe(true);
+      } finally {
+        store.close();
+      }
+      const names = readdirSync(dir).sort();
+      expect(names.filter((name) => /^vector-store\.pre-rollback-\d+\.sqlite$/.test(name))).toHaveLength(1);
+      expect(names).toContain("vector-store.pre-rollback-3.sqlite.enc");
+      const backup = names.find((name) => /^vector-store\.pre-rollback-\d+\.sqlite$/.test(name))!;
+      expect(statSync(join(dir, backup)).mode & 0o777).toBe(0o600);
+      expect(probeStoreFile(join(dir, backup)).state).toBe("ok");
+      // Reopening the rebuilt store does not rebuild or back up again.
+      const reopened = new SqliteStore(dir);
+      reopened.init();
+      reopened.close();
+      expect(readdirSync(dir).filter((name) => /^vector-store\.pre-rollback-\d+\.sqlite$/.test(name))).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("rebuilds when an older build advances the generation without the marker", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-generation-"));
+    try {
+      const store = new SqliteStore(dir, { journalMode: "DELETE" });
+      store.init();
+      store.insertChunks([fixtureChunk("gen1", "content from before an old-build write")]);
+      store.close();
+      const path = join(dir, "vector-store.sqlite");
+      const raw = new DatabaseSync(path);
+      const before = raw.prepare("SELECT value FROM meta WHERE key = 'generation'").get() as { value: string };
+      raw.prepare("UPDATE meta SET value = ? WHERE key = 'generation'").run(String(Number(before.value) + 1));
+      raw.close();
+      const reopened = new SqliteStore(dir, { journalMode: "DELETE" });
+      reopened.init();
+      expect(reopened.readSourceDocument("https://example.com/gen1", "default", "web_search")?.title).toBe("gen1");
+      const db = new DatabaseSync(path, { readOnly: true });
+      try {
+        const gen = db.prepare("SELECT value FROM meta WHERE key = 'generation'").get() as { value: string };
+        const marker = db.prepare("SELECT value FROM meta WHERE key = 'source_index_generation'").get() as { value: string };
+        expect(marker.value).toBe(gen.value);
+      } finally {
+        db.close();
+      }
+      expect(reopened.events().some((event) => event.startsWith("Source index rebuild completed"))).toBe(true);
+      reopened.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("aborts pre-schema on backup failure without touching schema, markers, or the lock", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-backup-fail-"));
+    try {
+      makePreUpgradeStore(dir);
+      const lockPath = join(dir, "vector-store.sqlite.index-lock");
+      let lockHeld = false;
+      const store = new SqliteStore(dir, {
+        lockSleep: () => {},
+        backupWriter: () => {
+          lockHeld = existsSync(lockPath);
+          throw new Error("disk full");
+        },
+      });
+      let caught: unknown;
+      try {
+        store.init();
+      } catch (e) {
+        caught = e;
+      }
+      expect(caught).toBeInstanceOf(KbBackupError);
+      expect((caught as KbBackupError).phase).toBe("pre_schema");
+      expect((caught as KbBackupError).message).toBe("backup failed: disk full");
+      expect(lockHeld).toBe(true);
+      expect(existsSync(lockPath)).toBe(false);
+      const db = new DatabaseSync(join(dir, "vector-store.sqlite"), { readOnly: true });
+      try {
+        const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>).map((row) => row.name);
+        expect(tables).not.toContain("source_documents");
+        expect(tables).not.toContain("source_chunks");
+        const state = db.prepare("SELECT value FROM meta WHERE key = 'source_index_state'").get() as { value: string } | undefined;
+        expect(state).toBeUndefined();
+      } finally {
+        db.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("reports empty, corrupt, and existing-destination backup failures", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-backup-modes-"));
+    try {
+      makePreUpgradeStore(dir);
+      const empty = new SqliteStore(dir, {
+        backupWriter: (_db, _src, dest) => writeFileSync(dest, Buffer.alloc(0)),
+      });
+      expect(() => empty.init()).toThrowError(/backup is empty/);
+
+      makePreUpgradeStore(dir);
+      const corrupt = new SqliteStore(dir, {
+        backupWriter: (_db, _src, dest) => writeFileSync(dest, "not a sqlite database"),
+      });
+      let corruptError: unknown;
+      try {
+        corrupt.init();
+      } catch (e) {
+        corruptError = e;
+      }
+      expect(corruptError).toBeInstanceOf(KbBackupError);
+      expect((corruptError as KbBackupError).message).toBe("backup integrity check failed");
+
+      makePreUpgradeStore(dir);
+      const fixedNow = 1234567890000;
+      const nowSpy = vi.spyOn(Date, "now").mockReturnValue(fixedNow);
+      try {
+        writeFileSync(join(dir, `vector-store.pre-rollback-${fixedNow}.sqlite`), "occupied");
+        const existing = new SqliteStore(dir);
+        let existingError: unknown;
+        try {
+          existing.init();
+        } catch (e) {
+          existingError = e;
+        }
+        expect(existingError).toBeInstanceOf(KbBackupError);
+        expect((existingError as KbBackupError).message).toContain("backup destination already exists:");
+      } finally {
+        nowSpy.mockRestore();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("waits out, times out, and recovers stale or invalid rebuild locks", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-lock-"));
+    const lockPath = join(dir, "vector-store.sqlite.index-lock");
+    try {
+      const seed = new SqliteStore(dir);
+      seed.init();
+      seed.close();
+
+      writeFileSync(lockPath, JSON.stringify({ pid: process.pid, startedAt: 1 }));
+      const sleeps: number[] = [];
+      const blocked = new SqliteStore(dir, {
+        lockSleep: (ms) => sleeps.push(ms),
+      });
+      expect(() => blocked.init()).toThrow(KbIndexLockError);
+      expect(sleeps.length).toBeGreaterThan(0);
+      expect(existsSync(lockPath)).toBe(true);
+      rmSync(lockPath);
+
+      // Stale dead pid is taken over and released.
+      writeFileSync(lockPath, JSON.stringify({ pid: 2147483647, startedAt: 1 }));
+      const takeover = new SqliteStore(dir, { lockSleep: () => {} });
+      takeover.init();
+      takeover.close();
+      expect(existsSync(lockPath)).toBe(false);
+
+      // Invalid content is recovered once after the short sleep.
+      writeFileSync(lockPath, "not-json");
+      const invalid = new SqliteStore(dir, { lockSleep: () => {} });
+      invalid.init();
+      invalid.close();
+      expect(existsSync(lockPath)).toBe(false);
+
+      // Sequential startups still work after cleanup.
+      const next = new SqliteStore(dir, { lockSleep: () => {} });
+      next.init();
+      next.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("reports an unlink failure while clearing the index lock", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-lock-unlink-"));
+    const lockPath = join(dir, "vector-store.sqlite.index-lock");
+    try {
+      const seed = new SqliteStore(dir);
+      seed.init();
+      seed.close();
+      writeFileSync(join(dir, "keep.txt"), "x");
+      // A directory at the lock path is unreadable as a lock and cannot be unlinked.
+      mkdirSync(lockPath);
+      const store = new SqliteStore(dir, { lockSleep: () => {} });
+      expect(() => store.init()).toThrowError(/index lock could not be cleared/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 });
