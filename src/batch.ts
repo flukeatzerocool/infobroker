@@ -1,4 +1,5 @@
 // @implements REQ-020 REQ-021 REQ-021k REQ-076a
+import { canonicalAttemptSequence } from "./diagnostic-contract.js";
 import { matchQuality, type MatchQuality } from "./rerank.js";
 import { canonicalUrl } from "./source-family.js";
 import type { ResearchGroup } from "./research.js";
@@ -44,6 +45,29 @@ export function blendResponseMeta(args: {
 
 /** REQ-021k: a batch input that is an HTTP(S) URL is echoed as `url`. */
 const HTTP_URL_RE = /^https?:\/\//i;
+
+/**
+ * REQ-020i/REQ-021k: request-level metadata a batch copies from its first
+ * successful item. Every other field is aggregated, lifted only when every
+ * successful item agrees, or kept per query; unknown keys are never inherited
+ * by spreading one item's meta.
+ */
+const FIRST_SUCCESS_META_KEYS = [
+  "fallback_used",
+  "direction",
+  "processing",
+  "effort",
+  "quota_remaining",
+  "server_filters",
+  "include_domains",
+  "content_policy",
+  "language_unsupported",
+  "rescued_providers",
+] as const;
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
 
 export function capInputs(items: string[]): string[] {
   return items.slice(0, MAX_BATCH_INPUTS);
@@ -186,6 +210,18 @@ export interface PerInputMeta {
   no_results_reason?: NoResultsReason;
   /** REQ-020i: a research element's grouped payload. */
   groups?: ResearchGroup[];
+  /** Per-query task type reported by the item's response metadata. */
+  task_type?: string;
+  /** Per-query knowledge-base recall state. */
+  kb_recall?: string;
+  /** Per-query knowledge-base result count. */
+  kb_results?: number;
+  /** Per-query knowledge-base duplicate count. */
+  kb_duplicates?: number;
+  /** Per-query parameters the provider ignored. */
+  ignored_params?: string[];
+  /** Per-query query operators the provider ignored. */
+  ignored_operators?: string[];
 }
 
 export interface BatchItem {
@@ -247,6 +283,12 @@ export function mergeItems(items: BatchItem[]): Envelope {
       const itemAttempts = Array.isArray(env.meta?.["attempts"])
         ? (env.meta["attempts"] as AttemptEntry[])
         : undefined;
+      const envTaskType = env.meta?.["task_type"];
+      const envKbRecall = env.meta?.["kb_recall"];
+      const envKbResults = env.meta?.["kb_results"];
+      const envKbDuplicates = env.meta?.["kb_duplicates"];
+      const envIgnoredParams = env.meta?.["ignored_params"];
+      const envIgnoredOperators = env.meta?.["ignored_operators"];
       perQuery.push({
         query: item.query,
         ...(HTTP_URL_RE.test(item.query) ? { url: item.query } : {}),
@@ -260,6 +302,14 @@ export function mergeItems(items: BatchItem[]): Envelope {
         ...(typeof env.meta?.["no_results_reason"] === "string"
           ? { no_results_reason: env.meta["no_results_reason"] as NoResultsReason }
           : {}),
+        ...(typeof envTaskType === "string" ? { task_type: envTaskType } : {}),
+        ...(typeof envKbRecall === "string" ? { kb_recall: envKbRecall } : {}),
+        ...(typeof envKbResults === "number" && Number.isFinite(envKbResults) ? { kb_results: envKbResults } : {}),
+        ...(typeof envKbDuplicates === "number" && Number.isFinite(envKbDuplicates)
+          ? { kb_duplicates: envKbDuplicates }
+          : {}),
+        ...(isStringArray(envIgnoredParams) ? { ignored_params: [...envIgnoredParams] } : {}),
+        ...(isStringArray(envIgnoredOperators) ? { ignored_operators: [...envIgnoredOperators] } : {}),
         ...(env.truncated ? { truncated: true, output_path: env.output_path } : {}),
         ...(typeof blockedCount === "number" ? { blocked_count: blockedCount } : {}),
         ...(env.extraction_mode ? { extraction_mode: env.extraction_mode } : {}),
@@ -336,25 +386,20 @@ export function mergeItems(items: BatchItem[]): Envelope {
     .map((o) => o.env.meta?.["query_time_ms"])
     .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
   const totalElapsed = elapsedValues.length > 0 ? elapsedValues.reduce((sum, value) => sum + value, 0) : undefined;
-  // REQ-127: analysis is computed over the merged set by the handler, so a
-  // stale per-item block must not be inherited from the first success.
-  const inheritedMeta = { ...(firstOk.meta ?? {}) };
-  delete inheritedMeta.analysis;
-  delete inheritedMeta.attempts;
-  delete inheritedMeta.no_results_reason;
-  delete inheritedMeta.no_results;
-  delete inheritedMeta.deferred_choice;
+  // REQ-127: analysis is computed over the merged set by the handler, so only
+  // the explicit request-level allowlist is copied from the first success.
+  const firstMeta = firstOk.meta ?? {};
+  const inheritedMeta: Record<string, unknown> = {};
+  for (const key of FIRST_SUCCESS_META_KEYS) {
+    if (Object.hasOwn(firstMeta, key)) inheritedMeta[key] = firstMeta[key];
+  }
 
   // A batch lifts attempts to the top level only when no item failed and every
-  // successful item produced the same provider/outcome/reason sequence (ms is
-  // per-attempt timing and is omitted from the shared sequence).
+  // successful item produced the same canonical sequence (ms and scope are
+  // omitted from the shared sequence).
   const canonicalSequences = okItems.map(({ env }) => {
     const entries = Array.isArray(env.meta?.["attempts"]) ? (env.meta["attempts"] as AttemptEntry[]) : [];
-    return entries.map((entry) => ({
-      provider: entry.provider,
-      outcome: entry.outcome,
-      ...(entry.reason ? { reason: entry.reason } : {}),
-    }));
+    return canonicalAttemptSequence(entries);
   });
   const firstSequence = canonicalSequences[0] ?? [];
   const identicalAttempts =
@@ -366,6 +411,20 @@ export function mergeItems(items: BatchItem[]): Envelope {
     );
 
   const okRows = perQuery.filter((row) => row.status === "ok");
+  const uniformValue = (key: keyof PerInputMeta): unknown => {
+    if (firstError !== undefined || okRows.length === 0) return undefined;
+    if (!okRows.every((row) => row[key] !== undefined)) return undefined;
+    const first = okRows[0]![key];
+    const expected = JSON.stringify(first);
+    return okRows.every((row) => JSON.stringify(row[key]) === expected) ? first : undefined;
+  };
+  const sharedTaskType = uniformValue("task_type");
+  const sharedKbRecall = uniformValue("kb_recall");
+  const sharedKbResults = uniformValue("kb_results");
+  const sharedKbDuplicates = uniformValue("kb_duplicates");
+  const sharedIgnoredParams = uniformValue("ignored_params");
+  const sharedIgnoredOperators = uniformValue("ignored_operators");
+
   const allOkEmpty = okRows.length > 0 && okRows.every((row) => row.result_count === 0);
   const emptyReasons = okRows
     .map((row) => row.no_results_reason)
@@ -390,6 +449,12 @@ export function mergeItems(items: BatchItem[]): Envelope {
       ...(bestScore !== undefined ? { top_score: bestScore } : {}),
       ...(identicalAttempts ? { attempts: firstSequence } : {}),
       ...(topNoResultsReason ? { no_results_reason: topNoResultsReason } : {}),
+      ...(sharedTaskType !== undefined ? { task_type: sharedTaskType } : {}),
+      ...(sharedKbRecall !== undefined ? { kb_recall: sharedKbRecall } : {}),
+      ...(sharedKbResults !== undefined ? { kb_results: sharedKbResults } : {}),
+      ...(sharedKbDuplicates !== undefined ? { kb_duplicates: sharedKbDuplicates } : {}),
+      ...(sharedIgnoredParams !== undefined ? { ignored_params: sharedIgnoredParams } : {}),
+      ...(sharedIgnoredOperators !== undefined ? { ignored_operators: sharedIgnoredOperators } : {}),
       match_quality: matchQuality(bestScore, totalPassages),
       per_query: perQuery,
     },

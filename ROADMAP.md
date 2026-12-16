@@ -14,16 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 1 — Shared diagnostics foundation, compact retention, batch metadata ownership
-
-- Add the shared diagnostic vocabulary and helpers, keep them in compact output,
-  migrate search empty metadata and explicit batch metadata assembly, and update
-  the spec with REQ-141, tests, README, and CHANGELOG.
-
-**Trigger:** starts on plan approval; closes when Increment 1 is committed and
-its targeted tests, typecheck, validate-spec, validate-readme,
-check-intent-citations, check-gate-coverage, and check-user-surface pass.
-
 ## Increment 2 — Fetch page renderer pinning and attempt disclosure
 
 - Pin an explicit renderer across ordinary fetch and DOI/archive fallback,

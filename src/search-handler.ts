@@ -65,6 +65,7 @@ import { raceWithDeadline } from "./deadline.js";
 import { applyDomainPolicy, matchesPolicy, type DomainPolicy } from "./source-quality.js";
 import { isCancellation } from "./fetch-fallback.js";
 import { fetchPageContent, detectPageDate, renderersForUrl } from "./fetch-handler.js";
+import { buildNoResultsMeta } from "./diagnostic-contract.js";
 
 // Server-side content-type classification by URL pattern. Providers cannot all
 // honor a content_type filter natively, so Infobroker applies it as a
@@ -92,28 +93,6 @@ interface FinalizedResults {
   kbMeta: Record<string, unknown>;
   policyNote?: Record<string, unknown>;
   inputCount: number;
-}
-
-function computeNoResultsMeta(args: {
-  results: SearchResult[];
-  groups?: ResearchGroup[];
-  inputCount: number;
-  explicitReason?: NoResultsReason;
-  attempts?: AttemptEntry[];
-}): { no_results_reason?: NoResultsReason; attempts?: AttemptEntry[] } {
-  const empty =
-    args.results.length === 0 &&
-    (!args.groups || args.groups.every((group) => group.results.length === 0));
-  if (!empty) return {};
-  const preCount = args.groups
-    ? args.groups.reduce((sum, group) => sum + group.results.length, 0)
-    : args.inputCount;
-  const reason = args.explicitReason ?? (preCount > 0 ? "filtered_empty" : "all_providers_empty");
-  const out: { no_results_reason?: NoResultsReason; attempts?: AttemptEntry[] } = {
-    no_results_reason: reason,
-  };
-  if (args.attempts && args.attempts.length > 0) out.attempts = args.attempts;
-  return out;
 }
 
 // REQ-020b/REQ-020e/REQ-020f: provider suggestions are shared by the suggest,
@@ -407,16 +386,14 @@ export async function doWebSearch(
       ...(args.extraMeta ?? {}),
       ...(analyze && args.results.length > 0 ? { analysis: analyzeResults(args.results, config.analysis) } : {}),
     };
-    Object.assign(
-      meta,
-      computeNoResultsMeta({
-        results: args.results,
-        groups: args.researchGroups,
-        inputCount: finalized.inputCount,
-        explicitReason: args.noResultsReason,
-        attempts: args.noResultsAttempts,
-      })
-    );
+    const empty =
+      args.results.length === 0 &&
+      (!args.researchGroups || args.researchGroups.every((group) => group.results.length === 0));
+    const preCount = args.researchGroups
+      ? args.researchGroups.reduce((sum, group) => sum + group.results.length, 0)
+      : finalized.inputCount;
+    const reason = args.noResultsReason ?? (preCount > 0 ? "filtered_empty" : "all_providers_empty");
+    Object.assign(meta, buildNoResultsMeta({ empty, reason, attempts: args.noResultsAttempts }));
     if (args.includeProviderMeta !== false) {
       meta.task_type = taskType;
       meta.quota_remaining = checkQuota(args.slug, config.providers[args.slug]?.rate_limit).daily.remaining;

@@ -1,5 +1,8 @@
 // @implements REQ-001 REQ-003 REQ-060 REQ-060a REQ-060b REQ-060c REQ-060d REQ-064 REQ-065 REQ-066 REQ-067 REQ-070 REQ-074 REQ-075 REQ-076 REQ-084 REQ-085 REQ-110 REQ-060i REQ-111 REQ-026j
 import type { SupportVerdict } from "./span.js";
+import type { AttemptEntry } from "./diagnostic-contract.js";
+
+export type { AttemptEntry, AttemptOutcome, AttemptReason, NoResultsReason } from "./diagnostic-contract.js";
 
 export type StructuredFactKind =
   | "attendance"
@@ -349,41 +352,6 @@ export interface ToolMeta {
   quota_remaining?: number;
   attempts?: AttemptEntry[];
 }
-
-export type AttemptOutcome =
-  | "ok"
-  | "cooldown"
-  | "quota_exhausted"
-  | "empty"
-  | "content_filtered"
-  | "timeout"
-  | "rate_limited"
-  | "parse_error"
-  | "provider_unavailable"
-  | "unusable"
-  | "cancelled";
-
-export type AttemptReason =
-  | "hedge_lost"
-  | "quality_deadline"
-  | "caller"
-  | "unauthenticated"
-  | "missing_url";
-
-export interface AttemptEntry {
-  provider: string;
-  outcome: AttemptOutcome;
-  ms?: number;
-  reason?: AttemptReason;
-}
-
-export type NoResultsReason =
-  | "all_providers_empty"
-  | "ambiguous_requirements"
-  | "filtered_empty"
-  | "suggest_empty"
-  | "expand_empty"
-  | "research_empty";
 
 /** REQ-111: one actionable state notice attached to a successful response. */
 export interface ToolNotice {

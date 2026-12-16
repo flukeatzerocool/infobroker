@@ -30,6 +30,11 @@
   index with their key. (REQ-064, REQ-072, REQ-084, REQ-085, REQ-087,
   REQ-108)
 
+- Provider and empty-result diagnostics now share one vocabulary and helpers,
+  survive compact verbosity, and batch responses own their top-level metadata
+  explicitly: per-item varying fields stay per query and lift only when every
+  item agrees. (REQ-079, REQ-020i, REQ-021k, REQ-141)
+
 ## 2026.12.9 — Distribution contract admits the published package
 
 - The specification no longer says the server is distributed only as a source

@@ -265,13 +265,14 @@ different providers, the tool offers both instead of guessing; re-issue with
 `task_type` to settle it. Pass `provider` to pin one source: it is attempted
 first without hedging, and another provider is tried sequentially only when it
 fails, returns nothing, times out, is cooling down, has no quota left, or is
-unusable. Responses that fall back or cancel an attempt carry `meta.attempts`
+unusable. Responses that fall back, cancel, or skip an attempt carry `meta.attempts`
 (or `error.details.attempts` on exhaustion) naming each provider, its outcome,
-and any cancellation reason; batch responses report the trail per query, and
-research variants do too. A successful empty result names why in
+reason, and detail; compact output keeps these diagnostics, and batch responses
+report per-item values in `meta.per_query`, lifting a field to the top level
+only when every item agrees. A successful empty result names why in
 `meta.no_results_reason` (all providers empty, filtered, ambiguous, suggest or
 expand empty, research empty) and includes the attempt trail when providers
-were tried; batches carry the reason per query.
+were tried.
 
 Failed providers fall back through a configurable chain, so you get results,
 not errors, and the response states which providers were tried. Other tools

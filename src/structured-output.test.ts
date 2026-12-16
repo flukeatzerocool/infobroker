@@ -15,6 +15,7 @@ import {
   rawRequestError,
   rawTextFromEnvelope,
 } from "./structured-output.js";
+import { CITATION_REQUIRED_META_KEYS } from "./verbosity.js";
 
 function textResult(text: string) {
   return { content: [{ type: "text" as const, text }] };
@@ -198,6 +199,71 @@ test("compact mode leaves raw plain text alone and compacts only the structured 
   expect(finalized.content[0].text).toBe("raw page text");
   expect(finalized.structuredContent.raw).toBe(true);
   expect(finalized.structuredContent.meta).toBeUndefined();
+});
+
+// @implements REQ-141 compact-retention
+test("compact retention keeps batch per_query and diagnostics in text and structuredContent", () => {
+  const attempts = [{ provider: "stub_a", outcome: "empty" }];
+  const perQuery = [
+    {
+      query: "q",
+      provider: "stub_a",
+      status: "ok",
+      result_count: 0,
+      attempts,
+      no_results_reason: "all_providers_empty",
+    },
+  ];
+  const body = `[OK] ${JSON.stringify({
+    status: "ok",
+    provider: "stub_a",
+    results: [],
+    meta: { query_time_ms: 5, attempts, no_results_reason: "all_providers_empty", per_query: perQuery },
+  })}`;
+  const finalized = finalizeToolResult(textResult(body), [], true);
+  expect(finalized.structuredContent.meta).toEqual({
+    per_query: perQuery,
+    attempts,
+    no_results_reason: "all_providers_empty",
+  });
+  const text = (finalized.content as Array<{ text: string }>)[0].text;
+  expect(parseEnvelopeObject(text)).toEqual(finalized.structuredContent);
+  expect(text).toContain('"attempts"');
+  expect(text).toContain('"no_results_reason"');
+  expect(text).toContain('"per_query"');
+  expect(text).not.toContain("query_time_ms");
+});
+
+// @implements REQ-141 compact-retention
+test("compact retention keeps shared diagnostics beside citation tool-scoped fields", () => {
+  const attempts = [{ provider: "openalex", outcome: "empty" }];
+  const body = `[OK] ${JSON.stringify({
+    status: "ok",
+    provider: "academic",
+    results: [{ title: "t", url: "u", snippet: "s" }],
+    meta: {
+      query_time_ms: 4,
+      deduped: 1,
+      providers: [{ slug: "openalex", status: "ok" }],
+      no_results: true,
+      diagnostic: "No references matched: openalex=empty",
+      attempts,
+      no_results_reason: "all_providers_empty",
+    },
+  })}`;
+  const finalized = finalizeToolResult(textResult(body), [], true, undefined, CITATION_REQUIRED_META_KEYS);
+  expect(finalized.structuredContent.meta).toEqual({
+    providers: [{ slug: "openalex", status: "ok" }],
+    no_results: true,
+    diagnostic: "No references matched: openalex=empty",
+    attempts,
+    no_results_reason: "all_providers_empty",
+  });
+  const text = (finalized.content as Array<{ text: string }>)[0].text;
+  expect(parseEnvelopeObject(text)).toEqual(finalized.structuredContent);
+  expect(text).toContain('"attempts"');
+  expect(text).toContain('"no_results_reason"');
+  expect(text).not.toContain("query_time_ms");
 });
 
 // CR-10: an error envelope has no snippets, so raw mode must return its text

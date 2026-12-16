@@ -93,6 +93,23 @@ describe("compactEnvelope (REQ-079)", () => {
     });
     expect(out.meta).toEqual({ language_unsupported: ["wiby"] });
   });
+
+  // @implements REQ-141 compact-retention
+  it("compact retention keeps attempts and no_results_reason with the default required set", () => {
+    const attempts = [{ provider: "stub_a", outcome: "empty", detail: "no hits" }];
+    const out = compactEnvelope({
+      status: "ok",
+      provider: "x",
+      results: [],
+      meta: {
+        query_time_ms: 4,
+        fallback_used: false,
+        attempts,
+        no_results_reason: "all_providers_empty",
+      },
+    });
+    expect(out.meta).toEqual({ attempts, no_results_reason: "all_providers_empty" });
+  });
 });
 
 // REQ-027a: get_citations declares a tool-scoped required set, so its
@@ -146,5 +163,34 @@ describe("compactEnvelope tool-scoped required meta (REQ-027a)", () => {
     expect(
       pickRequiredMeta({ providers: [{ slug: "p", status: "ok" }], query_time_ms: 1 }, CITATION_REQUIRED_META_KEYS),
     ).toEqual({ providers: [{ slug: "p", status: "ok" }] });
+  });
+
+  // @implements REQ-141 compact-retention
+  it("compact retention keeps shared diagnostics beside citation fields", () => {
+    const attempts = [{ provider: "openalex", outcome: "empty" }];
+    const out = compactEnvelope(
+      {
+        status: "ok",
+        provider: "academic",
+        results: [{ title: "t", url: "u", snippet: "s" }],
+        meta: {
+          query_time_ms: 4,
+          deduped: 1,
+          providers: [{ slug: "openalex", status: "ok" }],
+          no_results: true,
+          diagnostic: "No references matched: openalex=ok",
+          attempts,
+          no_results_reason: "all_providers_empty",
+        },
+      },
+      CITATION_REQUIRED_META_KEYS,
+    );
+    expect(out.meta).toEqual({
+      providers: [{ slug: "openalex", status: "ok" }],
+      no_results: true,
+      diagnostic: "No references matched: openalex=ok",
+      attempts,
+      no_results_reason: "all_providers_empty",
+    });
   });
 });

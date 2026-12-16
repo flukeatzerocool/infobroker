@@ -25,7 +25,8 @@ with its claims and source hashes and recalled at the next direction step
 (REQ-076, REQ-117, REQ-125). Groups 4 (Knowledge Base), 6 (Tool Surface), 8 (Spec
 Governance), 9 (Security) and 11 (Processing & Provenance) are cross-cutting: Arena, `validate-spec` and the
 security suite carry them. They are exempt from the persona requirement by
-`check-user-surface`.
+`check-user-surface`. REQ-141 (diagnostic metadata) is owned by group 6 and
+covered by `check-gate-coverage` and the compact contract suites.
 
 ## Parity: surface, evidence, measurement
 

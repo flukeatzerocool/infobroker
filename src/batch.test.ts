@@ -662,6 +662,207 @@ describe("batch attempt propagation (REQ-020a, REQ-031b)", () => {
       attempt("stub_a", "ok"),
     ]);
   });
+
+  it("lifts canonical attempts with detail while ignoring ms, query, and claim_index", () => {
+    const detailed = [
+      { provider: "stub_a", outcome: "cancelled", ms: 5, reason: "hedge_lost", detail: "aborted", query: "q", claim_index: 0 },
+      { provider: "stub_b", outcome: "empty", ms: 20, detail: "no hits" },
+    ];
+    const merged = mergeItems([
+      { query: "q1", envelope: okWithAttempts("stub_a", "https://a.example/1", detailed) },
+      {
+        query: "q2",
+        envelope: okWithAttempts(
+          "stub_a",
+          "https://a.example/2",
+          detailed.map((entry) => ({ ...entry, ms: 99, query: "other", claim_index: 3 })),
+        ),
+      },
+    ]) as unknown as {
+      meta: { attempts?: unknown[]; per_query: Array<{ attempts?: unknown[] }> };
+    };
+    expect(merged.meta.attempts).toEqual([
+      { provider: "stub_a", outcome: "cancelled", reason: "hedge_lost", detail: "aborted" },
+      { provider: "stub_b", outcome: "empty", detail: "no hits" },
+    ]);
+    const [first] = merged.meta.attempts as Array<Record<string, unknown>>;
+    expect(first).not.toHaveProperty("ms");
+    expect(first).not.toHaveProperty("query");
+    expect(first).not.toHaveProperty("claim_index");
+    expect(merged.meta.per_query[0]?.attempts).toEqual(detailed);
+  });
+});
+
+describe("explicit batch metadata ownership (REQ-020i, REQ-021k)", () => {
+  const okMeta = (meta: Record<string, unknown>, url: string) =>
+    `[OK] ${JSON.stringify({
+      status: "ok",
+      provider: "stub_a",
+      results: [{ title: "t", url, snippet: "s" }],
+      meta,
+    })}`;
+  const failed = () =>
+    `[ERROR] ${JSON.stringify({ status: "error", provider: "stub_b", error: { code: "provider_unavailable", message: "x" } })}`;
+
+  it("never inherits an unknown sentinel key or first-item flags at the top level", () => {
+    const merged = mergeItems([
+      {
+        query: "q1",
+        envelope: okMeta(
+          { sentinel_leak: "no", analysis: { topics: [] }, no_results: true, deferred_choice: true },
+          "https://a.example/1",
+        ),
+      },
+      { query: "q2", envelope: okMeta({}, "https://a.example/2") },
+    ]) as unknown as { meta: Record<string, unknown> };
+    expect(merged.meta.sentinel_leak).toBeUndefined();
+    expect(merged.meta.analysis).toBeUndefined();
+    expect(merged.meta.no_results).toBeUndefined();
+    expect(merged.meta.deferred_choice).toBeUndefined();
+  });
+
+  it("copies task_type and kb_recall per query and lifts only when every item agrees", () => {
+    const mixed = mergeItems([
+      { query: "q1", envelope: okMeta({ task_type: "general_web", kb_recall: "hit" }, "https://a.example/1") },
+      { query: "q2", envelope: okMeta({ task_type: "academic", kb_recall: "miss" }, "https://a.example/2") },
+    ]) as unknown as {
+      meta: {
+        task_type?: string;
+        kb_recall?: string;
+        per_query: Array<{ task_type?: string; kb_recall?: string }>;
+      };
+    };
+    expect(mixed.meta.per_query.map((row) => row.task_type)).toEqual(["general_web", "academic"]);
+    expect(mixed.meta.per_query.map((row) => row.kb_recall)).toEqual(["hit", "miss"]);
+    expect(mixed.meta.task_type).toBeUndefined();
+    expect(mixed.meta.kb_recall).toBeUndefined();
+
+    const partial = mergeItems([
+      { query: "q1", envelope: okMeta({ task_type: "general_web", kb_recall: "hit" }, "https://a.example/1") },
+      { query: "q2", envelope: okMeta({}, "https://a.example/2") },
+    ]) as unknown as { meta: { task_type?: string; kb_recall?: string } };
+    expect(partial.meta.task_type).toBeUndefined();
+    expect(partial.meta.kb_recall).toBeUndefined();
+
+    const agreed = mergeItems([
+      {
+        query: "q1",
+        envelope: okMeta(
+          { task_type: "general_web", kb_recall: "hit", kb_results: 2, kb_duplicates: 1 },
+          "https://a.example/1",
+        ),
+      },
+      {
+        query: "q2",
+        envelope: okMeta(
+          { task_type: "general_web", kb_recall: "hit", kb_results: 2, kb_duplicates: 1 },
+          "https://a.example/2",
+        ),
+      },
+    ]) as unknown as {
+      meta: {
+        task_type?: string;
+        kb_recall?: string;
+        kb_results?: number;
+        kb_duplicates?: number;
+        per_query: Array<{ task_type?: string; kb_recall?: string; kb_results?: number; kb_duplicates?: number }>;
+      };
+    };
+    expect(agreed.meta).toMatchObject({
+      task_type: "general_web",
+      kb_recall: "hit",
+      kb_results: 2,
+      kb_duplicates: 1,
+    });
+    expect(agreed.meta.per_query[0]).toMatchObject({
+      task_type: "general_web",
+      kb_recall: "hit",
+      kb_results: 2,
+      kb_duplicates: 1,
+    });
+    expect(agreed.meta.per_query[1]).toMatchObject({
+      task_type: "general_web",
+      kb_recall: "hit",
+      kb_results: 2,
+      kb_duplicates: 1,
+    });
+  });
+
+  it("copies ignored_params and ignored_operators per query and lifts only when all agree", () => {
+    const mixed = mergeItems([
+      {
+        query: "q1",
+        envelope: okMeta({ ignored_params: ["region"], ignored_operators: ["site:"] }, "https://a.example/1"),
+      },
+      {
+        query: "q2",
+        envelope: okMeta({ ignored_params: ["language"], ignored_operators: ["filetype:"] }, "https://a.example/2"),
+      },
+    ]) as unknown as {
+      meta: {
+        ignored_params?: string[];
+        ignored_operators?: string[];
+        per_query: Array<{ ignored_params?: string[]; ignored_operators?: string[] }>;
+      };
+    };
+    expect(mixed.meta.per_query.map((row) => row.ignored_params)).toEqual([["region"], ["language"]]);
+    expect(mixed.meta.per_query.map((row) => row.ignored_operators)).toEqual([["site:"], ["filetype:"]]);
+    expect(mixed.meta.ignored_params).toBeUndefined();
+    expect(mixed.meta.ignored_operators).toBeUndefined();
+
+    const agreed = mergeItems([
+      {
+        query: "q1",
+        envelope: okMeta({ ignored_params: ["region"], ignored_operators: ["site:"] }, "https://a.example/1"),
+      },
+      {
+        query: "q2",
+        envelope: okMeta({ ignored_params: ["region"], ignored_operators: ["site:"] }, "https://a.example/2"),
+      },
+    ]) as unknown as {
+      meta: {
+        ignored_params?: string[];
+        ignored_operators?: string[];
+        per_query: Array<{ ignored_params?: string[]; ignored_operators?: string[] }>;
+      };
+    };
+    expect(agreed.meta.ignored_params).toEqual(["region"]);
+    expect(agreed.meta.ignored_operators).toEqual(["site:"]);
+    expect(agreed.meta.per_query[0]?.ignored_params).toEqual(["region"]);
+    expect(agreed.meta.per_query[1]?.ignored_operators).toEqual(["site:"]);
+  });
+
+  it("prevents uniform lifts when a batch mixes ok and error items", () => {
+    const merged = mergeItems([
+      {
+        query: "q1",
+        envelope: okMeta(
+          {
+            task_type: "general_web",
+            kb_recall: "hit",
+            ignored_params: ["region"],
+            ignored_operators: ["site:"],
+          },
+          "https://a.example/1",
+        ),
+      },
+      { query: "q2", envelope: failed() },
+    ]) as unknown as {
+      meta: {
+        task_type?: string;
+        kb_recall?: string;
+        ignored_params?: string[];
+        ignored_operators?: string[];
+        per_query: Array<{ task_type?: string; ignored_params?: string[] }>;
+      };
+    };
+    expect(merged.meta.task_type).toBeUndefined();
+    expect(merged.meta.kb_recall).toBeUndefined();
+    expect(merged.meta.ignored_params).toBeUndefined();
+    expect(merged.meta.ignored_operators).toBeUndefined();
+    expect(merged.meta.per_query[0]?.task_type).toBe("general_web");
+    expect(merged.meta.per_query[0]?.ignored_params).toEqual(["region"]);
+  });
 });
 
 // @implements REQ-031 all-empty-explained

@@ -255,6 +255,7 @@ describe("semantic task uses the in-process ranker (REQ-020a)", () => {
 
 // @implements REQ-031 all-empty-explained
 describe("empty-result explanations (REQ-031)", () => {
+  // @implements REQ-141 empty-reason
   test("an all-providers-empty search names the reason and the attempted providers", async () => {
     const a = await stub("empty");
     const cfg = configWith([provider("stub_a", a.url)], { output: { hedge_enabled: false } });
@@ -268,6 +269,7 @@ describe("empty-result explanations (REQ-031)", () => {
     });
   });
 
+  // @implements REQ-141 empty-reason
   test("a content-filtered empty search reports filtered_empty with the content_filtered attempt", async () => {
     const a = await stub({
       mode: "ok",
@@ -285,6 +287,7 @@ describe("empty-result explanations (REQ-031)", () => {
     });
   });
 
+  // @implements REQ-141 empty-reason
   test("ambiguous requirements report ambiguous_requirements with no provider attempts", async () => {
     const a = await stub("ok");
     const b = await stub("ok");
@@ -305,6 +308,7 @@ describe("empty-result explanations (REQ-031)", () => {
     });
   });
 
+  // @implements REQ-141 empty-reason
   test("a research compile whose variants are all empty reports research_empty with variant attempts", async () => {
     const a = await stub("empty");
     const cfg = configWith([provider("stub_a", a.url)], {

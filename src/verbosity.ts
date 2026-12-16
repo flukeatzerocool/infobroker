@@ -21,16 +21,17 @@ export function compactResults(results: SearchResult[]): SearchResult[] {
 }
 
 /** Meta fields that another REQ makes required even under compact verbosity. */
-// REQ-131/REQ-133: a successful response reports direction and processing even
-// when the caller asked for compact output.
-export const REQUIRED_META_KEYS = ["per_query", "fact_status", "language_unsupported", "processing", "direction", "effort"] as const;
+// REQ-079/REQ-141: a successful response retains its request contract and the
+// shared diagnostic metadata even when the caller asked for compact output.
+export const REQUIRED_META_KEYS = ["per_query", "fact_status", "language_unsupported", "processing", "direction", "effort", "attempts", "no_results_reason"] as const;
 
 /**
  * REQ-027a: `get_citations` must report each attempted provider's status and,
- * for a zero-result answer, name the providers tried. These stay required only
+ * for a zero-result answer, name the providers tried; its tool-scoped override
+ * also keeps the shared diagnostic keys per REQ-141. These stay required only
  * for that tool, so no other tool's compact shape changes.
  */
-export const CITATION_REQUIRED_META_KEYS = ["providers", "no_results", "diagnostic"] as const;
+export const CITATION_REQUIRED_META_KEYS = ["providers", "no_results", "diagnostic", "attempts", "no_results_reason"] as const;
 
 /** The required-meta subset of a meta block, for handlers that shape responses themselves. */
 export function pickRequiredMeta(
