@@ -14,6 +14,14 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
+## Knowledge-base performance remediation
+
+- Execute the approved six-commit plan (C0–C5) for the knowledge-base performance remediation: compact encrypted binary embeddings with a v1→v2 backup-first migration, indexed expiry and scoped search, incremental IDF delta, scaled prefilter and warm-up, batched write path, benchmark harness, and measured final tuning.
+- Keep exact search semantics, at-rest encryption, bounded heap, and REQ-060a/064/066/072/076b/082/084/085/108 contracts intact; commit each increment locally with targeted tests, typecheck, spec/README updates, and migration/restore rehearsal where required.
+- Close the increment record with tasks/AAR `LOOP PAUSED`, run the final `npm run check`, and remove this roadmap section when shipped.
+
+**Trigger:** starts on plan approval (approved 2026-12-16); closes when commits C0–C5 pass their gates, the plaintext/encrypted migration and restore rehearsal passes, the final `npm run check` is green, and the AAR closes `LOOP PAUSED`.
+
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`
