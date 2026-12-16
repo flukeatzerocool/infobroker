@@ -884,23 +884,23 @@ export class SqliteStore implements KbStore {
       }
     };
     const defaultWriter = (db: DatabaseSync, sourcePath: string, dest: string): void => {
+      let checkpointReady = false;
+      try {
+        const rows = db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").all() as Array<Record<string, unknown>>;
+        checkpointReady = Number(rows[0]?.["busy"] ?? 0) === 0;
+      } catch {
+        checkpointReady = false;
+      }
+      if (checkpointReady) {
+        copyFileSync(sourcePath, dest);
+        return;
+      }
       try {
         db.exec("VACUUM INTO '" + dest.replaceAll("'", "''") + "'");
         return;
-      } catch {
-        // fall through to checkpoint + file copy
-      }
-      let busy = 0;
-      try {
-        const rows = db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").all() as Array<Record<string, unknown>>;
-        busy = Number(rows[0]?.["busy"] ?? 0);
       } catch (e) {
         throw new KbBackupError(`backup failed: ${errorMessage(e)}`, phase);
       }
-      if (busy !== 0) {
-        throw new KbBackupError("WAL checkpoint busy; close other handles and retry", phase);
-      }
-      copyFileSync(sourcePath, dest);
     };
     try {
       (this.opts.backupWriter ?? defaultWriter)(this.db!, this.path, destPath);
@@ -1128,7 +1128,12 @@ export class SqliteStore implements KbStore {
    */
   private decodeChunkForSourceIndex(payload: Uint8Array): KbChunk | null {
     try {
-      const clear = this.encrypted && this.rowKey ? openRow(this.rowKey, Buffer.from(payload)) : Buffer.from(payload);
+      const clear =
+        this.encrypted && this.rowKey
+          ? openRow(this.rowKey, Buffer.from(payload))
+          : Buffer.isBuffer(payload)
+            ? payload
+            : Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength);
       const readString = (marker: Buffer, from: number, to: number): string | undefined => {
         const found = clear.indexOf(marker, from);
         if (found < 0 || found >= to) return undefined;
@@ -1141,17 +1146,20 @@ export class SqliteStore implements KbStore {
         if (clear[pos] !== 34) return undefined;
         let end = pos + 1;
         let escaped = false;
+        let hasEscape = false;
         for (; end < to; end++) {
           const b = clear[end];
           if (escaped) {
             escaped = false;
           } else if (b === 92) {
             escaped = true;
+            hasEscape = true;
           } else if (b === 34) {
             break;
           }
         }
         if (end >= to) return undefined;
+        if (!hasEscape) return clear.subarray(pos + 1, end).toString("utf8");
         return JSON.parse(clear.subarray(pos, end + 1).toString("utf8")) as string;
       };
       const readNumber = (marker: Buffer, from: number, to: number): number | undefined => {
@@ -1504,6 +1512,61 @@ export class SqliteStore implements KbStore {
         const chunk = this.decodePayload(payload);
         if (chunk) yield chunk;
       }
+    }
+  }
+
+  *iterateSourceDocuments(
+    filter: { collection?: string; sourceType?: string } = {}
+  ): Iterable<SourceDocumentSummary> {
+    if (!this.db) return;
+    let sql = "SELECT payload, first_ingested_at, first_chunk_order FROM source_documents";
+    const where: string[] = [];
+    const params: string[] = [];
+    if (filter.collection) {
+      where.push("collection_key = ?");
+      params.push(this.keyedHash(filter.collection));
+    }
+    if (filter.sourceType) {
+      where.push("source_type_key = ?");
+      params.push(this.keyedHash(filter.sourceType));
+    }
+    if (where.length > 0) sql += ` WHERE ${where.join(" AND ")}`;
+    sql += " ORDER BY first_ingested_at, first_chunk_order";
+    const stmt = this.db.prepare(sql);
+    for (const row of stmt.iterate(...params) as Iterable<Record<string, unknown>>) {
+      const payload = row["payload"];
+      if (!(payload instanceof Uint8Array)) continue;
+      const summary = this.decodeSourceSummary(
+        payload,
+        Number(row["first_ingested_at"]),
+        Number(row["first_chunk_order"])
+      );
+      if (summary) yield summary;
+    }
+  }
+
+  *iterateEmptySourceChunks(
+    filter: { collection?: string; sourceType?: string } = {}
+  ): Iterable<KbChunkRow> {
+    if (!this.db) return;
+    let sql =
+      "SELECT c.rowid AS rowid, c.payload AS payload FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id WHERE sc.source_key IS NULL";
+    const params: string[] = [];
+    if (filter.collection) {
+      sql += " AND sc.collection_key = ?";
+      params.push(this.keyedHash(filter.collection));
+    }
+    if (filter.sourceType) {
+      sql += " AND sc.source_type_key = ?";
+      params.push(this.keyedHash(filter.sourceType));
+    }
+    sql += " ORDER BY c.ingested_at, c.rowid";
+    const stmt = this.db.prepare(sql);
+    for (const row of stmt.iterate(...params) as Iterable<Record<string, unknown>>) {
+      const payload = row["payload"];
+      if (!(payload instanceof Uint8Array)) continue;
+      const chunk = this.decodePayload(payload);
+      if (chunk) yield { chunk, rowid: Number(row["rowid"]) };
     }
   }
 

@@ -66,7 +66,7 @@ function summaryForRow(row: KbChunkRow, sourceUpdatedAt?: string): SourceDocumen
     first_chunk_order: row.rowid,
     chunk_count: 1,
     last_ingested_at: chunk.ingested_at,
-    freshness_tier: chunk.freshness_tier,
+    freshness_tier: chunk.freshness_tier ?? "",
   };
 }
 

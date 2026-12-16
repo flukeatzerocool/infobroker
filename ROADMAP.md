@@ -14,17 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 3 — Indexed knowledge-base read paths with a versioned source summary
-
-- Version and extend source summaries, rebuild on marker mismatch with backup
-  and encrypted rekey/reseal, then serve knowledge-base get/list/stats from the
-  index with parity and heap tests plus a scratch-copy store rehearsal; update
-  README and CHANGELOG.
-
-**Trigger:** starts after Increment 2; closes when commits 3a and 3b pass
-targeted KB tests, typecheck, check-shipped-kb-empty, and the ≤2×
-startup/backup/restore rehearsal.
-
 ## Increment 4 — Attempt trails and empty reasons for citations and claim checking
 
 - Derive citation and corroboration attempt trails through the shared

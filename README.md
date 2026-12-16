@@ -397,16 +397,18 @@ finds the truth and tells you how sure it is. Want to keep the finding?
 
 Your research should not evaporate between sessions. Every search, fetch, and
 corroboration run is cached; `manage_kb` checks the cache before external
-providers, falling back when results aren't fresh or relevant, and ingests,
+providers, falling back when stale or irrelevant, and ingests,
 reports, or removes content. Content is age-scored, expired on schedule, and
-deduplicated. Retrieval runs locally with a configurable embedding model; your
-content never leaves the machine. `manage_kb` archives reports: ingest with
-`source_type: "report"` and a receipt, and it returns a `report_id`. Revisit
-them with `manage_kb` list/get. `search_web` scopes recall to a named
-`collection`, and `fresh: "blend"` keeps cached results beside fresh ones.
+deduplicated.
+Retrieval runs locally with a configurable embedding model; your content never
+leaves the machine. `manage_kb` list/get/stats read a versioned source index,
+rebuilt behind a backup and resealed when encrypted. `manage_kb` archives
+reports: ingest with `source_type: "report"` and a receipt, and returns a
+`report_id`. `search_web` scopes recall to a named `collection`, and
+`fresh: "blend"` keeps cached results beside fresh ones.
 
-Corroboration results are also kept as claim records, one per finding, linked
-to their sources' retrieval times. Cited sources are copied in as retrievable,
+Corroboration results are kept as claim records, one per finding, linked to
+source retrieval times. Cited sources are copied in as retrievable,
 hashed snapshots, so a report can be rechecked after the page changes. Deep
 reading reports a snapshot hash and freshness tier per page; each snapshot
 reports its basis (document or snippet) and truncation. An archived report must
@@ -426,8 +428,8 @@ errors name the field and expected shape. The manifest carries metadata and a
 revision chain.
 `npm run monitor-delta -- --receipt` revalidates a baseline before comparing
 and marks a receiptless run unverified. The manifest is sealed at rest, and encryption transitions
-reseal it. Other servers forget between sessions; Infobroker remembers,
-rechecks, and seals the record. Ready to write?
+reseal it. Infobroker remembers, rechecks, and seals the record. Ready to
+write?
 [Research Pipeline](#research-pipeline-write) turns the evidence into a report.
 
 ### Research Pipeline — Write

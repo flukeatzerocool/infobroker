@@ -1,5 +1,5 @@
 // @implements REQ-064 REQ-072
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll, vi } from "vitest";
 import { rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { testTmpDir } from "./lib/test-tmp.js";
@@ -15,7 +15,9 @@ import {
   type KbChunkRow,
 } from "./kb-source-index.js";
 import { SqliteStore } from "./kb-sqlite.js";
-import type { KbChunk } from "./types.js";
+import { initKb, kbGet, kbList, kbStats } from "./kb.js";
+import { createModel } from "./embed.js";
+import type { KbChunk, KbConfig, KbListEntry, KbStats } from "./types.js";
 
 const root = testTmpDir("kb-source-index-");
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -99,6 +101,21 @@ describe("kb-source-index pure rules", () => {
         { chunk: chunk("b", { collection: "other" }), rowid: 2 },
       ])
     ).toThrow();
+  });
+
+  it("normalizes a legacy chunk without a freshness tier", () => {
+    const summary = applyChunkToSummary(null, {
+      chunk: chunk("legacy", { freshness_tier: undefined as unknown as string }),
+      rowid: 1,
+    })!;
+    expect(summary.freshness_tier).toBe("");
+    const later = applyChunkToSummary(summary, {
+      chunk: chunk("legacy", { freshness_tier: "recent", ingested_at: 200 }),
+      rowid: 2,
+    })!;
+    expect(later.freshness_tier).toBe("");
+    expect(later.chunk_count).toBe(2);
+    expect(later.last_ingested_at).toBe(200);
   });
 
   it("applies chunks onto an existing summary without changing identity fields", () => {
@@ -363,6 +380,296 @@ describe("SqliteStore source index lifecycle", () => {
       reopened.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+function referenceList(
+  chunks: readonly KbChunk[],
+  collection?: string,
+  sourceType?: string
+): KbListEntry[] {
+  const bySource = new Map<string, KbListEntry>();
+  for (const chunk of chunks) {
+    if (collection && chunk.collection !== collection) continue;
+    if (sourceType && chunk.source_type !== sourceType) continue;
+    const key = chunk.source_url || `chunk:${chunk.id}`;
+    const existing = bySource.get(key);
+    if (existing) {
+      existing.chunk_count++;
+      if (chunk.ingested_at > existing.ingested_at) existing.ingested_at = chunk.ingested_at;
+    } else {
+      bySource.set(key, {
+        source_url: chunk.source_url,
+        title: chunk.title,
+        collection: chunk.collection,
+        source_type: chunk.source_type,
+        freshness_tier: chunk.freshness_tier,
+        chunk_count: 1,
+        ingested_at: chunk.ingested_at,
+        ...(chunk.source_updated_at ? { source_updated_at: chunk.source_updated_at } : {}),
+      });
+    }
+  }
+  return [...bySource.values()].sort((a, b) => b.ingested_at - a.ingested_at);
+}
+
+function referenceGet(chunks: readonly KbChunk[], sourceUrl: string): ReturnType<typeof kbGet> {
+  const matches = chunks.filter((chunk) => chunk.source_url === sourceUrl);
+  if (matches.length === 0) return null;
+  matches.sort((a, b) => (a.chunk_index ?? 0) - (b.chunk_index ?? 0));
+  const first = matches[0]!;
+  return {
+    title: first.title,
+    source_url: first.source_url,
+    collection: first.collection,
+    source_type: first.source_type,
+    freshness_tier: first.freshness_tier,
+    ingested_at: matches.reduce((max, chunk) => Math.max(max, chunk.ingested_at), 0),
+    text: matches.map((chunk) => chunk.text).join("\n"),
+    ...(first.source_updated_at ? { source_updated_at: first.source_updated_at } : {}),
+  };
+}
+
+function referenceStats(chunks: readonly KbChunk[]): Omit<KbStats, "storage_size_bytes"> {
+  const collections: Record<string, number> = {};
+  const tiers: Record<string, number> = {};
+  let count = 0;
+  let lastIngestion = 0;
+  for (const chunk of chunks) {
+    count++;
+    collections[chunk.collection] = (collections[chunk.collection] || 0) + 1;
+    tiers[chunk.freshness_tier] = (tiers[chunk.freshness_tier] || 0) + 1;
+    if (chunk.ingested_at > lastIngestion) lastIngestion = chunk.ingested_at;
+  }
+  return {
+    chunk_count: count,
+    collections,
+    freshness_tiers: Object.keys(tiers).length > 0 ? tiers : undefined,
+    last_ingestion: lastIngestion ? new Date(lastIngestion).toISOString() : null,
+    model_available: true,
+    model_name: "signed-hash-tfidf",
+    events: [],
+    encryption: "disabled",
+  };
+}
+
+describe("indexed knowledge-base read parity (REQ-060c, REQ-060e, REQ-060f)", () => {
+  it("matches old full-scan list/get/stats without calling the full-scan iterators", () => {
+    const dir = join(root, "indexed-parity");
+    const model = createModel("signed-hash-tfidf")!;
+    const BASE = 1_730_000_000_000;
+    const specs: Array<{
+      id: string;
+      url: string;
+      collection?: string;
+      sourceType?: string;
+      tier?: string;
+      ingested: number;
+      title: string;
+      text: string;
+      index?: number;
+      date?: string;
+      missingTier?: boolean;
+    }> = [
+      {
+        id: "f1",
+        url: "https://example.com/f",
+        collection: "alt",
+        sourceType: "fetch_page",
+        tier: "evergreen",
+        ingested: BASE + 50,
+        title: "Doc F",
+        text: "Doc F: early flight",
+      },
+      {
+        id: "a1",
+        url: "https://example.com/a",
+        ingested: BASE + 100,
+        tier: "fresh",
+        title: "Doc A",
+        text: "Doc A: first alpha",
+        index: 0,
+        date: "2024-05-01",
+      },
+      {
+        id: "l1",
+        url: "https://example.com/legacy",
+        ingested: BASE + 120,
+        missingTier: true,
+        title: "Legacy Doc",
+        text: "Legacy Doc: missing tier",
+      },
+      {
+        id: "b1",
+        url: "https://example.com/b",
+        collection: "alt",
+        sourceType: "report",
+        tier: "recent",
+        ingested: BASE + 150,
+        title: "Doc B",
+        text: "Doc B: report body",
+        date: "2024-04-01",
+      },
+      {
+        id: "s1",
+        url: "https://example.com/shared",
+        collection: "alt",
+        sourceType: "web_search",
+        tier: "evergreen",
+        ingested: BASE + 180,
+        title: "Shared Alt",
+        text: "Shared Alt: alt body",
+        date: "2024-06-01",
+      },
+      {
+        id: "c3",
+        url: "https://example.com/a",
+        ingested: BASE + 200,
+        tier: "fresh",
+        title: "Doc A",
+        text: "Doc A: third alpha",
+        index: 2,
+        date: "2024-05-01",
+      },
+      {
+        id: "sd1",
+        url: "https://example.com/shared",
+        ingested: BASE + 220,
+        tier: "stable",
+        title: "Shared Default",
+        text: "Shared Default: default one",
+        index: 0,
+        date: "2024-03-01",
+      },
+      {
+        id: "a2",
+        url: "https://example.com/a",
+        ingested: BASE + 300,
+        tier: "fresh",
+        title: "Doc A",
+        text: "Doc A: second alpha",
+        index: 1,
+        date: "2024-05-01",
+      },
+      {
+        id: "e1",
+        url: "",
+        ingested: BASE + 350,
+        tier: "fresh",
+        title: "Empty One",
+        text: "Empty One: unaddressed",
+      },
+      {
+        id: "e2",
+        url: "",
+        ingested: BASE + 450,
+        tier: "fresh",
+        title: "Empty Two",
+        text: "Empty Two: unaddressed too",
+      },
+      {
+        id: "sd2",
+        url: "https://example.com/shared",
+        ingested: BASE + 520,
+        tier: "stable",
+        title: "Shared Default",
+        text: "Shared Default: default two",
+        index: 1,
+        date: "2024-03-01",
+      },
+      {
+        id: "h1",
+        url: "https://example.com/h",
+        sourceType: "fetch_page",
+        tier: "stable",
+        ingested: BASE + 600,
+        title: "Doc H",
+        text: "Doc H: tie first",
+      },
+      {
+        id: "i1",
+        url: "https://example.com/i",
+        collection: "alt",
+        sourceType: "fetch_page",
+        tier: "stable",
+        ingested: BASE + 600,
+        title: "Doc I",
+        text: "Doc I: tie second",
+      },
+    ];
+    const seededChunks: KbChunk[] = specs.map((spec) => ({
+      id: spec.id,
+      text: spec.text,
+      embedding: model.embed(spec.text),
+      source_url: spec.url,
+      chunk_index: spec.index ?? 0,
+      title: spec.title,
+      provider: "test",
+      collection: spec.collection ?? "default",
+      source_type: spec.sourceType ?? "web_search",
+      freshness_tier: spec.missingTier ? (undefined as unknown as string) : spec.tier ?? "stable",
+      ingested_at: spec.ingested,
+      ...(spec.date ? { source_updated_at: spec.date } : {}),
+    }));
+
+    const seed = new SqliteStore(dir);
+    seed.init();
+    seed.insertChunks(seededChunks);
+    const fullScan = [...seed.iterateChunks()];
+    const expectedList = referenceList(fullScan);
+    const expectedDefaultList = referenceList(fullScan, "default");
+    const expectedAltWebList = referenceList(fullScan, "alt", "web_search");
+    const getUrls = [
+      "https://example.com/a",
+      "https://example.com/legacy",
+      "https://example.com/shared",
+      "",
+      "https://example.com/missing",
+    ];
+    const expectedGets = new Map(getUrls.map((url) => [url, referenceGet(fullScan, url)]));
+    const expectedStats = referenceStats(fullScan);
+    seed.close();
+
+    const config: KbConfig = {
+      storage_path: dir,
+      embedding_model: "signed-hash-tfidf",
+      chunk_size: 512,
+      chunk_overlap: 64,
+      auto_index: false,
+      default_collection: "default",
+      max_results: 50,
+      kb_first_relevance_threshold: 0.3,
+      kb_first_confidence_threshold: 0.5,
+      maintenance_interval_minutes: 0,
+      freshness: {
+        tiers: {
+          fresh: { decay_hours: 24, expiry_hours: 0 },
+          recent: { decay_hours: 168, expiry_hours: 0 },
+          stable: { decay_hours: 720, expiry_hours: 0 },
+          evergreen: { decay_hours: 0, expiry_hours: 0 },
+        },
+        auto_classify: false,
+        default_tier: "stable",
+      },
+    };
+    initKb(config);
+    const chunksSpy = vi.spyOn(SqliteStore.prototype, "iterateChunks");
+    const rowidSpy = vi.spyOn(SqliteStore.prototype, "iterateChunksWithRowid");
+    try {
+      expect(kbList()).toEqual(expectedList);
+      expect(kbList("default")).toEqual(expectedDefaultList);
+      expect(kbList("alt", "web_search")).toEqual(expectedAltWebList);
+      for (const url of getUrls) expect(kbGet(url)).toEqual(expectedGets.get(url));
+      const stats = kbStats();
+      const { storage_size_bytes: storageSize, ...statsRest } = stats;
+      expect(statsRest).toEqual(expectedStats);
+      expect(storageSize).toBeGreaterThan(0);
+      expect(chunksSpy).not.toHaveBeenCalled();
+      expect(rowidSpy).not.toHaveBeenCalled();
+    } finally {
+      chunksSpy.mockRestore();
+      rowidSpy.mockRestore();
     }
   });
 });

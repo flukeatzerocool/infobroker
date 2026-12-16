@@ -95,6 +95,10 @@ export interface KbStore {
   iterateChunksWithRowid(): Iterable<KbChunkRow>;
   /** Stream only the given chunk ids, in insertion order. */
   iterateChunksByIds(ids: Iterable<string>): Iterable<KbChunk>;
+  /** Stream indexed source summaries ordered by first occurrence, optionally filtered. */
+  iterateSourceDocuments(filter?: { collection?: string; sourceType?: string }): Iterable<SourceDocumentSummary>;
+  /** Stream empty-URL chunks through the index, ordered by (ingested_at, rowid). */
+  iterateEmptySourceChunks(filter?: { collection?: string; sourceType?: string }): Iterable<KbChunkRow>;
   readSourceDocument(sourceUrl: string, collection: string, sourceType: string): SourceDocumentSummary | null;
   querySourceDocuments(input: {
     collection: string;

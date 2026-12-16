@@ -37,6 +37,13 @@
   index with their key. (REQ-064, REQ-072, REQ-084, REQ-085, REQ-087,
   REQ-108)
 
+- Knowledge-base `list`, `get`, and `stats` now read the keyed source index
+  instead of scanning every chunk. Versioned source summaries carry chunk
+  count, last-ingest time, and freshness tier; an older summary version is
+  backed up and rebuilt on open, and encrypted stores reseal the upgraded
+  summaries through rekey and encryption transitions. (REQ-060c, REQ-060e,
+  REQ-060f, REQ-084, REQ-086, REQ-108)
+
 - Provider and empty-result diagnostics now share one vocabulary and helpers,
   survive compact verbosity, and batch responses own their top-level metadata
   explicitly: per-item varying fields stay per query and lift only when every

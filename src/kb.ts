@@ -66,6 +66,7 @@ import { KbBackupError, KbIndexLockError, SNIPPET_SOURCE_TYPE, type KbMeta } fro
 import { originIdentity } from "./origin-identity.js";
 import { KbPrefilter } from "./kb-prefilter.js";
 import { BoundedRank } from "./lib/bounded-rank.js";
+import type { KbChunkRow, SourceDocumentSummary } from "./kb-source-index.js";
 
 let sqliteStore: SqliteStore | null = null;
 let kbConfig: KbConfig | null = null;
@@ -928,7 +929,15 @@ function sqliteStats(): KbStats {
   let count = 0;
   let lastIngestion = 0;
   if (sqliteStore) {
-    for (const chunk of sqliteStore.iterateChunks()) {
+    for (const summary of sqliteStore.iterateSourceDocuments()) {
+      count += summary.chunk_count;
+      collections[summary.collection] = (collections[summary.collection] || 0) + summary.chunk_count;
+      const tier = summary.freshness_tier === "" ? "undefined" : summary.freshness_tier;
+      tiers[tier] = (tiers[tier] || 0) + summary.chunk_count;
+      if (summary.last_ingested_at > lastIngestion) lastIngestion = summary.last_ingested_at;
+    }
+    for (const row of sqliteStore.iterateEmptySourceChunks()) {
+      const chunk = row.chunk;
       count++;
       collections[chunk.collection] = (collections[chunk.collection] || 0) + 1;
       tiers[chunk.freshness_tier] = (tiers[chunk.freshness_tier] || 0) + 1;
@@ -960,26 +969,102 @@ function sqliteStats(): KbStats {
 
 function sqliteList(collection?: string, sourceType?: string): KbListEntry[] {
   if (!sqliteStore) return [];
+  type ListCandidate =
+    | {
+        kind: "summary";
+        ingestedAt: number;
+        rowid: number;
+        summary: SourceDocumentSummary;
+      }
+    | { kind: "empty"; ingestedAt: number; rowid: number; row: KbChunkRow };
+  const summaryIterator = sqliteStore
+    .iterateSourceDocuments({ collection, sourceType })
+    [Symbol.iterator]();
+  const emptyIterator = sqliteStore
+    .iterateEmptySourceChunks({ collection, sourceType })
+    [Symbol.iterator]();
+  const takeSummary = (): ListCandidate | null => {
+    const next = summaryIterator.next();
+    if (next.done) return null;
+    const summary = next.value;
+    return {
+      kind: "summary",
+      ingestedAt: summary.first_ingested_at,
+      rowid: summary.first_chunk_order,
+      summary,
+    };
+  };
+  const takeEmpty = (): ListCandidate | null => {
+    const next = emptyIterator.next();
+    if (next.done) return null;
+    const row = next.value;
+    return {
+      kind: "empty",
+      ingestedAt: row.chunk.ingested_at,
+      rowid: row.rowid,
+      row,
+    };
+  };
+  let nextSummary = takeSummary();
+  let nextEmpty = takeEmpty();
   const bySource = new Map<string, KbListEntry>();
-  for (const chunk of sqliteStore.iterateChunks()) {
-    if (collection && chunk.collection !== collection) continue;
-    if (sourceType && chunk.source_type !== sourceType) continue;
-    const key = chunk.source_url || `chunk:${chunk.id}`;
-    const existing = bySource.get(key);
-    if (existing) {
-      existing.chunk_count++;
-      if (chunk.ingested_at > existing.ingested_at) existing.ingested_at = chunk.ingested_at;
+  while (nextSummary !== null || nextEmpty !== null) {
+    let candidate: ListCandidate;
+    if (
+      nextEmpty === null ||
+      (nextSummary !== null &&
+        (nextSummary.ingestedAt < nextEmpty.ingestedAt ||
+          (nextSummary.ingestedAt === nextEmpty.ingestedAt &&
+            nextSummary.rowid <= nextEmpty.rowid)))
+    ) {
+      candidate = nextSummary!;
+      nextSummary = takeSummary();
     } else {
-      bySource.set(key, {
-        source_url: chunk.source_url,
-        title: chunk.title,
-        collection: chunk.collection,
-        source_type: chunk.source_type,
-        freshness_tier: chunk.freshness_tier,
-        chunk_count: 1,
-        ingested_at: chunk.ingested_at,
-        ...(chunk.source_updated_at ? { source_updated_at: chunk.source_updated_at } : {}),
-      });
+      candidate = nextEmpty;
+      nextEmpty = takeEmpty();
+    }
+    if (candidate.kind === "summary") {
+      const summary = candidate.summary;
+      const existing = bySource.get(summary.source_url);
+      if (existing) {
+        existing.chunk_count += summary.chunk_count;
+        if (summary.last_ingested_at > existing.ingested_at) {
+          existing.ingested_at = summary.last_ingested_at;
+        }
+      } else {
+        bySource.set(summary.source_url, {
+          source_url: summary.source_url,
+          title: summary.title,
+          collection: summary.collection,
+          source_type: summary.source_type,
+          freshness_tier:
+            summary.freshness_tier === ""
+              ? (undefined as unknown as string)
+              : summary.freshness_tier,
+          chunk_count: summary.chunk_count,
+          ingested_at: summary.last_ingested_at,
+          ...(summary.source_updated_at ? { source_updated_at: summary.source_updated_at } : {}),
+        });
+      }
+    } else {
+      const chunk = candidate.row.chunk;
+      const key = `chunk:${chunk.id}`;
+      const existing = bySource.get(key);
+      if (existing) {
+        existing.chunk_count++;
+        if (chunk.ingested_at > existing.ingested_at) existing.ingested_at = chunk.ingested_at;
+      } else {
+        bySource.set(key, {
+          source_url: chunk.source_url,
+          title: chunk.title,
+          collection: chunk.collection,
+          source_type: chunk.source_type,
+          freshness_tier: chunk.freshness_tier,
+          chunk_count: 1,
+          ingested_at: chunk.ingested_at,
+          ...(chunk.source_updated_at ? { source_updated_at: chunk.source_updated_at } : {}),
+        });
+      }
     }
   }
   return [...bySource.values()].sort((a, b) => b.ingested_at - a.ingested_at);
@@ -987,10 +1072,7 @@ function sqliteList(collection?: string, sourceType?: string): KbListEntry[] {
 
 function sqliteGet(sourceUrl: string): ReturnType<typeof kbGet> {
   if (!sqliteStore) return null;
-  const matches: KbChunk[] = [];
-  for (const chunk of sqliteStore.iterateChunks()) {
-    if (chunk.source_url === sourceUrl) matches.push(chunk);
-  }
+  const matches = sqliteStore.chunksForSource(sourceUrl);
   if (matches.length === 0) return null;
   matches.sort((a, b) => (a.chunk_index ?? 0) - (b.chunk_index ?? 0));
   const first = matches[0];

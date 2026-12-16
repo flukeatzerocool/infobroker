@@ -14,6 +14,12 @@
 // nonzero embedding bucket, so the candidate set is a strict subset and the
 // prefilter cannot degenerate into a silent full scan
 // (src/kb-prefilter.ts:141).
+//
+// `list`, `get`, and `stats` are served from the keyed source index
+// (`source_documents`/`source_chunks`) and `chunksForSource` rather than a full
+// chunk scan; the assertions below check complete entries and the
+// collection/freshness-tier aggregates under the same bounded heap. All seeded
+// chunks are `fresh` in `default`.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readdirSync, rmSync, statSync } from "node:fs";
@@ -222,6 +228,10 @@ describe("REQ-108 clause (a): complete retrieval under a heap smaller than the s
       for (const document of [0, 1, 2, 3, 4, 5, 6, 7]) {
         expect(bySource.get(`https://example.com/small/${document}`)).toBe(SMALL_CHUNKS_PER_DOCUMENT);
       }
+      for (const entry of entries) {
+        expect(entry["collection"]).toBe("default");
+        expect(entry["freshness_tier"]).toBe("fresh");
+      }
     });
   });
 
@@ -239,6 +249,8 @@ describe("REQ-108 clause (a): complete retrieval under a heap smaller than the s
       const body = await call({ action: "stats" });
       const stats = (body["results"] as Array<Record<string, unknown>>)[0]!;
       expect(stats["chunk_count"]).toBe(CHUNK_COUNT);
+      expect(stats["collections"]).toEqual({ default: CHUNK_COUNT });
+      expect(stats["freshness_tiers"]).toEqual({ fresh: CHUNK_COUNT });
       expect(stats["storage_size_bytes"] as number).toBeGreaterThan(2 * HEAP_BYTES);
     });
   });
