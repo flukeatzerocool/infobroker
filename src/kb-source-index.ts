@@ -5,12 +5,15 @@
 import type { KbChunk } from "./types.js";
 import { originIdentity } from "./origin-identity.js";
 
+export const SOURCE_SUMMARY_VERSION = 2;
+
 export interface KbChunkRow {
   chunk: KbChunk;
   rowid: number;
 }
 
 export interface SourceDocumentSummary {
+  version: number;
   source_url: string;
   collection: string;
   source_type: string;
@@ -21,6 +24,9 @@ export interface SourceDocumentSummary {
   source_updated_at?: string;
   first_ingested_at: number;
   first_chunk_order: number;
+  chunk_count: number;
+  last_ingested_at: number;
+  freshness_tier: string;
 }
 
 /** A stored chunk is `${title}: ${body}`; the body is what identity is read from. */
@@ -47,6 +53,7 @@ function ordered(rows: ReadonlyArray<KbChunkRow>): KbChunkRow[] {
 function summaryForRow(row: KbChunkRow, sourceUpdatedAt?: string): SourceDocumentSummary {
   const { chunk } = row;
   return {
+    version: SOURCE_SUMMARY_VERSION,
     source_url: chunk.source_url,
     collection: chunk.collection,
     source_type: chunk.source_type,
@@ -57,6 +64,9 @@ function summaryForRow(row: KbChunkRow, sourceUpdatedAt?: string): SourceDocumen
     ...(sourceUpdatedAt ? { source_updated_at: sourceUpdatedAt } : {}),
     first_ingested_at: chunk.ingested_at,
     first_chunk_order: row.rowid,
+    chunk_count: 1,
+    last_ingested_at: chunk.ingested_at,
+    freshness_tier: chunk.freshness_tier,
   };
 }
 
@@ -85,7 +95,12 @@ export function deriveSourceSummary(rows: ReadonlyArray<KbChunkRow>): SourceDocu
     }
   }
   const sourceUpdatedAt = sorted.find((row) => row.chunk.source_updated_at)?.chunk.source_updated_at;
-  return summaryForRow(first, sourceUpdatedAt);
+  const summary = summaryForRow(first, sourceUpdatedAt);
+  return {
+    ...summary,
+    chunk_count: sorted.length,
+    last_ingested_at: sorted.reduce((max, row) => Math.max(max, row.chunk.ingested_at), 0),
+  };
 }
 
 export function applyChunkToSummary(
@@ -100,8 +115,14 @@ export function applyChunkToSummary(
     const sourceUpdatedAt = row.chunk.source_updated_at || undefined;
     return summaryForRow(row, sourceUpdatedAt);
   }
+  const next: SourceDocumentSummary = {
+    ...existing,
+    version: SOURCE_SUMMARY_VERSION,
+    chunk_count: existing.chunk_count + 1,
+    last_ingested_at: Math.max(existing.last_ingested_at, row.chunk.ingested_at),
+  };
   if (!existing.source_updated_at && row.chunk.source_updated_at) {
-    return { ...existing, source_updated_at: row.chunk.source_updated_at };
+    return { ...next, source_updated_at: row.chunk.source_updated_at };
   }
-  return { ...existing };
+  return next;
 }

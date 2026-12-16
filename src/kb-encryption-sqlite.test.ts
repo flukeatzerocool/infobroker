@@ -15,8 +15,9 @@ import {
   rekeyStoreTo,
 } from "./kb.js";
 import { SqliteStore } from "./kb-sqlite.js";
+import { SOURCE_SUMMARY_VERSION } from "./kb-source-index.js";
 import { resolveKeySource, rawKeyFromString } from "./kb-crypto.js";
-import { openRow, sealRow } from "./kb-row-crypto.js";
+import { deriveRowKey, openRow, sealRow } from "./kb-row-crypto.js";
 import type { KbChunk, KbConfig } from "./types.js";
 
 function config(dir: string, keyFile: string, enabled: boolean): KbConfig {
@@ -130,6 +131,27 @@ describe("SQLite at-rest encryption (REQ-084)", () => {
   });
 });
 
+function rawMetaValue(path: string, key: string): string | null {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as
+      | { value: string }
+      | undefined;
+    return row?.value ?? null;
+  } finally {
+    db.close();
+  }
+}
+
+function expectKeyedSummary(store: SqliteStore): void {
+  const summary = store.readSourceDocument("https://example.com/keyed-doc", "default", "web_search");
+  expect(summary?.version).toBe(SOURCE_SUMMARY_VERSION);
+  expect(summary?.title).toBe("Keyed title");
+  expect(summary?.chunk_count).toBe(1);
+  expect(summary?.last_ingested_at).toBe(100);
+  expect(summary?.freshness_tier).toBe("stable");
+}
+
 function keyedChunk(): KbChunk {
   return {
     id: "keyed-1",
@@ -155,12 +177,14 @@ describe("source-index encryption transitions (REQ-084, REQ-086)", () => {
       const store = new SqliteStore(dir, { secret: keyA, encryptionEnabled: true, journalMode: "DELETE" });
       store.init();
       store.insertChunks([keyedChunk()]);
-      expect(store.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
-        "Keyed title"
+      expectKeyedSummary(store);
+      expect(rawMetaValue(join(dir, "vector-store.sqlite"), "source_index_summary_version")).toBe(
+        String(SOURCE_SUMMARY_VERSION)
       );
       store.rekey(keyA, keyB);
-      expect(store.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
-        "Keyed title"
+      expectKeyedSummary(store);
+      expect(rawMetaValue(join(dir, "vector-store.sqlite"), "source_index_summary_version")).toBe(
+        String(SOURCE_SUMMARY_VERSION)
       );
       expect(
         store.querySourceDocuments({
@@ -174,12 +198,14 @@ describe("source-index encryption transitions (REQ-084, REQ-086)", () => {
 
       const reopened = new SqliteStore(dir, { secret: keyB, journalMode: "DELETE" });
       reopened.init();
-      expect(reopened.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
-        "Keyed title"
+      expectKeyedSummary(reopened);
+      expect(rawMetaValue(join(dir, "vector-store.sqlite"), "source_index_summary_version")).toBe(
+        String(SOURCE_SUMMARY_VERSION)
       );
       reopened.disableEncryption(keyB);
-      expect(reopened.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
-        "Keyed title"
+      expectKeyedSummary(reopened);
+      expect(rawMetaValue(join(dir, "vector-store.sqlite"), "source_index_summary_version")).toBe(
+        String(SOURCE_SUMMARY_VERSION)
       );
       expect(
         reopened.querySourceDocuments({
@@ -193,8 +219,9 @@ describe("source-index encryption transitions (REQ-084, REQ-086)", () => {
 
       const plain = new SqliteStore(dir, { journalMode: "DELETE" });
       plain.init();
-      expect(plain.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
-        "Keyed title"
+      expectKeyedSummary(plain);
+      expect(rawMetaValue(join(dir, "vector-store.sqlite"), "source_index_summary_version")).toBe(
+        String(SOURCE_SUMMARY_VERSION)
       );
       plain.close();
       expect(readdirSync(dir).filter((name) => name.includes("pre-rollback"))).toEqual([]);
@@ -234,6 +261,124 @@ describe("source-index encryption transitions (REQ-084, REQ-086)", () => {
         check.close();
       }
       store.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("skips stale-version derived tables during a transition and leaves the marker/version stale", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-source-stale-version-"));
+    const path = join(dir, "vector-store.sqlite");
+    try {
+      const key = { kind: "raw" as const, dek: randomBytes(32) };
+      const store = new SqliteStore(dir, { journalMode: "DELETE" });
+      store.init();
+      store.insertChunks([keyedChunk()]);
+      const raw = new DatabaseSync(path);
+      raw.prepare("UPDATE meta SET value = '1' WHERE key = 'source_index_summary_version'").run();
+      raw.prepare("UPDATE source_documents SET payload = ?").run(Buffer.from("old unversioned summary", "utf-8"));
+      raw.close();
+      // The stale version marker makes sourceIndexSynced false; derived tables
+      // are skipped rather than decoded, so the transition succeeds and the
+      // marker remains stale for the later rebuild.
+      store.enableEncryption(key);
+      expect(store.format()).toBe("encrypted");
+      const check = new DatabaseSync(path, { readOnly: true });
+      try {
+        const version = check
+          .prepare("SELECT value FROM meta WHERE key = 'source_index_summary_version'")
+          .get() as { value: string } | undefined;
+        expect(version?.value).toBe("1");
+        const payload = check.prepare("SELECT payload FROM source_documents").get() as
+          | { payload: Uint8Array }
+          | undefined;
+        expect(Buffer.from(payload!.payload).toString("utf-8")).toBe("old unversioned summary");
+      } finally {
+        check.close();
+      }
+      store.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("backs up and rebuilds an older-version encrypted store without plaintext summary bytes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-source-enc-version-"));
+    const path = join(dir, "vector-store.sqlite");
+    try {
+      const key = { kind: "raw" as const, dek: randomBytes(32) };
+      const seed = new SqliteStore(dir, {
+        secret: key,
+        encryptionEnabled: true,
+        journalMode: "DELETE",
+      });
+      seed.init();
+      seed.insertChunks([keyedChunk()]);
+      seed.close();
+
+      const salt = rawMetaValue(path, "salt");
+      expect(salt).not.toBeNull();
+      const rowKey = deriveRowKey(key, Buffer.from(salt!, "base64"));
+      const oldPayload = {
+        source_url: "https://example.com/keyed-doc",
+        collection: "default",
+        source_type: "web_search",
+        title: "Keyed title",
+        chunk_text_prefix: "Keyed title: secret indexed body content",
+        body_prefix: "secret indexed body content",
+      };
+      const raw = new DatabaseSync(path);
+      raw
+        .prepare("UPDATE source_documents SET payload = ?")
+        .run(sealRow(rowKey, Buffer.from(JSON.stringify(oldPayload), "utf-8")));
+      raw.prepare("UPDATE meta SET value = '1' WHERE key = 'source_index_summary_version'").run();
+      raw.close();
+
+      const rebuilt = new SqliteStore(dir, { secret: key, journalMode: "DELETE" });
+      rebuilt.init();
+      try {
+        expect(rebuilt.format()).toBe("encrypted");
+        expectKeyedSummary(rebuilt);
+        const events = rebuilt.events();
+        expect(events.some((event) => event.startsWith("Source index backup at "))).toBe(true);
+        expect(
+          events.some((event) => /Source index rebuild completed at .*: 1 documents indexed/.test(event))
+        ).toBe(true);
+      } finally {
+        rebuilt.close();
+      }
+
+      const backups = readdirSync(dir).filter((name) =>
+        /^vector-store\.pre-rollback-\d+\.sqlite\.enc$/.test(name)
+      );
+      expect(backups).toHaveLength(1);
+      expect(statSync(join(dir, backups[0]!)).mode & 0o777).toBe(0o600);
+      expect(rawMetaValue(path, "source_index_summary_version")).toBe(String(SOURCE_SUMMARY_VERSION));
+      for (const file of [path, join(dir, backups[0]!)]) {
+        const bytes = readFileSync(file);
+        expect(bytes.includes(Buffer.from("Keyed title"))).toBe(false);
+        expect(bytes.includes(Buffer.from("https://example.com/keyed-doc"))).toBe(false);
+        expect(bytes.includes(Buffer.from("chunk_text_prefix"))).toBe(false);
+      }
+
+      const check = new DatabaseSync(path, { readOnly: true });
+      try {
+        const row = check.prepare("SELECT payload FROM source_documents").get() as {
+          payload: Uint8Array;
+        };
+        expect(Buffer.from(row.payload).includes(Buffer.from("Keyed title"))).toBe(false);
+      } finally {
+        check.close();
+      }
+
+      const reopened = new SqliteStore(dir, { secret: key, journalMode: "DELETE" });
+      reopened.init();
+      try {
+        expectKeyedSummary(reopened);
+        expect(readdirSync(dir).filter((name) => name.includes("pre-rollback"))).toHaveLength(1);
+      } finally {
+        reopened.close();
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }

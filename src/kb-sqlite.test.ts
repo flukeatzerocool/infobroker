@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { testTmpDir } from "./lib/test-tmp.js";
 import { DatabaseSync } from "node:sqlite";
 import { KbStoreFormatError, SQLITE_FORMAT_VERSION, SqliteStore, probeStoreFile } from "./kb-sqlite.js";
+import { SOURCE_SUMMARY_VERSION } from "./kb-source-index.js";
 import { KbBackupError, KbIndexLockError } from "./kb-store.js";
 import type { KbChunk } from "./types.js";
 import {
@@ -336,6 +337,116 @@ describe("source-index rebuild, backup, and locking (REQ-064, REQ-108)", () => {
       }
       expect(reopened.events().some((event) => event.startsWith("Source index rebuild completed"))).toBe(true);
       reopened.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("backs up and rebuilds when the summary version marker is missing or stale", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-summary-version-"));
+    const path = join(dir, "vector-store.sqlite");
+    try {
+      const seeded = new SqliteStore(dir, { journalMode: "DELETE" });
+      seeded.init();
+      seeded.insertChunks([
+        {
+          ...fixtureChunk("old1", "old summary content one"),
+          source_url: "https://example.com/old",
+          chunk_index: 0,
+          title: "Old Doc",
+          ingested_at: 1000,
+          freshness_tier: "recent",
+        },
+        {
+          ...fixtureChunk("old2", "old summary content two"),
+          source_url: "https://example.com/old",
+          chunk_index: 1,
+          title: "Old Doc",
+          ingested_at: 2000,
+          freshness_tier: "evergreen",
+        },
+      ]);
+      seeded.close();
+
+      const raw = new DatabaseSync(path);
+      const oldPayload = {
+        source_url: "https://example.com/old",
+        collection: "default",
+        source_type: "web_search",
+        title: "Old Doc",
+        chunk_text_prefix: "old summary content one",
+        body_prefix: "old summary content one",
+      };
+      raw
+        .prepare("UPDATE source_documents SET payload = ? WHERE source_key = ?")
+        .run(
+          Buffer.from(JSON.stringify(oldPayload), "utf-8"),
+          createHash("sha256").update("https://example.com/old").digest("hex")
+        );
+      raw.prepare("DELETE FROM meta WHERE key = 'source_index_summary_version'").run();
+      raw.close();
+
+      const reopened = new SqliteStore(dir, { journalMode: "DELETE" });
+      reopened.init();
+      try {
+        const summary = reopened.readSourceDocument(
+          "https://example.com/old",
+          "default",
+          "web_search"
+        )!;
+        expect(summary.version).toBe(SOURCE_SUMMARY_VERSION);
+        expect(summary.chunk_count).toBe(2);
+        expect(summary.last_ingested_at).toBe(2000);
+        expect(summary.freshness_tier).toBe("recent");
+        expect(summary.title).toBe("Old Doc");
+        expect(summary.first_ingested_at).toBe(1000);
+        expect(summary.first_chunk_order).toBe(1);
+        const events = reopened.events();
+        expect(events.filter((event) => event.startsWith("Source index backup at "))).toHaveLength(1);
+        expect(
+          events.filter((event) => /Source index rebuild completed at .*: 1 documents indexed/.test(event))
+        ).toHaveLength(1);
+
+        const check = new DatabaseSync(path, { readOnly: true });
+        try {
+          const marker = check
+            .prepare("SELECT value FROM meta WHERE key = 'source_index_summary_version'")
+            .get() as { value: string };
+          expect(marker.value).toBe(String(SOURCE_SUMMARY_VERSION));
+        } finally {
+          check.close();
+        }
+
+        const backupsBefore = readdirSync(dir).filter((name) =>
+          /^vector-store\.pre-rollback-\d+\.sqlite$/.test(name)
+        );
+        expect(backupsBefore).toHaveLength(1);
+        const backup = join(dir, backupsBefore[0]!);
+        expect(statSync(backup).mode & 0o777).toBe(0o600);
+        expect(probeStoreFile(backup).state).toBe("ok");
+        reopened.close();
+
+        const second = new SqliteStore(dir, { journalMode: "DELETE" });
+        second.init();
+        try {
+          const secondEvents = second.events();
+          expect(
+            secondEvents.filter((event) => event.startsWith("Source index backup at "))
+          ).toHaveLength(1);
+          expect(
+            secondEvents.filter((event) =>
+              /Source index rebuild completed at .*: 1 documents indexed/.test(event)
+            )
+          ).toHaveLength(1);
+          expect(
+            readdirSync(dir).filter((name) => /^vector-store\.pre-rollback-\d+\.sqlite$/.test(name))
+          ).toHaveLength(1);
+        } finally {
+          second.close();
+        }
+      } finally {
+        reopened.close();
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }

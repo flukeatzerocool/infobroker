@@ -11,6 +11,7 @@ import {
   chunkBodyPrefix,
   chunkTextPrefix,
   deriveSourceSummary,
+  SOURCE_SUMMARY_VERSION,
   type KbChunkRow,
 } from "./kb-source-index.js";
 import { SqliteStore } from "./kb-sqlite.js";
@@ -51,10 +52,14 @@ describe("kb-source-index pure rules", () => {
 
   it("derives summaries in (ingested_at, rowid) order with dates", () => {
     const rows: KbChunkRow[] = [
-      { chunk: chunk("late", { ingested_at: 20, source_updated_at: undefined }), rowid: 4 },
+      {
+        chunk: chunk("late", { ingested_at: 20, freshness_tier: "recent", source_updated_at: undefined }),
+        rowid: 4,
+      },
       {
         chunk: chunk("first", {
           ingested_at: 10,
+          freshness_tier: "evergreen",
           text: "First: first body",
           title: "First",
           source_updated_at: "2024-02-01",
@@ -64,12 +69,16 @@ describe("kb-source-index pure rules", () => {
       { chunk: chunk("tie", { ingested_at: 10, text: "Tie body", title: "Tie" }), rowid: 1 },
     ];
     const summary = deriveSourceSummary(rows)!;
+    expect(summary.version).toBe(SOURCE_SUMMARY_VERSION);
     expect(summary.title).toBe("Tie");
     expect(summary.chunk_text_prefix).toBe("Tie body");
     expect(summary.body_prefix).toBe("Tie body");
     expect(summary.source_updated_at).toBe("2024-02-01");
     expect(summary.first_ingested_at).toBe(10);
     expect(summary.first_chunk_order).toBe(1);
+    expect(summary.chunk_count).toBe(3);
+    expect(summary.last_ingested_at).toBe(20);
+    expect(summary.freshness_tier).toBe("stable");
     expect(summary.origin_identity).toBe(originIdentity("https://example.com/a"));
   });
 
@@ -98,14 +107,38 @@ describe("kb-source-index pure rules", () => {
       chunk: chunk("a", { source_updated_at: "2025-01-01" }),
       rowid: 2,
     })!;
+    expect(first.version).toBe(SOURCE_SUMMARY_VERSION);
+    expect(first.chunk_count).toBe(1);
+    expect(first.last_ingested_at).toBe(100);
+    expect(first.freshness_tier).toBe("stable");
     expect(first.source_updated_at).toBe("2025-01-01");
     const later = applyChunkToSummary(
       { ...first, source_updated_at: undefined },
-      { chunk: chunk("a", { title: "Changed", source_updated_at: "2025-02-02" }), rowid: 3 }
+      {
+        chunk: chunk("a", {
+          ingested_at: 300,
+          freshness_tier: "recent",
+          title: "Changed",
+          source_updated_at: "2025-02-02",
+        }),
+        rowid: 3,
+      }
     )!;
+    expect(later.version).toBe(SOURCE_SUMMARY_VERSION);
     expect(later.title).toBe(first.title);
+    expect(later.freshness_tier).toBe(first.freshness_tier);
     expect(later.first_chunk_order).toBe(2);
+    expect(later.chunk_count).toBe(2);
+    expect(later.last_ingested_at).toBe(300);
     expect(later.source_updated_at).toBe("2025-02-02");
+    const older = applyChunkToSummary(later, {
+      chunk: chunk("a", { ingested_at: 150, title: "Changed again" }),
+      rowid: 4,
+    })!;
+    expect(older.chunk_count).toBe(3);
+    expect(older.last_ingested_at).toBe(300);
+    expect(older.title).toBe(first.title);
+    expect(older.source_updated_at).toBe("2025-02-02");
     expect(() =>
       applyChunkToSummary(first, { chunk: chunk("a", { collection: "other" }), rowid: 3 })
     ).toThrow();
@@ -144,7 +177,7 @@ function make(
 }
 
 describe("SqliteStore source index lifecycle", () => {
-  it("maintains summaries across insert, replace, partial delete, and delete-all", () => {
+  it("maintains versioned summaries across insert, replace, partial delete, and delete-all", () => {
     const dir = join(root, "lifecycle");
     const store = seededStore(dir);
     try {
@@ -153,6 +186,10 @@ describe("SqliteStore source index lifecycle", () => {
         make("c2", "https://example.com/doc", { ingestedAt: 20, title: "Doc" }),
       ]);
       let summary = store.readSourceDocument("https://example.com/doc", "default", "web_search")!;
+      expect(summary.version).toBe(SOURCE_SUMMARY_VERSION);
+      expect(summary.chunk_count).toBe(2);
+      expect(summary.last_ingested_at).toBe(20);
+      expect(summary.freshness_tier).toBe("stable");
       expect(summary.first_ingested_at).toBe(10);
       expect(summary.chunk_text_prefix).toBe("Doc: body c1");
       expect(store.sourceChunkIds("https://example.com/doc")).toHaveLength(2);
@@ -162,12 +199,28 @@ describe("SqliteStore source index lifecycle", () => {
       ]);
       expect(removed.map((row) => row.id).sort()).toEqual(["c1", "c2"]);
       summary = store.readSourceDocument("https://example.com/doc", "default", "web_search")!;
+      expect(summary.version).toBe(SOURCE_SUMMARY_VERSION);
       expect(summary.title).toBe("New");
+      expect(summary.chunk_count).toBe(1);
+      expect(summary.last_ingested_at).toBe(30);
       expect(summary.source_updated_at).toBe("2025-05-05");
       expect(store.sourceChunkIds("https://example.com/doc")).toEqual(["c3"]);
 
-      const deleted = store.deleteChunksByIds(["c3"]);
-      expect(deleted.map((row) => row.id)).toEqual(["c3"]);
+      store.insertChunks([
+        make("c4", "https://example.com/doc", { ingestedAt: 40, title: "Later" }),
+      ]);
+      // Partial delete: the surviving chunk carries the summary forward.
+      const partial = store.deleteChunksByIds(["c3"]);
+      expect(partial.map((row) => row.id)).toEqual(["c3"]);
+      summary = store.readSourceDocument("https://example.com/doc", "default", "web_search")!;
+      expect(summary.version).toBe(SOURCE_SUMMARY_VERSION);
+      expect(summary.chunk_count).toBe(1);
+      expect(summary.last_ingested_at).toBe(40);
+      expect(summary.freshness_tier).toBe("stable");
+      expect(summary.title).toBe("Later");
+
+      const deleted = store.deleteChunksByIds(["c4"]);
+      expect(deleted.map((row) => row.id)).toEqual(["c4"]);
       expect(store.readSourceDocument("https://example.com/doc", "default", "web_search")).toBeNull();
       expect(store.chunkCount()).toBe(0);
     } finally {

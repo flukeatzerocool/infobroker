@@ -53,6 +53,7 @@ export interface PreflightResult {
   generation: number;
   state: string | null;
   marker: string | null;
+  summaryVersion: string | null;
   chunkCount: number;
   hasMeta: boolean;
   hasChunks: boolean;

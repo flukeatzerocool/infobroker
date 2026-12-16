@@ -47,6 +47,7 @@ import type { ResolvedKey } from "./kb-crypto.js";
 import {
   applyChunkToSummary,
   deriveSourceSummary,
+  SOURCE_SUMMARY_VERSION,
   type KbChunkRow,
   type SourceDocumentSummary,
 } from "./kb-source-index.js";
@@ -110,6 +111,7 @@ const INDEX_FIELD_MARKERS = {
   source_type: Buffer.from('"source_type":', "utf8"),
   title: Buffer.from('"title":', "utf8"),
   ingested_at: Buffer.from('"ingested_at":', "utf8"),
+  freshness_tier: Buffer.from('"freshness_tier":', "utf8"),
   source_updated_at: Buffer.from('"source_updated_at":', "utf8"),
 } as const;
 const EMBEDDING_MARKER = Buffer.from('"embedding":', "utf8");
@@ -408,6 +410,7 @@ export class SqliteStore implements KbStore {
       const generation = generationRaw === null ? 0 : Number(generationRaw) || 0;
       const state = metaValue("source_index_state");
       const marker = metaValue("source_index_generation");
+      const summaryVersion = metaValue("source_index_summary_version");
       const count = (table: string, exists: boolean): number => {
         if (!exists) return 0;
         const row = db!.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number } | undefined;
@@ -436,6 +439,7 @@ export class SqliteStore implements KbStore {
         generation,
         state,
         marker,
+        summaryVersion,
         chunkCount,
         hasMeta,
         hasChunks,
@@ -464,6 +468,7 @@ export class SqliteStore implements KbStore {
       this.writeRawMeta("generation", "0");
       this.writeRawMeta("source_index_state", "ready");
       this.writeRawMeta("source_index_generation", "0");
+      this.writeRawMeta("source_index_summary_version", String(SOURCE_SUMMARY_VERSION));
       this.startup(false, false);
     } catch (e) {
       this.db?.close();
@@ -490,6 +495,7 @@ export class SqliteStore implements KbStore {
         preflight.chunkCount > 0 &&
         (preflight.state !== "ready" ||
           preflight.marker !== String(preflight.generation) ||
+          preflight.summaryVersion !== String(SOURCE_SUMMARY_VERSION) ||
           !preflight.hasSourceDocuments ||
           !preflight.hasSourceChunks ||
           preflight.sourceChunksRows !== preflight.chunkCount);
@@ -501,6 +507,7 @@ export class SqliteStore implements KbStore {
           const cleanAndReady =
             preflight.state === "ready" &&
             preflight.marker === String(preflight.generation) &&
+            preflight.summaryVersion === String(SOURCE_SUMMARY_VERSION) &&
             preflight.hasSourceDocuments &&
             preflight.hasSourceChunks &&
             preflight.sourceDocumentsRows === 0 &&
@@ -511,6 +518,7 @@ export class SqliteStore implements KbStore {
               this.db!.exec("DELETE FROM source_chunks");
               this.writeRawMeta("source_index_state", "ready");
               this.writeRawMeta("source_index_generation", String(this.readGenerationRaw()));
+              this.writeRawMeta("source_index_summary_version", String(SOURCE_SUMMARY_VERSION));
             });
           }
           this.startup(true, true);
@@ -957,6 +965,7 @@ export class SqliteStore implements KbStore {
     if (chunkCount === 0) return false;
     const state = this.rawMeta("source_index_state");
     const marker = this.rawMeta("source_index_generation");
+    const summaryVersion = this.rawMeta("source_index_summary_version");
     const hasTable = (name: string): boolean =>
       Boolean(
         this.db!.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(name)
@@ -966,6 +975,7 @@ export class SqliteStore implements KbStore {
     if (
       state !== "ready" ||
       marker !== String(this.readGenerationRaw()) ||
+      summaryVersion !== String(SOURCE_SUMMARY_VERSION) ||
       !hasSourceDocuments ||
       !hasSourceChunks
     ) {
@@ -1073,6 +1083,7 @@ export class SqliteStore implements KbStore {
     this.transaction(() => {
       this.writeRawMeta("source_index_state", "ready");
       this.writeRawMeta("source_index_generation", String(this.readGenerationRaw()));
+      this.writeRawMeta("source_index_summary_version", String(SOURCE_SUMMARY_VERSION));
     });
     const countRow = this.db.prepare("SELECT COUNT(*) AS n FROM source_documents").get() as { n: number } | undefined;
     const documents = countRow?.n ?? 0;
@@ -1095,12 +1106,16 @@ export class SqliteStore implements KbStore {
 
   private encodeSourceSummary(summary: SourceDocumentSummary): Buffer {
     const payload = {
+      version: SOURCE_SUMMARY_VERSION,
       source_url: summary.source_url,
       collection: summary.collection,
       source_type: summary.source_type,
       title: summary.title,
       chunk_text_prefix: summary.chunk_text_prefix,
       body_prefix: summary.body_prefix,
+      chunk_count: summary.chunk_count,
+      last_ingested_at: summary.last_ingested_at,
+      freshness_tier: summary.freshness_tier,
       ...(summary.source_updated_at ? { source_updated_at: summary.source_updated_at } : {}),
     };
     const clear = Buffer.from(JSON.stringify(payload), "utf-8");
@@ -1172,6 +1187,7 @@ export class SqliteStore implements KbStore {
       const collection = readString(INDEX_FIELD_MARKERS.collection, suffixStart, clear.length);
       const sourceType = readString(INDEX_FIELD_MARKERS.source_type, suffixStart, clear.length);
       const title = readString(INDEX_FIELD_MARKERS.title, suffixStart, clear.length);
+      const freshnessTier = readString(INDEX_FIELD_MARKERS.freshness_tier, suffixStart, clear.length);
       const ingestedAt = readNumber(INDEX_FIELD_MARKERS.ingested_at, suffixStart, clear.length);
       if (
         id === undefined ||
@@ -1180,6 +1196,7 @@ export class SqliteStore implements KbStore {
         collection === undefined ||
         sourceType === undefined ||
         title === undefined ||
+        freshnessTier === undefined ||
         ingestedAt === undefined
       ) {
         // Unusual field order: fall back to the stripped full decode.
@@ -1199,6 +1216,7 @@ export class SqliteStore implements KbStore {
         collection === undefined ||
         sourceType === undefined ||
         title === undefined ||
+        freshnessTier === undefined ||
         ingestedAt === undefined
       ) {
         return null;
@@ -1218,7 +1236,7 @@ export class SqliteStore implements KbStore {
         provider: "",
         collection,
         source_type: sourceType,
-        freshness_tier: "",
+        freshness_tier: freshnessTier,
         ingested_at: ingestedAt,
         ...(sourceUpdatedAt !== undefined ? { source_updated_at: sourceUpdatedAt } : {}),
       };
@@ -1236,17 +1254,24 @@ export class SqliteStore implements KbStore {
       const clear = this.encrypted && this.rowKey ? openRow(this.rowKey, Buffer.from(payload)) : Buffer.from(payload);
       const data = JSON.parse(clear.toString("utf-8")) as Record<string, unknown>;
       if (
+        data["version"] !== SOURCE_SUMMARY_VERSION ||
         typeof data["source_url"] !== "string" ||
         typeof data["collection"] !== "string" ||
         typeof data["source_type"] !== "string" ||
         typeof data["title"] !== "string" ||
         typeof data["chunk_text_prefix"] !== "string" ||
-        typeof data["body_prefix"] !== "string"
+        typeof data["body_prefix"] !== "string" ||
+        typeof data["chunk_count"] !== "number" ||
+        !Number.isFinite(data["chunk_count"]) ||
+        typeof data["last_ingested_at"] !== "number" ||
+        !Number.isFinite(data["last_ingested_at"]) ||
+        typeof data["freshness_tier"] !== "string"
       ) {
         return null;
       }
       const sourceUpdatedAt = data["source_updated_at"];
       return {
+        version: SOURCE_SUMMARY_VERSION,
         source_url: data["source_url"],
         collection: data["collection"],
         source_type: data["source_type"],
@@ -1259,6 +1284,9 @@ export class SqliteStore implements KbStore {
           : {}),
         first_ingested_at: firstIngestedAt,
         first_chunk_order: firstChunkOrder,
+        chunk_count: data["chunk_count"],
+        last_ingested_at: data["last_ingested_at"],
+        freshness_tier: data["freshness_tier"],
       };
     } catch {
       return null;
@@ -1760,7 +1788,8 @@ export class SqliteStore implements KbStore {
       }
       const wasSynced =
         this.rawMeta("source_index_state") === "ready" &&
-        this.rawMeta("source_index_generation") === String(current);
+        this.rawMeta("source_index_generation") === String(current) &&
+        this.rawMeta("source_index_summary_version") === String(SOURCE_SUMMARY_VERSION);
       const next = current + 1;
       this.writeRawMeta("generation", String(next));
       fn();
@@ -2245,7 +2274,8 @@ export class SqliteStore implements KbStore {
 
     const sourceIndexSynced =
       this.rawMeta("source_index_state") === "ready" &&
-      this.rawMeta("source_index_generation") === String(this.readGenerationRaw());
+      this.rawMeta("source_index_generation") === String(this.readGenerationRaw()) &&
+      this.rawMeta("source_index_summary_version") === String(SOURCE_SUMMARY_VERSION);
     let decodedSourceDocuments: Array<{ source: SourceDocumentSummary | null }> = [];
     let sourceChunkRows: Array<{ chunk_id: string; chunk_order: number }> = [];
     if (sourceIndexSynced) {
