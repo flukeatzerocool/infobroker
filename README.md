@@ -267,7 +267,11 @@ first without hedging, and another provider is tried sequentially only when it
 fails, returns nothing, times out, is cooling down, has no quota left, or is
 unusable. Responses that fall back or cancel an attempt carry `meta.attempts`
 (or `error.details.attempts` on exhaustion) naming each provider, its outcome,
-and any cancellation reason; batch responses report the trail per query.
+and any cancellation reason; batch responses report the trail per query, and
+research variants do too. A successful empty result names why in
+`meta.no_results_reason` (all providers empty, filtered, ambiguous, suggest or
+expand empty, research empty) and includes the attempt trail when providers
+were tried; batches carry the reason per query.
 
 Failed providers fall back through a configurable chain, so you get results,
 not errors, and the response states which providers were tried. Other tools
@@ -389,7 +393,7 @@ finds the truth and tells you how sure it is. Want to keep the finding?
 Your research should not evaporate between sessions. Every search, fetch, and
 corroboration run is cached; `manage_kb` checks the cache before external
 providers, falling back when results aren't fresh or relevant, and ingests,
-reports, or removes content. Content is age-scored, expired on a schedule, and
+reports, or removes content. Content is age-scored, expired on schedule, and
 deduplicated. Retrieval runs locally with a configurable embedding model; your
 content never leaves the machine. `manage_kb` archives reports: ingest with
 `source_type: "report"` and a receipt, and it returns a `report_id`. Revisit
@@ -412,8 +416,9 @@ claims across a failed or empty result, and advances `last_run`; cron owns the
 schedule. A report can carry a verification receipt: ingest claims, cited
 sources, and the Source Register, which the server hashes. The `manage_kb`
 action `verify_report` rechecks it offline and reports a `state_reason` beside its state: report drift,
-source drift, an uncached report or source, or a tampered manifest. The
-manifest carries report metadata and a revision chain.
+source drift, an uncached report or source, or a tampered manifest. Receipt
+errors name the field and expected shape. The manifest carries metadata and a
+revision chain.
 `npm run monitor-delta -- --receipt` revalidates a baseline before comparing
 and marks a receiptless run unverified. The manifest is sealed at rest, and encryption transitions
 reseal it. Other servers forget between sessions; Infobroker remembers,

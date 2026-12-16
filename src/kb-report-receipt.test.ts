@@ -29,6 +29,8 @@ import { gradeReceipt } from "./kb-receipt.js";
 import { canonicalJson, receiptDigest, normalizeReceiptInput, verifyReceipt, RECEIPT_LIMITS } from "./kb-receipt.js";
 import { SqliteStore } from "./kb-sqlite.js";
 import { SNIPPET_SOURCE_TYPE } from "./kb-store.js";
+import { withServer } from "./lib/mcp-stdio.js";
+import { makeIsolatedConfig } from "./lib/test-isolation.js";
 import type { KbConfig, ReportReceiptInput } from "./types.js";
 
 const REPORT_TITLE = "Receipt verification report";
@@ -858,5 +860,303 @@ describe("report grade (REQ-134)", () => {
     const grade = gradeReceipt([claim("A", [source("https://a.test/1", "snippet")])], []);
     expect(grade.grounding).toBeNull();
     expect(grade.structural.pass).toBe(true);
+  });
+});
+
+describe("receipt validation messages (REQ-002, REQ-110)", () => {
+  const claim = { claim: "a claim", sources: [] };
+  const source = { url: "https://example.com/source" };
+
+  function expectNormalizedError(raw: unknown, message: string, remediation: string): void {
+    const result = normalizeReceiptInput(raw);
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("unreachable");
+    expect(result.error.message).toBe(message);
+    expect(result.error.remediation).toBe(remediation);
+  }
+
+  it("names the field and remediation for every normalizeReceiptInput branch", () => {
+    expectNormalizedError(
+      null,
+      "receipt must be an object",
+      `Pass receipt as an object: { claims: [{ claim: "text", sources: [{ url: "https://..." }] }] }`
+    );
+    expectNormalizedError(
+      { report: [] },
+      "receipt.report must be an object with bounded string and list fields",
+      `Set receipt.report to an object such as { shape: "Research & Write", revision: 1 }`
+    );
+    expectNormalizedError(
+      { report: { revision: 0 } },
+      "receipt.report.revision must be an integer from 1 to 1000000",
+      "Set receipt.report.revision to an integer from 1 to 1000000"
+    );
+    expectNormalizedError(
+      { claims: [claim], report: { revision: 2 } },
+      "receipt.report.revision > 1 must name the report it supersedes",
+      "When receipt.report.revision is greater than 1, set receipt.report.supersedes to the previous report identity"
+    );
+    expectNormalizedError(
+      { claims: "not-an-array" },
+      "receipt.claims must be an array",
+      `Set receipt.claims to an array: [{ claim: "text", sources: [{ url: "https://..." }] }]`
+    );
+    expectNormalizedError(
+      { claims: [] },
+      "receipt.claims must not be empty",
+      "Pass at least one { claim, sources? } entry in receipt.claims"
+    );
+    expectNormalizedError(
+      { claims: Array.from({ length: 101 }, (_, i) => ({ claim: `c${i}`, sources: [] })) },
+      "receipt.claims exceeds 100 entries",
+      "Pass at most 100 entries in receipt.claims"
+    );
+    expectNormalizedError(
+      { claims: [null] },
+      "receipt.claims[0] must be an object",
+      "Set receipt.claims[0] to an object with a non-empty string claim"
+    );
+    expectNormalizedError(
+      { claims: [{ claim: "" }] },
+      "receipt.claims[0].claim must be a non-empty string of at most 2000 characters",
+      "Set receipt.claims[0].claim to a non-empty string of at most 2000 characters"
+    );
+    expectNormalizedError(
+      { claims: [{ claim: "x".repeat(2001) }] },
+      "receipt.claims[0].claim must be a non-empty string of at most 2000 characters",
+      "Set receipt.claims[0].claim to a non-empty string of at most 2000 characters"
+    );
+    expectNormalizedError(
+      { claims: [{ claim: "x", sources: {} }] },
+      "receipt.claims[0].sources must be an array",
+      "Set receipt.claims[0].sources to an array of { url, title?, retrieved_at?, snippet? } objects"
+    );
+    expectNormalizedError(
+      { claims: [{ claim: "x", sources: Array.from({ length: 26 }, () => source) }] },
+      "receipt.claims[0].sources exceeds 25 entries",
+      "Pass at most 25 entries in receipt.claims[0].sources"
+    );
+    expectNormalizedError(
+      { claims: [{ claim: "x", sources: [{ url: "" }] }] },
+      "receipt.claims[0].sources entries need a url of at most 2048 characters and a snippet of at most 2000 characters",
+      "Each source needs a non-empty url of at most 2048 characters and an optional snippet of at most 2000 characters"
+    );
+    expectNormalizedError(
+      { claims: [{ claim: "x", sources: [{ url: "https://example.com", snippet: "s".repeat(2001) }] }] },
+      "receipt.claims[0].sources entries need a url of at most 2048 characters and a snippet of at most 2000 characters",
+      "Each source needs a non-empty url of at most 2048 characters and an optional snippet of at most 2000 characters"
+    );
+    expectNormalizedError(
+      { claims: [{ claim: "x", confidence: "Maybe" }] },
+      "receipt.claims[0].confidence must be High, Medium, or Low",
+      `Set receipt.claims[0].confidence to "High", "Medium", or "Low"`
+    );
+    expectNormalizedError(
+      { claims: [claim], sources: {} },
+      "receipt.sources must be an array",
+      "Set receipt.sources to an array of { url, title?, retrieved_at?, snippet? } objects"
+    );
+    expectNormalizedError(
+      { claims: [claim], sources: Array.from({ length: 101 }, () => source) },
+      "receipt.sources exceeds 100 entries",
+      "Pass at most 100 entries in receipt.sources"
+    );
+    expectNormalizedError(
+      { claims: [claim], sources: [{ url: "https://example.com", snippet: "s".repeat(2001) }] },
+      "receipt.sources entries need a url of at most 2048 characters and a snippet of at most 2000 characters",
+      "Each source needs a non-empty url of at most 2048 characters and an optional snippet of at most 2000 characters"
+    );
+  });
+
+  it("names the storage-time kbPutReportReceipt failure and remediation", () => {
+    const dir = tempDir("ibk-receipt-msgs-");
+    initKb({ ...baseConfig(dir), encryption: { enabled: true } });
+    const noStore = kbPutReportReceipt("report://absent", receipt());
+    expect(noStore.ok).toBe(false);
+    if (noStore.ok) throw new Error("unreachable");
+    expect(noStore.error).toEqual({
+      code: "receipt_requires_kb",
+      message: "report receipts require the SQLite knowledge-base store",
+      remediation: `Enable the SQLite knowledge base and store with save_to: "kb" or "both"`,
+    });
+
+    const seeded = seedReport();
+    const missing = kbPutReportReceipt("report://not-stored", receipt());
+    expect(missing.ok).toBe(false);
+    if (missing.ok) throw new Error("unreachable");
+    expect(missing.error).toEqual({
+      code: "invalid_input",
+      message: "report is not stored in the knowledge base",
+      remediation: `Ingest the report with source_type: "report" and save_to: "kb" before storing its receipt`,
+    });
+
+    const later: ReportReceiptInput = { ...receipt(), report: { revision: 2, supersedes: "report://previous" } };
+    expect(kbPutReportReceipt(seeded.reportId, later).ok).toBe(true);
+    const repeat = kbPutReportReceipt(seeded.reportId, later);
+    expect(repeat.ok).toBe(false);
+    if (repeat.ok) throw new Error("unreachable");
+    expect(repeat.error).toEqual({
+      code: "invalid_input",
+      message: "report revision 2 is not greater than the stored revision 2",
+      remediation: "Set receipt.report.revision to an integer greater than the stored revision 2",
+    });
+
+    const self = kbPutReportReceipt(seeded.reportId, {
+      ...receipt(),
+      report: { revision: 3, supersedes: seeded.reportId },
+    });
+    expect(self.ok).toBe(false);
+    if (self.ok) throw new Error("unreachable");
+    expect(self.error).toEqual({
+      code: "invalid_input",
+      message: "receipt.report.supersedes must name a different report than the one it revises",
+      remediation: "Set receipt.report.supersedes to a different report identity than the report being stored",
+    });
+
+    const olderId = "report://older-predecessor";
+    kbIngest(
+      "An older predecessor report body for the conflict check.",
+      "Older predecessor",
+      olderId,
+      "explicit",
+      "reports",
+      "report",
+      "report"
+    );
+    expect(
+      kbPutReportReceipt(olderId, { ...receipt(), report: { revision: 3, supersedes: "report://origin" } }).ok
+    ).toBe(true);
+    const conflictId = "report://revision-conflict";
+    kbIngest(
+      "A fresh report identity used only to reach the predecessor revision check.",
+      "Revision conflict report",
+      conflictId,
+      "explicit",
+      "reports",
+      "report",
+      "report"
+    );
+    const conflict = kbPutReportReceipt(conflictId, {
+      ...receipt(),
+      report: { revision: 2, supersedes: olderId },
+    });
+    expect(conflict.ok).toBe(false);
+    if (conflict.ok) throw new Error("unreachable");
+    expect(conflict.error).toEqual({
+      code: "invalid_input",
+      message: `report revision 2 must be greater than the revision 3 of "${olderId}"`,
+      remediation: "Set receipt.report.revision to an integer greater than the predecessor revision 3",
+    });
+  });
+});
+
+describe("manage_kb receipt validation through the tool handler (REQ-002, REQ-110)", () => {
+  interface ManageError {
+    status: string;
+    provider?: string;
+    error?: { code: string; message: string; remediation: string };
+    content?: Array<{ text?: string }>;
+  }
+  async function manage(
+    call: (method: string, params: unknown) => Promise<{ result?: unknown }>,
+    args: Record<string, unknown>
+  ): Promise<{ text: string; body: ManageError }> {
+    const msg = await call("tools/call", { name: "infobroker_manage_kb", arguments: args });
+    const text = ((msg.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? "");
+    const body = JSON.parse(text.slice(text.indexOf(" "))) as ManageError;
+    return { text, body };
+  }
+
+  it("reaches the server validator for schema-valid receipt payloads with exact messages", async () => {
+    const iso = makeIsolatedConfig();
+    await withServer({ env: iso.env }, async (call) => {
+      const baseArgs = {
+        action: "ingest",
+        text: "A report body used only to validate receipt diagnostics.",
+        title: "Validation report",
+        source_type: "report",
+        save_to: "kb",
+      };
+      const cases: Array<{ receipt: Record<string, unknown>; message: string; remediation: string }> = [
+        {
+          receipt: {},
+          message: "receipt.claims must be an array",
+          remediation: `Set receipt.claims to an array: [{ claim: "text", sources: [{ url: "https://..." }] }]`,
+        },
+        {
+          receipt: { claims: [] },
+          message: "receipt.claims must not be empty",
+          remediation: "Pass at least one { claim, sources? } entry in receipt.claims",
+        },
+        {
+          receipt: { claims: Array.from({ length: 101 }, (_, i) => ({ claim: `c${i}` })) },
+          message: "receipt.claims exceeds 100 entries",
+          remediation: "Pass at most 100 entries in receipt.claims",
+        },
+        {
+          receipt: { claims: [{ claim: "x".repeat(2001) }] },
+          message: "receipt.claims[0].claim must be a non-empty string of at most 2000 characters",
+          remediation: "Set receipt.claims[0].claim to a non-empty string of at most 2000 characters",
+        },
+        {
+          receipt: { claims: [{ claim: "x", sources: [{ url: "" }] }] },
+          message:
+            "receipt.claims[0].sources entries need a url of at most 2048 characters and a snippet of at most 2000 characters",
+          remediation:
+            "Each source needs a non-empty url of at most 2048 characters and an optional snippet of at most 2000 characters",
+        },
+        {
+          receipt: { claims: [{ claim: "x", sources: [{ url: "https://example.com/" + "a".repeat(2040) }] }] },
+          message:
+            "receipt.claims[0].sources entries need a url of at most 2048 characters and a snippet of at most 2000 characters",
+          remediation:
+            "Each source needs a non-empty url of at most 2048 characters and an optional snippet of at most 2000 characters",
+        },
+        {
+          receipt: { claims: [{ claim: "x", sources: Array.from({ length: 26 }, () => ({ url: "https://example.com/s" })) }] },
+          message: "receipt.claims[0].sources exceeds 25 entries",
+          remediation: "Pass at most 25 entries in receipt.claims[0].sources",
+        },
+        {
+          receipt: { claims: [{ claim: "x" }], report: { revision: 1000001 } },
+          message: "receipt.report.revision must be an integer from 1 to 1000000",
+          remediation: "Set receipt.report.revision to an integer from 1 to 1000000",
+        },
+      ];
+      for (const item of cases) {
+        const { text, body } = await manage(call, { ...baseArgs, receipt: item.receipt });
+        expect(text.startsWith("[ERROR] "), text).toBe(true);
+        expect(body.error?.message, JSON.stringify(item.receipt).slice(0, 80)).toBe(item.message);
+        expect(body.error?.remediation).toBe(item.remediation);
+      }
+    });
+  });
+
+  it("reports storage-time revision failures with exact server remediation", async () => {
+    const iso = makeIsolatedConfig();
+    await withServer({ env: iso.env }, async (call) => {
+      const args = {
+        action: "ingest",
+        text: "A report body stored with an explicit identity for revision checks.",
+        title: "Revision report",
+        source_url: "report://tool-revision-report",
+        source_type: "report",
+        save_to: "kb",
+        receipt: {
+          claims: [{ claim: "a claim", sources: [{ url: "https://example.com/s" }] }],
+          report: { revision: 1 },
+        },
+      };
+      const first = await manage(call, args);
+      expect(first.text.startsWith("[OK] "), first.text).toBe(true);
+      const second = await manage(call, args);
+      expect(second.text.startsWith("[ERROR] "), second.text).toBe(true);
+      expect(second.body.error?.message).toBe(
+        "report revision 1 is not greater than the stored revision 1"
+      );
+      expect(second.body.error?.remediation).toBe(
+        "Set receipt.report.revision to an integer greater than the stored revision 1"
+      );
+    });
   });
 });

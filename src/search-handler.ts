@@ -24,6 +24,7 @@ import type {
   AttemptEntry,
   AttemptOutcome,
   AttemptReason,
+  NoResultsReason,
   SearchResult,
   ToolErrorResponse,
   SearchOptions,
@@ -38,7 +39,12 @@ import { resolveTaskType, classifyTaskCandidates, MIN_SIGNAL_SCORE } from "./tas
 import { ok, json, latency } from "./tool-responses.js";
 import { newsRecencyMultipliers, DEFAULT_NEWS_HALF_LIFE_HOURS } from "./recency.js";
 import { requestLimit } from "./normalizer.js";
-import { compileResearchGroups, resolveResearchBudget, resolveResearchConcurrency } from "./research.js";
+import {
+  compileResearchGroups,
+  resolveResearchBudget,
+  resolveResearchConcurrency,
+  type ResearchGroup,
+} from "./research.js";
 import { planQuery } from "./query-plan.js";
 import { hasUsableKey } from "./key-pool.js";
 import { rankPassages } from "./rerank.js";
@@ -76,6 +82,38 @@ function classifyContentType(url: string): string {
 function filterByContentType(results: SearchResult[], contentType: string): SearchResult[] {
   if (!contentType || contentType === "all") return results;
   return results.filter((r) => classifyContentType(r.url) === contentType);
+}
+
+interface FinalizedResults {
+  results: SearchResult[];
+  blockedCount: number;
+  domainPolicyResult: { kept: SearchResult[]; excluded: number; matched: number };
+  collapsedCount: number;
+  kbMeta: Record<string, unknown>;
+  policyNote?: Record<string, unknown>;
+  inputCount: number;
+}
+
+function computeNoResultsMeta(args: {
+  results: SearchResult[];
+  groups?: ResearchGroup[];
+  inputCount: number;
+  explicitReason?: NoResultsReason;
+  attempts?: AttemptEntry[];
+}): { no_results_reason?: NoResultsReason; attempts?: AttemptEntry[] } {
+  const empty =
+    args.results.length === 0 &&
+    (!args.groups || args.groups.every((group) => group.results.length === 0));
+  if (!empty) return {};
+  const preCount = args.groups
+    ? args.groups.reduce((sum, group) => sum + group.results.length, 0)
+    : args.inputCount;
+  const reason = args.explicitReason ?? (preCount > 0 ? "filtered_empty" : "all_providers_empty");
+  const out: { no_results_reason?: NoResultsReason; attempts?: AttemptEntry[] } = {
+    no_results_reason: reason,
+  };
+  if (args.attempts && args.attempts.length > 0) out.attempts = args.attempts;
+  return out;
 }
 
 // REQ-020b/REQ-020e/REQ-020f: provider suggestions are shared by the suggest,
@@ -225,20 +263,12 @@ export async function doWebSearch(
   // stage and one response stage. Every successful search path funnels through
   // them, so no path can skip content policy, the blocklist, domain policy, the
   // KB blend, processing provenance, direction, or ignored-parameter reporting.
-  interface FinalizedResults {
-    results: SearchResult[];
-    blockedCount: number;
-    domainPolicyResult: { kept: SearchResult[]; excluded: number; matched: number };
-    collapsedCount: number;
-    kbMeta: Record<string, unknown>;
-    policyNote?: Record<string, unknown>;
-  }
-
   const finalizeResults = async (
     slug: string,
     input: SearchResult[],
     options: { reorder?: boolean; blend?: boolean; policy?: boolean; kb?: boolean } = {},
   ): Promise<FinalizedResults> => {
+    const inputCount = input.length;
     let filtered = input;
     let policyNote: Record<string, unknown> | undefined;
     if (options.policy !== false) {
@@ -330,7 +360,7 @@ export async function doWebSearch(
       filtered = filtered.slice(0, maxResults);
     }
 
-    return { results: filtered, blockedCount, domainPolicyResult, collapsedCount, kbMeta, policyNote };
+    return { results: filtered, blockedCount, domainPolicyResult, collapsedCount, kbMeta, policyNote, inputCount };
   };
 
   const finalizeResponse = (args: {
@@ -347,6 +377,9 @@ export async function doWebSearch(
     fallbackUsed?: boolean;
     includeProviderMeta?: boolean;
     extraMeta?: Record<string, unknown>;
+    researchGroups?: ResearchGroup[];
+    noResultsReason?: NoResultsReason;
+    noResultsAttempts?: AttemptEntry[];
   }): string => {
     const finalized = args.finalized;
     const processing = args.processing ?? processingForUrls(args.results.map((result) => result.url), finalized.collapsedCount);
@@ -374,6 +407,16 @@ export async function doWebSearch(
       ...(args.extraMeta ?? {}),
       ...(analyze && args.results.length > 0 ? { analysis: analyzeResults(args.results, config.analysis) } : {}),
     };
+    Object.assign(
+      meta,
+      computeNoResultsMeta({
+        results: args.results,
+        groups: args.researchGroups,
+        inputCount: finalized.inputCount,
+        explicitReason: args.noResultsReason,
+        attempts: args.noResultsAttempts,
+      })
+    );
     if (args.includeProviderMeta !== false) {
       meta.task_type = taskType;
       meta.quota_remaining = checkQuota(args.slug, config.providers[args.slug]?.rate_limit).daily.remaining;
@@ -415,6 +458,7 @@ export async function doWebSearch(
           ignoredParamsOverride: [],
           fallbackUsed: false,
           includeProviderMeta: false,
+          noResultsReason: "suggest_empty",
         });
       } catch (e) {
         lastErr = e instanceof Error ? e.message : String(e);
@@ -439,6 +483,7 @@ export async function doWebSearch(
       ignoredParamsOverride: [],
       fallbackUsed: false,
       includeProviderMeta: false,
+      noResultsReason: "expand_empty",
     });
   }
 
@@ -463,6 +508,7 @@ export async function doWebSearch(
       );
     }, { concurrency: researchConcurrency });
     const finalized = await finalizeResults("research", [], { policy: false, reorder: false, kb: false });
+    const allGroupsEmpty = groups.every((group) => group.results.length === 0);
     return finalizeResponse({
       slug: "research",
       results: [],
@@ -473,6 +519,9 @@ export async function doWebSearch(
       ignoredParamsOverride: [],
       fallbackUsed: false,
       includeProviderMeta: false,
+      researchGroups: groups,
+      noResultsReason: allGroupsEmpty ? "research_empty" : undefined,
+      noResultsAttempts: allGroupsEmpty ? groups.flatMap((group) => group.attempts ?? []) : undefined,
       extraMeta: {
         query,
         // REQ-020i: a research envelope has no top-level results; the grouped
@@ -519,6 +568,7 @@ export async function doWebSearch(
         ignoredParamsOverride: [],
         fallbackUsed: false,
         includeProviderMeta: false,
+        noResultsReason: "ambiguous_requirements",
         extraMeta: { no_results: true, deferred_choice: true, task_type: "undetermined" },
       });
     }
@@ -1027,6 +1077,7 @@ export async function doWebSearch(
           processing: processingForUrls(finalized.results.map((result) => result.url), finalized.collapsedCount),
           ignoredSlug: groups[0]!.provider,
           fallbackUsed: groups.length > 1,
+          noResultsAttempts: attemptTrail,
           extraMeta: {
             quality: {
               mode: "quality",
@@ -1062,7 +1113,11 @@ export async function doWebSearch(
         ignoredParamsOverride: [],
         fallbackUsed: fanout.length > 1,
         includeProviderMeta: false,
-        extraMeta: { task_type: taskType, no_results: true, attempts: attemptTrail },
+        noResultsReason: attemptTrail.some((entry) => entry.outcome === "content_filtered")
+          ? "filtered_empty"
+          : "all_providers_empty",
+        noResultsAttempts: attemptTrail,
+        extraMeta: { task_type: taskType, no_results: true },
       });
     } finally {
       for (const slug of fanout) controllers.delete(slug);
@@ -1153,6 +1208,7 @@ export async function doWebSearch(
         languageChain: chain,
         processing: processingForUrls(deepMeta.results.map((result) => result.url), finalized.collapsedCount),
         rescued,
+        noResultsAttempts: attemptTrail,
         extraMeta: { deep: true, pages_read: deepMeta.pages_read },
       });
     }
@@ -1165,6 +1221,7 @@ export async function doWebSearch(
       directionBlock: direction(chain),
       languageChain: chain,
       rescued,
+      noResultsAttempts: attemptTrail,
     });
   };
 
@@ -1221,6 +1278,7 @@ export async function doWebSearch(
           directionBlock: direction(chain),
           languageChain: chain,
           ignoredSlug: groups[0]!.provider,
+          noResultsAttempts: attemptTrail,
           extraMeta: {
             academic_fanout: { providers: groups.map((group) => group.provider), merged: merged.length },
             ...(snowball ? { snowballed: { citations: snowball.citations, references: snowball.references } } : {}),
@@ -1364,6 +1422,7 @@ export async function doWebSearch(
     )}`;
   }
   const empty = await finalizeResults("none", [], { policy: false, reorder: false, kb: false });
+  const contentFiltered = attemptTrail.some((entry) => entry.outcome === "content_filtered");
   return finalizeResponse({
     slug: "none",
     results: [],
@@ -1374,6 +1433,8 @@ export async function doWebSearch(
     ignoredParamsOverride: [],
     fallbackUsed: true,
     includeProviderMeta: false,
+    noResultsReason: contentFiltered ? "filtered_empty" : "all_providers_empty",
+    noResultsAttempts: attemptTrail,
     extraMeta: { task_type: taskType, no_results: true },
   });
 }

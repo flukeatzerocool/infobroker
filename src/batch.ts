@@ -2,7 +2,7 @@
 import { matchQuality, type MatchQuality } from "./rerank.js";
 import { canonicalUrl } from "./source-family.js";
 import type { ResearchGroup } from "./research.js";
-import type { AttemptEntry, SearchResult } from "./types.js";
+import type { AttemptEntry, NoResultsReason, SearchResult } from "./types.js";
 export const MAX_BATCH_INPUTS = 5;
 
 /**
@@ -182,6 +182,8 @@ export interface PerInputMeta {
   };
   /** Per-query attempt trail carried from the item's response metadata. */
   attempts?: AttemptEntry[];
+  /** Why a successful zero-result item is empty. */
+  no_results_reason?: NoResultsReason;
   /** REQ-020i: a research element's grouped payload. */
   groups?: ResearchGroup[];
 }
@@ -255,6 +257,9 @@ export function mergeItems(items: BatchItem[]): Envelope {
           : envResults.length,
         ...(env.groups ? { groups: env.groups } : {}),
         ...(itemAttempts ? { attempts: itemAttempts } : {}),
+        ...(typeof env.meta?.["no_results_reason"] === "string"
+          ? { no_results_reason: env.meta["no_results_reason"] as NoResultsReason }
+          : {}),
         ...(env.truncated ? { truncated: true, output_path: env.output_path } : {}),
         ...(typeof blockedCount === "number" ? { blocked_count: blockedCount } : {}),
         ...(env.extraction_mode ? { extraction_mode: env.extraction_mode } : {}),
@@ -336,6 +341,9 @@ export function mergeItems(items: BatchItem[]): Envelope {
   const inheritedMeta = { ...(firstOk.meta ?? {}) };
   delete inheritedMeta.analysis;
   delete inheritedMeta.attempts;
+  delete inheritedMeta.no_results_reason;
+  delete inheritedMeta.no_results;
+  delete inheritedMeta.deferred_choice;
 
   // A batch lifts attempts to the top level only when no item failed and every
   // successful item produced the same provider/outcome/reason sequence (ms is
@@ -357,6 +365,19 @@ export function mergeItems(items: BatchItem[]): Envelope {
         sequence.length > 0 && JSON.stringify(sequence) === JSON.stringify(firstSequence)
     );
 
+  const okRows = perQuery.filter((row) => row.status === "ok");
+  const allOkEmpty = okRows.length > 0 && okRows.every((row) => row.result_count === 0);
+  const emptyReasons = okRows
+    .map((row) => row.no_results_reason)
+    .filter((reason): reason is NoResultsReason => typeof reason === "string");
+  const topNoResultsReason =
+    firstError === undefined &&
+    allOkEmpty &&
+    emptyReasons.length === okRows.length &&
+    new Set(emptyReasons).size === 1
+      ? emptyReasons[0]
+      : undefined;
+
   return {
     status: "ok",
     provider: firstOk.provider,
@@ -368,6 +389,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
       ...(hasBlockedCount ? { blocked_count: blockedTotal } : {}),
       ...(bestScore !== undefined ? { top_score: bestScore } : {}),
       ...(identicalAttempts ? { attempts: firstSequence } : {}),
+      ...(topNoResultsReason ? { no_results_reason: topNoResultsReason } : {}),
       match_quality: matchQuality(bestScore, totalPassages),
       per_query: perQuery,
     },

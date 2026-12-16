@@ -306,3 +306,16 @@ describe("search_web research plan (REQ-020m)", () => {
     });
   });
 });
+
+// @implements REQ-031 all-empty-explained
+describe("research variant attempt trails", () => {
+  it("copies meta.attempts and error.details.attempts onto the group", async () => {
+    const { groups } = await compileResearchGroups(["v1", "v2"], async (variant) =>
+      variant === "v1"
+        ? '[OK] {"status":"ok","provider":"stub","results":[],"meta":{"attempts":[{"provider":"stub","outcome":"empty"}]}}'
+        : '[ERROR] {"status":"error","provider":"none","error":{"code":"all_providers_exhausted","message":"x","details":{"attempts":[{"provider":"stub","outcome":"cancelled","reason":"quality_deadline"}]}}}'
+    );
+    expect(groups[0]?.attempts).toEqual([{ provider: "stub", outcome: "empty" }]);
+    expect(groups[1]?.attempts).toEqual([{ provider: "stub", outcome: "cancelled", reason: "quality_deadline" }]);
+  });
+});

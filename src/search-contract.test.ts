@@ -252,3 +252,73 @@ describe("semantic task uses the in-process ranker (REQ-020a)", () => {
     expect(shipped.dispatch.semantic).toEqual(["duckduckgo"]);
   });
 });
+
+// @implements REQ-031 all-empty-explained
+describe("empty-result explanations (REQ-031)", () => {
+  test("an all-providers-empty search names the reason and the attempted providers", async () => {
+    const a = await stub("empty");
+    const cfg = configWith([provider("stub_a", a.url)], { output: { hedge_enabled: false } });
+    await withServer({ env: cfg.env }, async (call) => {
+      const payload = await search(call, { query: "empty explanation probe" });
+      expect(payload.status).toBe("ok");
+      expect(payload.results).toEqual([]);
+      expect(payload.meta?.no_results_reason).toBe("all_providers_empty");
+      const attempts = payload.meta?.attempts as Array<{ provider: string; outcome: string }>;
+      expect(attempts).toEqual([expect.objectContaining({ provider: "stub_a", outcome: "empty" })]);
+    });
+  });
+
+  test("a content-filtered empty search reports filtered_empty with the content_filtered attempt", async () => {
+    const a = await stub({
+      mode: "ok",
+      urls: ["https://example.com/blog/post"],
+      contents: ["blog content"],
+    });
+    const cfg = configWith([provider("stub_a", a.url)], { output: { hedge_enabled: false } });
+    await withServer({ env: cfg.env }, async (call) => {
+      const payload = await search(call, { query: "filtered empty probe", content_type: "docs" });
+      expect(payload.status).toBe("ok");
+      expect(payload.results).toEqual([]);
+      expect(payload.meta?.no_results_reason).toBe("filtered_empty");
+      const attempts = payload.meta?.attempts as Array<{ provider: string; outcome: string }>;
+      expect(attempts).toEqual([expect.objectContaining({ provider: "stub_a", outcome: "content_filtered" })]);
+    });
+  });
+
+  test("ambiguous requirements report ambiguous_requirements with no provider attempts", async () => {
+    const a = await stub("ok");
+    const b = await stub("ok");
+    const cfg = configWith([provider("stub_a", a.url), provider("stub_b", b.url)], {
+      chains: { news: ["stub_a"], academic: ["stub_b"] },
+      output: { hedge_enabled: false },
+    });
+    await withServer({ env: cfg.env }, async (call) => {
+      const aBefore = a.requests;
+      const bBefore = b.requests;
+      const payload = await search(call, { query: "latest news arxiv paper" });
+      expect(payload.status).toBe("ok");
+      expect(payload.results).toEqual([]);
+      expect(payload.meta?.no_results_reason).toBe("ambiguous_requirements");
+      expect(payload.meta?.attempts).toBeUndefined();
+      expect(a.requests).toBe(aBefore);
+      expect(b.requests).toBe(bBefore);
+    });
+  });
+
+  test("a research compile whose variants are all empty reports research_empty with variant attempts", async () => {
+    const a = await stub("empty");
+    const cfg = configWith([provider("stub_a", a.url)], {
+      chains: { general_web: ["stub_a"], content_fetch: ["native_fetch"] },
+      output: { hedge_enabled: false },
+    });
+    await withServer({ env: cfg.env }, async (call) => {
+      const payload = await search(call, { query: "research empty probe", research: true });
+      expect(payload.status).toBe("ok");
+      expect(payload.results).toEqual([]);
+      expect(payload.meta?.no_results_reason).toBe("research_empty");
+      const attempts = payload.meta?.attempts as Array<{ provider: string; outcome: string }>;
+      expect(attempts.length).toBeGreaterThan(0);
+      expect(attempts.every((entry) => entry.provider === "stub_a" && entry.outcome === "empty")).toBe(true);
+    });
+  });
+});

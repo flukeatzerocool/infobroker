@@ -663,3 +663,72 @@ describe("batch attempt propagation (REQ-020a, REQ-031b)", () => {
     ]);
   });
 });
+
+// @implements REQ-031 all-empty-explained
+describe("batch no-results metadata (REQ-031)", () => {
+  const emptyOk = (provider: string, reason?: string) =>
+    `[OK] ${JSON.stringify({
+      status: "ok",
+      provider,
+      results: [],
+      meta: {
+        no_results: true,
+        ...(reason ? { no_results_reason: reason } : {}),
+      },
+    })}`;
+  const failed = (provider: string) =>
+    `[ERROR] ${JSON.stringify({ status: "error", provider, error: { code: "all_providers_exhausted", message: "x" } })}`;
+
+  it("copies per-query reasons and lifts a shared reason only when every item is empty", () => {
+    const merged = mergeItems([
+      { query: "q1", envelope: emptyOk("stub_a", "all_providers_empty") },
+      { query: "q2", envelope: emptyOk("stub_a", "all_providers_empty") },
+    ]) as unknown as {
+      meta: { no_results_reason?: string; no_results?: boolean; deferred_choice?: boolean; per_query: Array<{ no_results_reason?: string }> };
+    };
+    expect(merged.meta.per_query.map((row) => row.no_results_reason)).toEqual([
+      "all_providers_empty",
+      "all_providers_empty",
+    ]);
+    expect(merged.meta.no_results_reason).toBe("all_providers_empty");
+    // Inherited per-item flags do not leak to the top level.
+    expect(merged.meta.no_results).toBeUndefined();
+    expect(merged.meta.deferred_choice).toBeUndefined();
+  });
+
+  it("omits top-level reason when reasons differ, mixed with results, or with an error", () => {
+    const differing = mergeItems([
+      { query: "q1", envelope: emptyOk("stub_a", "all_providers_empty") },
+      { query: "q2", envelope: emptyOk("stub_a", "filtered_empty") },
+    ]) as unknown as { meta: { no_results_reason?: string; per_query: Array<{ no_results_reason?: string }> } };
+    expect(differing.meta.no_results_reason).toBeUndefined();
+    expect(differing.meta.per_query.map((row) => row.no_results_reason)).toEqual([
+      "all_providers_empty",
+      "filtered_empty",
+    ]);
+
+    const mixed = mergeItems([
+      { query: "q1", envelope: emptyOk("stub_a", "all_providers_empty") },
+      { query: "q2", envelope: failed("stub_b") },
+    ]) as unknown as { meta: { no_results_reason?: string; per_query: Array<{ no_results_reason?: string }> } };
+    expect(mixed.meta.no_results_reason).toBeUndefined();
+    expect(mixed.meta.per_query[0]?.no_results_reason).toBe("all_providers_empty");
+
+    const withResult = mergeItems([
+      { query: "q1", envelope: emptyOk("stub_a", "all_providers_empty") },
+      {
+        query: "q2",
+        envelope: `[OK] ${JSON.stringify({ status: "ok", provider: "stub_a", results: [{ title: "t", url: "https://a.example", snippet: "s" }] })}`,
+      },
+    ]) as unknown as { meta: { no_results_reason?: string } };
+    expect(withResult.meta.no_results_reason).toBeUndefined();
+  });
+
+  it("omits a top-level reason when an empty item carries no reason", () => {
+    const merged = mergeItems([
+      { query: "q1", envelope: emptyOk("stub_a", "all_providers_empty") },
+      { query: "q2", envelope: emptyOk("stub_a") },
+    ]) as unknown as { meta: { no_results_reason?: string } };
+    expect(merged.meta.no_results_reason).toBeUndefined();
+  });
+});

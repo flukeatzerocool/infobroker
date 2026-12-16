@@ -2,6 +2,13 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Successful empty search responses now name why they are empty in
+  `meta.no_results_reason` and include the provider attempt trail when
+  providers were tried; batches carry the reason per query, and research
+  variants carry their attempt trails on each group. Report-receipt validation
+  errors now name the offending field and its expected shape with a specific
+  remediation. (REQ-002, REQ-031, REQ-110)
+
 - An explicitly requested search provider is now pinned at the head of
   dispatch and never hedged: it gets its configured attempt first, and another
   provider is tried sequentially only on failure, emptiness, timeout,

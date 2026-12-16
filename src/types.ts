@@ -377,6 +377,14 @@ export interface AttemptEntry {
   reason?: AttemptReason;
 }
 
+export type NoResultsReason =
+  | "all_providers_empty"
+  | "ambiguous_requirements"
+  | "filtered_empty"
+  | "suggest_empty"
+  | "expand_empty"
+  | "research_empty";
+
 /** REQ-111: one actionable state notice attached to a successful response. */
 export interface ToolNotice {
   code: string;

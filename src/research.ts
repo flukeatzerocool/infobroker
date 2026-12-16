@@ -5,13 +5,14 @@
 // the variant derivation, envelope parsing, and grouping are unit-testable
 // without network access. Bounded variant/page counts come from config.
 import { planQuery } from "./query-plan.js";
-import type { EffortBudget, SearchResult } from "./types.js";
+import type { AttemptEntry, EffortBudget, SearchResult } from "./types.js";
 
 export interface ParsedSearchEnvelope {
   status?: string;
   provider?: string;
   results?: SearchResult[];
-  meta?: { pages_read?: number };
+  error?: { code?: string; message?: string; details?: { attempts?: AttemptEntry[] } };
+  meta?: { pages_read?: number; attempts?: AttemptEntry[]; [k: string]: unknown };
 }
 
 // Parse a `[OK]`/`[ERROR]`-prefixed JSON envelope, falling back to an error
@@ -46,6 +47,7 @@ export interface ResearchGroup {
   provider?: string;
   results: SearchResult[];
   pages_read?: number;
+  attempts?: AttemptEntry[];
 }
 
 export interface ResearchCompileResult {
@@ -85,12 +87,18 @@ export async function compileResearchGroups(
       maxInFlight = Math.max(maxInFlight, inFlight);
       try {
         const parsed = parseEnvelope(await fetchVariant(variant));
+        const attempts = Array.isArray(parsed.meta?.attempts)
+          ? parsed.meta.attempts
+          : Array.isArray(parsed.error?.details?.attempts)
+            ? parsed.error.details.attempts
+            : undefined;
         groups[index] = {
           variant,
           status: parsed.status ?? "error",
           provider: parsed.provider,
           results: parsed.results ?? [],
           ...(parsed.meta?.pages_read !== undefined ? { pages_read: parsed.meta.pages_read } : {}),
+          ...(attempts ? { attempts } : {}),
         };
       } catch {
         // A thrown variant search is reported as that variant's failure;

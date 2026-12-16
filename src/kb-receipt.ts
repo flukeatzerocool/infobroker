@@ -32,8 +32,8 @@ export const RECEIPT_LIMITS = {
 } as const;
 
 export type ReceiptInputError =
-  | { code: "invalid_input"; message: string }
-  | { code: "receipt_requires_kb"; message: string };
+  | { code: "invalid_input"; message: string; remediation?: string }
+  | { code: "receipt_requires_kb"; message: string; remediation?: string };
 
 export function sha256Hex(value: string | Uint8Array): string {
   return createHash("sha256").update(value).digest("hex");
@@ -92,9 +92,11 @@ function normalizeSource(raw: unknown): ReportReceiptSourceInput | null {
   };
 }
 
-function normalizeMeta(raw: unknown): { ok: true; value?: ReportManifestMeta } | { ok: false } {
+function normalizeMeta(
+  raw: unknown
+): { ok: true; value?: ReportManifestMeta } | { ok: false; field: "report" | "report.revision" } {
   if (raw === undefined) return { ok: true };
-  if (!isPlainObject(raw)) return { ok: false };
+  if (!isPlainObject(raw)) return { ok: false, field: "report" };
   const label = (key: string): string | undefined => {
     const value = raw[key];
     if (value === undefined) return undefined;
@@ -125,7 +127,7 @@ function normalizeMeta(raw: unknown): { ok: true; value?: ReportManifestMeta } |
   let revision: number | undefined;
   if (revisionRaw !== undefined) {
     if (typeof revisionRaw !== "number" || !Number.isInteger(revisionRaw) || revisionRaw < 1 || revisionRaw > RECEIPT_LIMITS.revisionMax) {
-      return { ok: false };
+      return { ok: false, field: "report.revision" };
     }
     revision = revisionRaw;
   }
@@ -151,32 +153,78 @@ export function normalizeReceiptInput(
   raw: unknown,
 ): { ok: true; value: { claims: ReportReceiptInput["claims"]; sources?: ReportReceiptSourceInput[]; report?: ReportManifestMeta } } | { ok: false; error: ReceiptInputError } {
   if (!isPlainObject(raw)) {
-    return { ok: false, error: { code: "invalid_input", message: "receipt must be an object" } };
+    return {
+      ok: false,
+      error: {
+        code: "invalid_input",
+        message: "receipt must be an object",
+        remediation: `Pass receipt as an object: { claims: [{ claim: "text", sources: [{ url: "https://..." }] }] }`,
+      },
+    };
   }
   const reportResult = normalizeMeta(raw["report"]);
   if (!reportResult.ok) {
+    if (reportResult.field === "report.revision") {
+      return {
+        ok: false,
+        error: {
+          code: "invalid_input",
+          message: `receipt.report.revision must be an integer from 1 to ${RECEIPT_LIMITS.revisionMax}`,
+          remediation: `Set receipt.report.revision to an integer from 1 to ${RECEIPT_LIMITS.revisionMax}`,
+        },
+      };
+    }
     return {
       ok: false,
-      error: { code: "invalid_input", message: "receipt.report must be an object with bounded string and list fields" },
+      error: {
+        code: "invalid_input",
+        message: "receipt.report must be an object with bounded string and list fields",
+        remediation: `Set receipt.report to an object such as { shape: "Research & Write", revision: 1 }`,
+      },
     };
   }
   const rawClaims = raw["claims"];
   if (!Array.isArray(rawClaims)) {
-    return { ok: false, error: { code: "invalid_input", message: "receipt.claims must be an array" } };
+    return {
+      ok: false,
+      error: {
+        code: "invalid_input",
+        message: "receipt.claims must be an array",
+        remediation: `Set receipt.claims to an array: [{ claim: "text", sources: [{ url: "https://..." }] }]`,
+      },
+    };
   }
   if (rawClaims.length === 0) {
-    return { ok: false, error: { code: "invalid_input", message: "receipt.claims must not be empty" } };
+    return {
+      ok: false,
+      error: {
+        code: "invalid_input",
+        message: "receipt.claims must not be empty",
+        remediation: "Pass at least one { claim, sources? } entry in receipt.claims",
+      },
+    };
   }
   if (rawClaims.length > RECEIPT_LIMITS.claims) {
     return {
       ok: false,
-      error: { code: "invalid_input", message: `receipt.claims exceeds ${RECEIPT_LIMITS.claims} entries` },
+      error: {
+        code: "invalid_input",
+        message: `receipt.claims exceeds ${RECEIPT_LIMITS.claims} entries`,
+        remediation: `Pass at most ${RECEIPT_LIMITS.claims} entries in receipt.claims`,
+      },
     };
   }
   const claims: ReportReceiptInput["claims"] = [];
   for (const [index, item] of rawClaims.entries()) {
     if (!isPlainObject(item)) {
-      return { ok: false, error: { code: "invalid_input", message: `receipt.claims[${index}] must be an object` } };
+      return {
+        ok: false,
+        error: {
+          code: "invalid_input",
+          message: `receipt.claims[${index}] must be an object`,
+          remediation: `Set receipt.claims[${index}] to an object with a non-empty string claim`,
+        },
+      };
     }
     const claim = boundedString(item["claim"], RECEIPT_LIMITS.claimChars);
     if (claim === null) {
@@ -185,12 +233,20 @@ export function normalizeReceiptInput(
         error: {
           code: "invalid_input",
           message: `receipt.claims[${index}].claim must be a non-empty string of at most ${RECEIPT_LIMITS.claimChars} characters`,
+          remediation: `Set receipt.claims[${index}].claim to a non-empty string of at most ${RECEIPT_LIMITS.claimChars} characters`,
         },
       };
     }
     const rawSources = item["sources"] ?? [];
     if (!Array.isArray(rawSources)) {
-      return { ok: false, error: { code: "invalid_input", message: `receipt.claims[${index}].sources must be an array` } };
+      return {
+        ok: false,
+        error: {
+          code: "invalid_input",
+          message: `receipt.claims[${index}].sources must be an array`,
+          remediation: `Set receipt.claims[${index}].sources to an array of { url, title?, retrieved_at?, snippet? } objects`,
+        },
+      };
     }
     if (rawSources.length > RECEIPT_LIMITS.sourcesPerClaim) {
       return {
@@ -198,6 +254,7 @@ export function normalizeReceiptInput(
         error: {
           code: "invalid_input",
           message: `receipt.claims[${index}].sources exceeds ${RECEIPT_LIMITS.sourcesPerClaim} entries`,
+          remediation: `Pass at most ${RECEIPT_LIMITS.sourcesPerClaim} entries in receipt.claims[${index}].sources`,
         },
       };
     }
@@ -210,6 +267,8 @@ export function normalizeReceiptInput(
           error: {
             code: "invalid_input",
             message: `receipt.claims[${index}].sources entries need a url of at most ${RECEIPT_LIMITS.urlChars} characters and a snippet of at most ${RECEIPT_LIMITS.snippetChars} characters`,
+            remediation:
+              "Each source needs a non-empty url of at most 2048 characters and an optional snippet of at most 2000 characters",
           },
         };
       }
@@ -222,7 +281,11 @@ export function normalizeReceiptInput(
     if (rawConfidence !== undefined && rawConfidence !== "High" && rawConfidence !== "Medium" && rawConfidence !== "Low") {
       return {
         ok: false,
-        error: { code: "invalid_input", message: `receipt.claims[${index}].confidence must be High, Medium, or Low` },
+        error: {
+          code: "invalid_input",
+          message: `receipt.claims[${index}].confidence must be High, Medium, or Low`,
+          remediation: `Set receipt.claims[${index}].confidence to "High", "Medium", or "Low"`,
+        },
       };
     }
     claims.push({
@@ -240,12 +303,23 @@ export function normalizeReceiptInput(
   let reportSources: ReportReceiptSourceInput[] | undefined;
   if (rawReportSources !== undefined) {
     if (!Array.isArray(rawReportSources)) {
-      return { ok: false, error: { code: "invalid_input", message: "receipt.sources must be an array" } };
+      return {
+        ok: false,
+        error: {
+          code: "invalid_input",
+          message: "receipt.sources must be an array",
+          remediation: "Set receipt.sources to an array of { url, title?, retrieved_at?, snippet? } objects",
+        },
+      };
     }
     if (rawReportSources.length > RECEIPT_LIMITS.reportSources) {
       return {
         ok: false,
-        error: { code: "invalid_input", message: `receipt.sources exceeds ${RECEIPT_LIMITS.reportSources} entries` },
+        error: {
+          code: "invalid_input",
+          message: `receipt.sources exceeds ${RECEIPT_LIMITS.reportSources} entries`,
+          remediation: `Pass at most ${RECEIPT_LIMITS.reportSources} entries in receipt.sources`,
+        },
       };
     }
     const normalized: ReportReceiptSourceInput[] = [];
@@ -257,6 +331,8 @@ export function normalizeReceiptInput(
           error: {
             code: "invalid_input",
             message: `receipt.sources entries need a url of at most ${RECEIPT_LIMITS.urlChars} characters and a snippet of at most ${RECEIPT_LIMITS.snippetChars} characters`,
+            remediation:
+              "Each source needs a non-empty url of at most 2048 characters and an optional snippet of at most 2000 characters",
           },
         };
       }
@@ -270,7 +346,12 @@ export function normalizeReceiptInput(
   if (reportResult.value?.revision !== undefined && reportResult.value.revision > 1 && !reportResult.value.supersedes) {
     return {
       ok: false,
-      error: { code: "invalid_input", message: "receipt.report.revision > 1 must name the report it supersedes" },
+      error: {
+        code: "invalid_input",
+        message: "receipt.report.revision > 1 must name the report it supersedes",
+        remediation:
+          "When receipt.report.revision is greater than 1, set receipt.report.supersedes to the previous report identity",
+      },
     };
   }
   return {

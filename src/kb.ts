@@ -1209,12 +1209,23 @@ export function kbPutReportReceipt(
   if (!sqliteStore) {
     return {
       ok: false,
-      error: { code: "receipt_requires_kb", message: "report receipts require the SQLite knowledge-base store" },
+      error: {
+        code: "receipt_requires_kb",
+        message: "report receipts require the SQLite knowledge-base store",
+        remediation: `Enable the SQLite knowledge base and store with save_to: "kb" or "both"`,
+      },
     };
   }
   const doc = kbGet(reportId);
   if (doc === null) {
-    return { ok: false, error: { code: "invalid_input", message: "report is not stored in the knowledge base" } };
+    return {
+      ok: false,
+      error: {
+        code: "invalid_input",
+        message: "report is not stored in the knowledge base",
+        remediation: `Ingest the report with source_type: "report" and save_to: "kb" before storing its receipt`,
+      },
+    };
   }
   // REQ-083: revision numbers are monotonic and a revision names a distinct
   // predecessor. The server validates; it never invents a revision, because a
@@ -1230,6 +1241,7 @@ export function kbPutReportReceipt(
       error: {
         code: "invalid_input",
         message: `report revision ${requested} is not greater than the stored revision ${priorRevision}`,
+        remediation: `Set receipt.report.revision to an integer greater than the stored revision ${priorRevision}`,
       },
     };
   }
@@ -1239,6 +1251,7 @@ export function kbPutReportReceipt(
       error: {
         code: "invalid_input",
         message: "receipt.report.supersedes must name a different report than the one it revises",
+        remediation: "Set receipt.report.supersedes to a different report identity than the report being stored",
       },
     };
   }
@@ -1251,6 +1264,7 @@ export function kbPutReportReceipt(
         error: {
           code: "invalid_input",
           message: `report revision ${requested} must be greater than the revision ${predecessorRevision} of "${supersedes}"`,
+          remediation: `Set receipt.report.revision to an integer greater than the predecessor revision ${predecessorRevision}`,
         },
       };
     }

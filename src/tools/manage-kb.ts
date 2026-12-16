@@ -300,7 +300,22 @@ export function registerManageKb(ctx: ToolContext): void {
             }
             const validated = normalizeReceiptInput(receipt);
             if (!validated.ok) {
-              return { content: [{ type: "text" as const, text: `[ERROR] ${json(err("knowledge_base", validated.error.code, validated.error.message, `Check the receipt bounds (${RECEIPT_LIMITS.claims} claims, ${RECEIPT_LIMITS.sourcesPerClaim} sources per claim, ${RECEIPT_LIMITS.claimChars} characters per claim, ${RECEIPT_LIMITS.urlChars} per URL, ${RECEIPT_LIMITS.snippetChars} per snippet) and store with save_to: \"kb\"`))}` }] };
+              return {
+                content: [
+                  {
+                    type: "text" as const,
+                    text: `[ERROR] ${json(
+                      err(
+                        "knowledge_base",
+                        validated.error.code,
+                        validated.error.message,
+                        validated.error.remediation ??
+                          `Check the receipt bounds (${RECEIPT_LIMITS.claims} claims, ${RECEIPT_LIMITS.sourcesPerClaim} sources per claim, ${RECEIPT_LIMITS.claimChars} characters per claim, ${RECEIPT_LIMITS.urlChars} per URL, ${RECEIPT_LIMITS.snippetChars} per snippet) and store with save_to: "kb"`
+                      )
+                    )}`,
+                  },
+                ],
+              };
             }
             normalizedReceipt = validated.value;
           }
@@ -358,7 +373,22 @@ export function registerManageKb(ctx: ToolContext): void {
           if (normalizedReceipt !== null) {
             const stored = kbPutReportReceipt(finalUrl, normalizedReceipt);
             if (!stored.ok) {
-              return { content: [{ type: "text" as const, text: `[ERROR] ${json(err("knowledge_base", stored.error.code, stored.error.message, `Check the receipt bounds (${RECEIPT_LIMITS.claims} claims, ${RECEIPT_LIMITS.sourcesPerClaim} sources per claim, ${RECEIPT_LIMITS.claimChars} characters per claim, ${RECEIPT_LIMITS.urlChars} per URL, ${RECEIPT_LIMITS.snippetChars} per snippet) and store with save_to: \"kb\"`))}` }] };
+              return {
+                content: [
+                  {
+                    type: "text" as const,
+                    text: `[ERROR] ${json(
+                      err(
+                        "knowledge_base",
+                        stored.error.code,
+                        stored.error.message,
+                        stored.error.remediation ??
+                          `Check the receipt bounds (${RECEIPT_LIMITS.claims} claims, ${RECEIPT_LIMITS.sourcesPerClaim} sources per claim, ${RECEIPT_LIMITS.claimChars} characters per claim, ${RECEIPT_LIMITS.urlChars} per URL, ${RECEIPT_LIMITS.snippetChars} per snippet) and store with save_to: "kb"`
+                      )
+                    )}`,
+                  },
+                ],
+              };
             }
             receiptMeta = {
               receipt: {
