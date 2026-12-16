@@ -2,7 +2,9 @@
 // @implements REQ-021a redirect-hop-cap
 // @implements REQ-021d depth-cap
 // @implements REQ-021d per-hop-guard
+// @implements REQ-021d crawl-empty
 // @implements REQ-021f renderer-fallthrough
+// @implements REQ-021 renderer-pin attempt-trail cancellation-disclosure
 // fetch_page extraction is asserted through the spawned server against a
 // loopback page stub, so the no-match metadata, the plain/raw envelope, the
 // publication/modification split, and the crawl/extract truncation are measured
@@ -18,6 +20,7 @@ import {
   type StubProvider,
 } from "./lib/stub-provider.js";
 import { startMcpServer, type McpServer } from "./lib/mcp-stdio.js";
+import { renderersForUrl } from "./fetch-handler.js";
 
 interface ToolResult {
   content: Array<{ type: string; text: string }>;
@@ -441,7 +444,7 @@ describe("crawl attempt cap (F-R4-C-8 / REQ-021d attempt-cap)", () => {
     const results = envelope.results as Array<Record<string, unknown>>;
     const meta = envelope.meta as Record<string, unknown>;
 
-    expect(meta.attempts).toBe(4);
+    expect(meta.page_attempts).toBe(4);
     expect(results).toHaveLength(1);
     expect(stub.requests).toBe(4);
   });
@@ -618,10 +621,150 @@ Checking your browser before accessing the target page.
       expect(results).toContain("real page body from the native renderer");
       expect(results).not.toContain("Just a moment");
       expect(readerPaths).toHaveLength(1);
+      // @implements REQ-021h attempt-trail
+      const attempts = (envelope.meta as Record<string, unknown>).attempts as Array<Record<string, unknown>>;
+      expect(attempts).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ provider: "jina", outcome: "parse_error", detail: "anti-bot challenge" }),
+          expect.objectContaining({ provider: "native_fetch", outcome: "ok" }),
+        ])
+      );
     } finally {
       await caseServer.stop();
       await new Promise<void>((resolve) => http.close(() => resolve()));
     }
+  });
+});
+
+// @implements REQ-021 renderer-pin
+describe("renderer pin (REQ-021 renderer-pin)", () => {
+  test("an explicit renderer pin displaces host-specific routing", () => {
+    expect(renderersForUrl("https://en.wikipedia.org/wiki/Battle_of_Yavin", ["jina"], "jina")).toEqual(["jina"]);
+    expect(renderersForUrl("https://en.wikipedia.org/wiki/Battle_of_Yavin", ["jina"])).toEqual(["wikipedia", "jina"]);
+  });
+});
+
+// @implements REQ-021 cancellation-disclosure
+describe("hedged cancellation disclosure (REQ-021 cancellation-disclosure)", () => {
+  test("a hedged loser is disclosed as cancelled hedge_lost beside the winner", async () => {
+    const http = createServer((req, res) => {
+      const path = req.url ?? "/";
+      if (path.startsWith("/http://")) {
+        const timer = setTimeout(() => {
+          res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+          res.end("slow reader response");
+        }, 250);
+        res.on("close", () => clearTimeout(timer));
+        return;
+      }
+      if (path === "/page/1") {
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        res.end("<html><body><p>fast native page body</p></body></html>");
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
+    const address = http.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    const base = `http://127.0.0.1:${port}`;
+    const cfg = writeHermeticConfig("http://127.0.0.1:1", {
+      output: { hedge_enabled: true, hedge_min_delay_ms: 5, hedge_max_delay_ms: 10, hedge_grace_ms: 5 },
+      enable: ["jina"],
+      chains: { content_fetch: ["jina", "native_fetch"] },
+      fetch: {
+        allow_private_urls: true,
+        cache: { kb_read: false, kb_max_age_hours: 24 },
+        detect_date: false,
+      },
+      kb: { auto_index: false },
+    });
+    cfg.env.INFOBROKER_JINA_URL = `${base}/`;
+    const caseServer = await startMcpServer({ env: cfg.env, clientName: "hedge-cancellation-test", initDelayMs: 500 });
+    try {
+      const response = await caseServer.call("tools/call", {
+        name: "infobroker_fetch_page",
+        arguments: { url: `${base}/page/1`, detect_date: false },
+      });
+      expect(response.error).toBeUndefined();
+      const envelope = payload(response.result as ToolResult);
+      expect(envelope.provider).toBe("native_fetch");
+      const attempts = (envelope.meta as Record<string, unknown>).attempts as Array<Record<string, unknown>>;
+      expect(attempts).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ provider: "jina", outcome: "cancelled", reason: "hedge_lost" }),
+          expect.objectContaining({ provider: "native_fetch", outcome: "ok" }),
+        ])
+      );
+    } finally {
+      await caseServer.stop();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
+  });
+});
+
+// @implements REQ-021 attempt-trail
+describe("failed fetch attempt trail (REQ-021 attempt-trail)", () => {
+  test("an error response discloses sanitized attempts beside failures", async () => {
+    const stub = await startStubProvider({ mode: "missing" });
+    stubs.push(stub);
+    const response = await server.call("tools/call", {
+      name: "infobroker_fetch_page",
+      arguments: { url: `${stub.url}/missing`, renderer: "native_fetch", detect_date: false },
+    });
+    expect(response.error).toBeUndefined();
+    const text = (response.result as ToolResult).content[0]?.text ?? "";
+    expect(text.startsWith("[ERROR] ")).toBe(true);
+    const envelope = JSON.parse(text.slice("[ERROR] ".length)) as Record<string, unknown>;
+    const error = envelope.error as Record<string, unknown>;
+    const details = error.details as Record<string, unknown>;
+    expect(Array.isArray(details.failures)).toBe(true);
+    const attempts = details.attempts as Array<Record<string, unknown>>;
+    expect(attempts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ provider: "native_fetch", outcome: "provider_unavailable" }),
+      ])
+    );
+    for (const entry of attempts) {
+      if (typeof entry.detail === "string") {
+        expect(entry.detail).not.toMatch(/\n\s+at\s|\/home\/|\/tmp\//);
+      }
+    }
+  });
+});
+
+// @implements REQ-021 attempt-trail
+describe("batch attempt trails (REQ-021 attempt-trail)", () => {
+  test("each per-query row keeps its item trail and an identical canonical trail lifts", async () => {
+    const first = await page({ body: "<html><body><p>batch page one</p></body></html>" });
+    const second = await page({ body: "<html><body><p>batch page two</p></body></html>" });
+    const { envelope } = await fetchPage({ url: [first.url, second.url], detect_date: false });
+    const meta = envelope.meta as Record<string, unknown>;
+    const perQuery = meta.per_query as Array<Record<string, unknown>>;
+    expect(perQuery).toHaveLength(2);
+    for (const row of perQuery) {
+      expect(row.attempts).toEqual([
+        expect.objectContaining({ provider: "native_fetch", outcome: "ok" }),
+      ]);
+    }
+    expect(meta.attempts).toEqual([{ provider: "native_fetch", outcome: "ok" }]);
+  });
+});
+
+// @implements REQ-021d crawl-empty
+describe("crawl empty result (REQ-021d crawl-empty)", () => {
+  test("a crawl that fetches no page reports crawl_empty", async () => {
+    const stub = await startStubProvider({ mode: "missing" });
+    stubs.push(stub);
+    const { envelope } = await fetchPage({ url: `${stub.url}/missing`, crawl: true, detect_date: false });
+    expect(envelope.status).toBe("ok");
+    expect(envelope.results).toEqual([]);
+    const meta = envelope.meta as Record<string, unknown>;
+    expect(meta.pages).toBe(0);
+    expect(meta.page_attempts).toBe(1);
+    expect(meta.no_results_reason).toBe("crawl_empty");
+    expect(Array.isArray(meta.attempts)).toBe(true);
   });
 });
 
@@ -664,7 +807,7 @@ describe("crawl per-hop refusal (REQ-021d per-hop-guard)", () => {
 
       const meta = envelope.meta as Record<string, unknown>;
       // The refused hop consumed a page-cap attempt and returned no page.
-      expect(meta.attempts).toBe(3);
+      expect(meta.page_attempts).toBe(3);
       expect(meta.pages).toBe(2);
 
       // REQ-098: the refusal is recorded against the hop the crawl asked for.

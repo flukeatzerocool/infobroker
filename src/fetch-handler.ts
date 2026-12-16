@@ -3,7 +3,7 @@ import { getConfig, getDispatchChain } from "./config.js";
 import { throttle } from "./rate-limiter.js";
 import { increment, checkQuota } from "./quota.js";
 import { resolveProvider } from "./providers/index.js";
-import { retryWithBackoff } from "./retry.js";
+import { retryWithBackoff, BotChallengeError } from "./retry.js";
 import { shouldCooldown, markCooldown, inCooldown, cooldownDurationMs } from "./cooldown.js";
 import { recordAttempt } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
@@ -31,6 +31,7 @@ import { failureTaxonomy, resolveFetchFallback, isCancellation, classifyFailure,
 import { computeHedgeDelay, raceFirstSuccess } from "./hedge.js";
 import { raceWithDeadline } from "./deadline.js";
 import { infobrokerFetch } from "./http.js";
+import { AttemptSink, classifyAttemptError, skipAttempt, buildNoResultsMeta, type AttemptEntry } from "./diagnostic-contract.js";
 
 
 // REQ-021b: the matched-passage envelope, shared by the fresh fetch, the
@@ -166,6 +167,8 @@ export async function doFetchPage(
 
   const config = getConfig();
   const renderers = renderer ? [renderer] : getDispatchChain("content_fetch");
+  const attempts: AttemptEntry[] = [];
+  const recordAttemptEntry = (entry: AttemptEntry) => attempts.push(entry);
   const effectiveMax = maxLength ?? config.output.max_chars;
   const effectivePassageSize = passageSize ?? config.fetch?.passage_size;
   const effectiveMaxPassages = maxPassages ?? config.fetch?.max_passages;
@@ -278,17 +281,26 @@ export async function doFetchPage(
     // REQ-021d: the page cap bounds outbound attempts, not returned pages. A
     // refused hop, a 404, or a policy refusal consumes budget, so a page full
     // of dead links cannot multiply requests.
-    let attempts = 0;
-    while (queue.length > 0 && attempts < maxPages) {
+    const crawlAttempts: AttemptEntry[] = [];
+    let pageAttempts = 0;
+    while (queue.length > 0 && pageAttempts < maxPages) {
       const cur = queue.shift()!;
       if (visited.has(cur.url) || cur.depth > maxDepth) continue;
       visited.add(cur.url);
-      attempts++;
+      pageAttempts++;
       let fetched: Awaited<ReturnType<typeof fetchPageContent>>;
       try {
         // REQ-004: the renderer layer is left uncapped so the stripped page text
         // below is the only thing bounded — one clipped page, one full-text file.
-        fetched = await fetchPageContent(cur.url, ["native_fetch"], Number.MAX_SAFE_INTEGER, allowPrivate, false);
+        fetched = await fetchPageContent(
+          cur.url,
+          ["native_fetch"],
+          Number.MAX_SAFE_INTEGER,
+          allowPrivate,
+          false,
+          undefined,
+          (entry) => crawlAttempts.push(entry)
+        );
       } catch (e) {
         // REQ-021a/021d: a refused crawl hop is skipped, not listed;
         // REQ-098: the refusal is recorded in the audit trail.
@@ -352,16 +364,28 @@ export async function doFetchPage(
               "One or more crawled pages were clipped; read the `output_path` on each clipped page for its full text.",
           }
         : {}),
-      meta: {
-        query_time_ms: 0,
-        fallback_used: false,
-        pages: pages.length,
-        attempts,
-        max_pages: maxPages,
-        max_depth: maxDepth,
-        ...(truncatedPages > 0 ? { truncated_pages: truncatedPages } : {}),
-        ...(policyMeta(policyFlags, policyMode()) ?? {}),
-      },
+      meta: (() => {
+        const meta: Record<string, unknown> = {
+          query_time_ms: 0,
+          fallback_used: false,
+          pages: pages.length,
+          page_attempts: pageAttempts,
+          max_pages: maxPages,
+          max_depth: maxDepth,
+          ...(truncatedPages > 0 ? { truncated_pages: truncatedPages } : {}),
+          ...(policyMeta(policyFlags, policyMode()) ?? {}),
+          ...(crawlAttempts.length > 0 ? { attempts: crawlAttempts } : {}),
+        };
+        Object.assign(
+          meta,
+          buildNoResultsMeta({
+            empty: pages.length === 0,
+            reason: pages.length === 0 ? "crawl_empty" : undefined,
+            attempts: crawlAttempts,
+          })
+        );
+        return meta;
+      })(),
     })}`;
   }
 
@@ -372,8 +396,14 @@ export async function doFetchPage(
     let fetched: Awaited<ReturnType<typeof fetchPageContent>>;
     const extractFailures: FetchFailure[] = [];
     try {
-      fetched = await fetchPageContent(url, ["native_fetch"], Number.MAX_SAFE_INTEGER, allowPrivate, false, (f) =>
-        extractFailures.push(f)
+      fetched = await fetchPageContent(
+        url,
+        ["native_fetch"],
+        Number.MAX_SAFE_INTEGER,
+        allowPrivate,
+        false,
+        (f) => extractFailures.push(f),
+        recordAttemptEntry
       );
     } catch (e) {
       if (e instanceof SsrRefusalError) {
@@ -389,6 +419,7 @@ export async function doFetchPage(
       return `[ERROR] ${json(
         err("none", taxonomy.code, `${taxonomy.message}: ${url}`, providerRemediation(taxonomy.remediation), {
           failures: extractFailures,
+          ...(attempts.length > 0 ? { attempts } : {}),
           ...(taxonomy.cause ? { cause: taxonomy.cause } : {}),
           ...(taxonomy.retry_after_ms !== undefined ? { retry_after_ms: taxonomy.retry_after_ms } : {}),
         })
@@ -397,7 +428,9 @@ export async function doFetchPage(
     // REQ-097: the strictest mode refuses flagged content to the caller.
     const policy = await checkContent(fetched.content, url);
     if (disposition(policy.flagged) === "refuse") {
-      return `[ERROR] ${json(err("none", "content_policy_flagged", `Content at ${url} was refused by the content policy (${policy.reason})`, "Configure the content policy or retry with a different source"))}`;
+      return `[ERROR] ${json(err("none", "content_policy_flagged", `Content at ${url} was refused by the content policy (${policy.reason})`, "Configure the content policy or retry with a different source", {
+        ...(attempts.length > 0 ? { attempts } : {}),
+      }))}`;
     }
     const structured = extractStructured(fetched.content);
     const hasData = structured.jsonld.length > 0 || structured.microdata.length > 0 || Object.keys(structured.open_graph).length > 0;
@@ -425,6 +458,7 @@ export async function doFetchPage(
       meta: {
         query_time_ms: fetched.elapsed,
         fallback_used: false,
+        ...(attempts.length > 0 ? { attempts } : {}),
         ...(policyMeta(policy.flagged ? 1 : 0, policyMode()) ?? {}),
       },
       ...(extractText.truncated
@@ -441,8 +475,14 @@ export async function doFetchPage(
   let fetched: Awaited<ReturnType<typeof fetchPageContent>>;
   const failures: FetchFailure[] = [];
   try {
-    fetched = await fetchPageContent(url, renderersForUrl(url, renderers), effectiveMax, allowPrivate, true, (failure) =>
-      failures.push(failure)
+    fetched = await fetchPageContent(
+      url,
+      renderersForUrl(url, renderers, renderer),
+      effectiveMax,
+      allowPrivate,
+      true,
+      (failure) => failures.push(failure),
+      recordAttemptEntry
     );
   } catch (e) {
     if (e instanceof UnresolvableHostError) {
@@ -461,15 +501,23 @@ export async function doFetchPage(
     const fallback =
       crawl || extract
         ? null
-        : await resolveFetchFallback(url, async (target, targetRenderers) => {
+        : await resolveFetchFallback(
+            url,
+            async (target, targetRenderers) => {
             // REQ-021a: the fallback target (an open-access or archived copy) is
             // not the URL the entry guard saw. A refusal here degrades to the
             // metadata branch instead of failing the request, because a
             // metadata-only fallback must still return the bibliographic record
             // (REQ-021h).
             try {
-              return await fetchPageContent(target, targetRenderers, effectiveMax, allowPrivate, true, (failure) =>
-                failures.push(failure)
+              return await fetchPageContent(
+                target,
+                targetRenderers,
+                effectiveMax,
+                allowPrivate,
+                true,
+                (failure) => failures.push(failure),
+                recordAttemptEntry
               );
             } catch (e) {
               if (e instanceof SsrRefusalError) {
@@ -478,7 +526,9 @@ export async function doFetchPage(
               }
               throw e;
             }
-          });
+            },
+            renderer ? { renderer } : undefined
+          );
 
     if (fallback?.kind === "metadata") {
       const record = fallback.record;
@@ -509,6 +559,7 @@ export async function doFetchPage(
           doi: record.doi,
           ...(record.oa_url ? { oa_url: record.oa_url } : {}),
           ...(record.oa_status ? { oa_status: record.oa_status } : {}),
+          ...(attempts.length > 0 ? { attempts } : {}),
         },
       })}`;
     }
@@ -519,7 +570,9 @@ export async function doFetchPage(
       const fallbackPolicy = await checkContent(fallbackContent, url);
       const fallbackDisp = disposition(fallbackPolicy.flagged);
       if (fallbackDisp === "refuse") {
-        return `[ERROR] ${json(err("none", "content_policy_flagged", `Content at ${url} was refused by the content policy (${fallbackPolicy.reason})`, "Configure the content policy or retry with a different source"))}`;
+        return `[ERROR] ${json(err("none", "content_policy_flagged", `Content at ${url} was refused by the content policy (${fallbackPolicy.reason})`, "Configure the content policy or retry with a different source", {
+          ...(attempts.length > 0 ? { attempts } : {}),
+        }))}`;
       }
       if (fallbackDisp === "store") {
         autoIndex(
@@ -547,6 +600,7 @@ export async function doFetchPage(
               fallback_used: true,
               fallback_kind: fallback.fallback_kind,
               fallback_url: fallback.fetched_url,
+              ...(attempts.length > 0 ? { attempts } : {}),
               ...(policyMeta(fallbackPolicy.flagged ? 1 : 0, policyMode()) ?? {}),
             },
           }))}`;
@@ -563,6 +617,7 @@ export async function doFetchPage(
           fallback_used: true,
           fallback_kind: fallback.fallback_kind,
           fallback_url: fallback.fetched_url,
+          ...(attempts.length > 0 ? { attempts } : {}),
           ...(policyMeta(fallbackPolicy.flagged ? 1 : 0, policyMode()) ?? {}),
         },
         truncated: truncatedFallback,
@@ -573,6 +628,7 @@ export async function doFetchPage(
     return `[ERROR] ${json(
       err("none", taxonomy.code, `${taxonomy.message}: ${url}`, taxonomy.remediation, {
         failures,
+        ...(attempts.length > 0 ? { attempts } : {}),
         ...(taxonomy.cause ? { cause: taxonomy.cause } : {}),
         ...(taxonomy.retry_after_ms !== undefined ? { retry_after_ms: taxonomy.retry_after_ms } : {}),
       })
@@ -583,7 +639,9 @@ export async function doFetchPage(
   // REQ-021g/REQ-021h: a reader body that is an upstream error page is not the
   // requested resource. It is never cached, and the caller gets a fetch error.
   if (!shouldAutoIndex(content)) {
-    return `[ERROR] ${json(err(slug, "fetch_error_page", `The page at ${url} returned an error page instead of content`, "Retry later, or use a different source for this URL"))}`;
+    return `[ERROR] ${json(err(slug, "fetch_error_page", `The page at ${url} returned an error page instead of content`, "Retry later, or use a different source for this URL", {
+      ...(attempts.length > 0 ? { attempts } : {}),
+    }))}`;
   }
 
   // REQ-097: assess before storing; block mode refuses the caller, flag mode
@@ -591,7 +649,9 @@ export async function doFetchPage(
   const policy = await checkContent(content, url);
   const disp = disposition(policy.flagged);
   if (disp === "refuse") {
-    return `[ERROR] ${json(err("none", "content_policy_flagged", `Content at ${url} was refused by the content policy (${policy.reason})`, "Configure the content policy or retry with a different source"))}`;
+    return `[ERROR] ${json(err("none", "content_policy_flagged", `Content at ${url} was refused by the content policy (${policy.reason})`, "Configure the content policy or retry with a different source", {
+      ...(attempts.length > 0 ? { attempts } : {}),
+    }))}`;
   }
   const policyNote = policyMeta(policy.flagged ? 1 : 0, policyMode());
 
@@ -618,6 +678,7 @@ export async function doFetchPage(
         meta: {
           query_time_ms: elapsed,
           fallback_used: false,
+          ...(attempts.length > 0 ? { attempts } : {}),
           ...(policyNote ?? {}),
         },
         dateMeta,
@@ -631,6 +692,7 @@ export async function doFetchPage(
       meta: {
         query_time_ms: elapsed,
         fallback_used: false,
+        ...(attempts.length > 0 ? { attempts } : {}),
         ...(policyNote ?? {}),
       },
       dateMeta,
@@ -658,6 +720,7 @@ export async function doFetchPage(
       passages_returned: 0,
       match_quality: matchQuality(undefined, 0),
       processing: buildProcessing([processingEntry({ url, truncated: truncated.truncated })]),
+      ...(attempts.length > 0 ? { attempts } : {}),
       ...(policyNote ?? {}),
     },
     ...(truncated.truncated ? { truncated: true, output_path: truncated.outputPath, truncation_hint: "Call fetch_page again with `question` to get the relevant passages instead of reading output_path." } : {}),
@@ -715,9 +778,10 @@ export async function fetchPageContent(
   allowPrivate: boolean,
   cleanHtml = false,
   onFailure?: (failure: FetchFailure) => void,
+  onAttempt?: (entry: AttemptEntry) => void,
 ): Promise<{ slug: string; content: string; truncated: ReturnType<typeof maybeTruncate>; elapsed: number } | null> {
   return withGuardedTarget(url, allowPrivate, () =>
-    fetchPageContentInner(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure)
+    fetchPageContentInner(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure, onAttempt)
   );
 }
 
@@ -728,16 +792,39 @@ async function fetchPageContentInner(
   allowPrivate: boolean,
   cleanHtml = false,
   onFailure?: (failure: FetchFailure) => void,
+  onAttempt?: (entry: AttemptEntry) => void,
+): Promise<{ slug: string; content: string; truncated: ReturnType<typeof maybeTruncate>; elapsed: number } | null> {
+  const sink = new AttemptSink();
+  const record = (entry: AttemptEntry) => sink.record(entry);
+  try {
+    return await runFetchAttempts(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure, record);
+  } finally {
+    for (const entry of sink.entries()) onAttempt?.(entry);
+  }
+}
+
+async function runFetchAttempts(
+  url: string,
+  renderers: string[],
+  maxChars: number,
+  allowPrivate: boolean,
+  cleanHtml = false,
+  onFailure?: (failure: FetchFailure) => void,
+  record?: (entry: AttemptEntry) => void,
 ): Promise<{ slug: string; content: string; truncated: ReturnType<typeof maybeTruncate>; elapsed: number } | null> {
   const config = getConfig();
   const attempt = async (slug: string, signal?: AbortSignal) => {
     // REQ-021: a renderer cancelled before it starts records nothing — not even
     // a cooldown attempt.
-    if (signal?.aborted) return null;
+    if (signal?.aborted) {
+      record?.(skipAttempt(slug, "cancelled", "hedge_lost"));
+      return null;
+    }
     // REQ-038: a throttled renderer in cooldown is skipped without a new call.
     if (inCooldown(slug)) {
       sessionStats.recordAttempt(slug, "cooldown");
       recordAttempt(slug, "cooldown");
+      record?.(skipAttempt(slug, "cooldown"));
       return null;
     }
     // REQ-033: the fetch path honours the same per-provider quota as search.
@@ -745,6 +832,7 @@ async function fetchPageContentInner(
       sessionStats.recordAttempt(slug, "quota");
       recordAttempt(slug, "quota");
       recordProviderError(slug, "quota exhausted");
+      record?.(skipAttempt(slug, "quota_exhausted"));
       return null;
     }
     let start = 0;
@@ -779,7 +867,10 @@ async function fetchPageContentInner(
       const raw = await retryWithBackoff(timedCall, config.providers[slug]);
       // REQ-021: a call that lost the race while its body was being read is
       // discarded without spending quota or recording a serving attempt.
-      if (signal?.aborted) return null;
+      if (signal?.aborted) {
+        record?.(skipAttempt(slug, "cancelled", "hedge_lost"));
+        return null;
+      }
 
       // REQ-021f: a renderer that returns an anti-bot challenge rather than the
       // target page is treated as failed, so the chain falls through to the
@@ -790,6 +881,7 @@ async function fetchPageContentInner(
         onFailure?.({ renderer: slug, kind: "anti_bot", message: "anti-bot challenge" });
         sessionStats.recordAttempt(slug, "error", "anti_bot");
         recordAttempt(slug, "error", Date.now() - start, "anti_bot");
+        record?.(classifyAttemptError(new BotChallengeError("anti-bot challenge"), slug));
         return null;
       }
 
@@ -803,6 +895,7 @@ async function fetchPageContentInner(
       recordProviderSuccess(slug);
       sessionStats.recordAttempt(slug, "ok");
       recordAttempt(slug, "ok", elapsed);
+      record?.({ provider: slug, outcome: "ok", ms: elapsed });
       return { slug, content, truncated: maybeTruncate(content, maxChars), elapsed };
     } catch (e) {
       // REQ-021a: a safety refusal must surface with its distinct code, not
@@ -810,11 +903,15 @@ async function fetchPageContentInner(
       if (e instanceof SsrRefusalError) throw e;
       // REQ-021: a cancelled renderer is not a provider failure — no cooldown,
       // no error record, no failure classification.
-      if (signal?.aborted || isCancellation(e)) return null;
+      if (signal?.aborted || isCancellation(e)) {
+        record?.(skipAttempt(slug, "cancelled", "hedge_lost"));
+        return null;
+      }
       // REQ-021h: keep each renderer's failure reason so the caller can
       // distinguish a paywall from an anti-bot gate from a network failure.
       const failure = classifyFailure(e, slug);
       onFailure?.(failure);
+      record?.({ ...classifyAttemptError(e, slug), ...(start > 0 ? { ms: Date.now() - start } : {}) });
       recordProviderError(slug, e instanceof Error ? e.message : String(e));
       // REQ-038: a persistent 5xx/timeout is cooled down like a 429, so a
       // permanently broken provider is not re-hammered on every request.
@@ -868,8 +965,12 @@ async function fetchPageContentInner(
         graceMs: hedgeGraceMs,
         signals: renderers.map((slug) => ({ slug, controller: controllers.get(slug)! })),
       });
+      for (const slug of renderers) {
+        if (slug !== winner.slug) record?.(skipAttempt(slug, "cancelled", "hedge_lost"));
+      }
       return winner.value;
     } catch {
+      for (const slug of renderers) record?.(skipAttempt(slug, "cancelled", "hedge_lost"));
       return null;
     }
   }
@@ -884,7 +985,10 @@ async function fetchPageContentInner(
 // REQ-021: route well-known hosts to their structured renderer before the
 // generic Jina/native chain, so Wikipedia/arXiv/Archive/Stack Exchange pages
 // do not depend on scraping the rendered HTML.
-export function renderersForUrl(url: string, fallback: string[]): string[] {
+export function renderersForUrl(url: string, fallback: string[], pinned?: string): string[] {
+  // REQ-021: an explicit renderer pin is never displaced by host-specific
+  // routing.
+  if (pinned !== undefined) return [pinned];
   let host: string;
   try {
     host = new URL(url).hostname.toLowerCase();

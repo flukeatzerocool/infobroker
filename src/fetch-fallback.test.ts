@@ -249,6 +249,33 @@ describe("fetch fallback order (REQ-021h)", () => {
     const result = await resolveFetchFallback("https://example.com/gone", async () => null);
     expect(result).toBeNull();
   });
+
+  // @implements REQ-021 renderer-pin
+  it("pins an explicit renderer for the open-access copy", async () => {
+    lookupDoi.mockResolvedValue({ doi: "10.1000/xyz", title: "Paper", url: "https://doi.org/10.1000/xyz" });
+    openalexLookup.mockResolvedValue({ doi: "10.1000/xyz", title: "Paper", url: "https://doi.org/10.1000/xyz", oa_url: "https://repo.example/paper.pdf" });
+    const calls: Array<{ url: string; renderers: string[] }> = [];
+    const fetchContent = async (url: string, renderers: string[]) => {
+      calls.push({ url, renderers });
+      return fetched("open access text");
+    };
+
+    const result = await resolveFetchFallback("https://doi.org/10.1000/xyz", fetchContent, { renderer: "native_fetch" });
+    expect(result?.kind).toBe("content");
+    expect(calls[0].renderers).toEqual(["native_fetch"]);
+  });
+
+  it("pins an explicit renderer for the archive fallback", async () => {
+    const calls: Array<{ url: string; renderers: string[] }> = [];
+    const fetchContent = async (url: string, renderers: string[]) => {
+      calls.push({ url, renderers });
+      return fetched("<html><body><p>archived text</p></body></html>", "native_fetch");
+    };
+
+    const result = await resolveFetchFallback("https://example.com/gone", fetchContent, { renderer: "native_fetch" });
+    expect(result?.kind).toBe("content");
+    expect(calls[0].renderers).toEqual(["native_fetch"]);
+  });
 });
 
 // @implements REQ-021 cancellation

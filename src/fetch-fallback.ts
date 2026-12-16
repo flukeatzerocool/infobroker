@@ -1,4 +1,5 @@
 // @implements REQ-021h doi-metadata open-access wayback classified-failure paywall access-restricted not-found rate-limited
+// @implements REQ-021 renderer-pin
 // Fetch fallback and failure classification. When the renderer chain cannot
 // return a page, this module decides whether the failure is a payment wall, an
 // access restriction, an anti-bot gate, a missing page, a rate limit, or a
@@ -237,9 +238,14 @@ async function lookupOpenAlex(doi: string): Promise<DoiRecord | null> {
  * caller's renderer-chain function, so every hop still passes through the
  * normal throttle, timeout, truncation, and SSRF guards.
  */
+export interface FetchFallbackOptions {
+  renderer?: string;
+}
+
 export async function resolveFetchFallback(
   url: string,
   fetchContent: FetchContentFn,
+  opts: FetchFallbackOptions = {},
 ): Promise<FetchFallbackResult | null> {
   const doi = extractDoi(url);
 
@@ -255,7 +261,7 @@ export async function resolveFetchFallback(
         ...(record.abstract ? {} : oa?.abstract ? { abstract: oa.abstract } : {}),
       };
       if (oaUrl) {
-        const fetched = await fetchContent(oaUrl, renderersForOa(oaUrl));
+        const fetched = await fetchContent(oaUrl, opts.renderer ? [opts.renderer] : renderersForOa(oaUrl));
         if (fetched) {
           return {
             kind: "content",
@@ -278,7 +284,7 @@ export async function resolveFetchFallback(
     }
   }
 
-  const archived = await fetchContent(url, ["internet_archive"]);
+  const archived = await fetchContent(url, opts.renderer ? [opts.renderer] : ["internet_archive"]);
   if (archived) {
     return {
       kind: "content",

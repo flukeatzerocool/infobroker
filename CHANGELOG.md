@@ -2,6 +2,13 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- `fetch_page` now pins an explicit `renderer` across the ordinary fetch and
+  DOI or archive fallback, discloses attempted renderers and cancelled losers
+  in `meta.attempts` on success and `error.details.attempts` on failure, and
+  renames the crawl page counter to `meta.page_attempts`; a crawl that yields
+  no page reports `no_results_reason: "crawl_empty"`. (REQ-021, REQ-021d,
+  REQ-021h)
+
 - Successful empty search responses now name why they are empty in
   `meta.no_results_reason` and include the provider attempt trail when
   providers were tried; batches carry the reason per query, and research

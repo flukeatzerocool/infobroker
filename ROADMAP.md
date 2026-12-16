@@ -14,17 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Increment 2 — Fetch page renderer pinning and attempt disclosure
-
-- Pin an explicit renderer across ordinary fetch and DOI/archive fallback,
-  disclose attempt trails and cancellations on success and error, rename the
-  crawl page counter to `page_attempts`, add a `crawl_empty` reason and tests,
-  and update fetch spec, README, and CHANGELOG.
-
-**Trigger:** starts after Increment 1; closes when Increment 2 is committed and
-targeted fetch tests, typecheck, validate-spec, validate-readme, and
-check-intent-citations pass.
-
 ## Increment 3 — Indexed knowledge-base read paths with a versioned source summary
 
 - Version and extend source summaries, rebuild on marker mismatch with backup

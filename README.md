@@ -313,18 +313,22 @@ visibility into every backend. Once you have chosen a source,
 `fetch_page` hands any URL to the renderer chain, which starts with Jina
 Reader and renders it as clean Markdown optimized for LLM consumption. It
 falls back to native HTTP when the primary renderer is slow, throttled, or
-errors. Wikipedia and Internet Archive have dedicated
-renderers for source-specific extraction. Ask a page a question — pass
-`question` to `fetch_page` and it returns the passages that answer it, each
-scored and ranked, instead of the whole document. Fetch several URLs at once
-and each result keeps its own renderer, ranked passages, and top score. Pass
-`raw: true` to get the page text directly, without the JSON wrapper. Pass
-`extract: true` for structured metadata — JSON-LD, OpenGraph, and microdata —
-alongside the content. Long pages are truncated to 50,000 characters by
-default; set `max_length` to change the cap. Set `crawl` to walk same-origin links from a page: a crawl is
-bounded by configurable page-count and depth caps, and the page-count cap
-counts outbound attempts, so a page full of dead links cannot multiply
-requests.
+errors; pass `renderer` to pin one backend across the fetch and DOI or archive
+fallback. Responses disclose attempted renderers and cancellations in
+`meta.attempts` on success and `error.details.attempts` on failure. Wikipedia
+and Internet Archive have dedicated renderers for source-specific extraction.
+Ask a page a question — pass `question` to `fetch_page` and it returns the
+passages that answer it, each scored and ranked, instead of the whole document.
+Fetch several URLs at once and each result keeps its own renderer, ranked
+passages, and top score. Pass `raw: true` to get the page text directly,
+without the JSON wrapper. Pass `extract: true` for structured metadata —
+JSON-LD, OpenGraph, and microdata — alongside the content. Long pages are
+truncated to 50,000 characters by default; set `max_length` to change the cap.
+Set `crawl` to walk same-origin links from a page: a crawl is bounded by
+configurable page-count and depth caps, and the page-count cap counts outbound
+attempts as `page_attempts`, so a page full of dead links cannot multiply
+requests; a page-less crawl reports `crawl_empty`.
+
 Built-in web fetchers return raw HTML; Infobroker gives you clean, readable
 content from any source — ready for summarization or analysis. Fetch also
 reports the page's date when it can determine one, on plain fetches, crawls,
