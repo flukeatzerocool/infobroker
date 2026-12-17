@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Auto-indexing now skips unchanged stored content and coalesces identical
+  pending jobs by URL/scope, and the per-job synchronous WAL-truncate flush is
+  removed from the drain so SQLite auto-checkpointing and C4 delta compaction
+  handle durability. (REQ-064, REQ-108)
+
 - `fetch_page` date detection now runs its HEAD and metadata-follow redirect
   walk under one shared five-second abortable budget, and `fetchFollowRedirects`
   accepts an AbortSignal so a hanging target cannot stall a completed page

@@ -2,6 +2,22 @@
 
 ## Active Decisions
 
+### D-180: Auto-Index No-Ops, Coalescing, and WAL Auto-Checkpoint (REQ-064, REQ-108; 2026-12-17)
+
+A repeated auto-index result for the same source and scope is now compared
+against the stored chunks before embedding or writing: chunk text, chunk
+index, title, provider, collection, source type, freshness tier, and source
+date must all match for the write to be skipped. Identical-scope pending jobs
+with non-empty results coalesce in the queue (same URL replaced in place, new
+URLs appended), while empty-result jobs keep their backlog accounting.
+
+The per-job `flushKbWrites()` call was removed from the auto-index drain; it
+issued synchronous `PRAGMA wal_checkpoint(TRUNCATE)` after every job. SQLite
+auto-checkpointing (default 1000-page WAL) handles the write path, C4's IDF
+delta compacts inside the merge transaction at its threshold, and explicit
+flushes remain on reload/shutdown/maintenance. `secure_delete=OFF` remains
+unadopted pending a benchmark + security disposition.
+
 ### D-179: Date Detection Shares One Abortable Budget (REQ-021c, REQ-038; 2026-12-17)
 
 D-121 kept the plain-fetch date-evidence path as a HEAD followed by a

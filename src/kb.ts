@@ -1002,7 +1002,11 @@ interface StagedIngest {
  * transaction the caller applies the returned delta only after the inner
  * per-result savepoint commits.
  */
-function stageIngest(entry: AutoIndexEntry, workingMeta: KbMeta): StagedIngest {
+function stageIngest(
+  entry: AutoIndexEntry,
+  workingMeta: KbMeta,
+  options: { skipUnchanged?: boolean } = {},
+): StagedIngest {
   if (!sqliteStore) return { chunks: [], delta: { docCount: workingMeta.docCount, idf: {} } };
   const chunks = chunkText(entry.text, entry.title);
   if (chunks.length === 0) {
@@ -1034,6 +1038,23 @@ function stageIngest(entry: AutoIndexEntry, workingMeta: KbMeta): StagedIngest {
   const existing = sourceUrl ? sqliteStore.chunksForSource(sourceUrl) : [];
   const resolvedSourceUpdatedAt =
     entry.sourceUpdatedAt ?? existing.find((c) => c.source_updated_at)?.source_updated_at;
+  if (
+    options.skipUnchanged &&
+    existing.length === chunks.length &&
+    existing.every(
+      (chunk, index) =>
+        chunk.text === chunks[index] &&
+        chunk.chunk_index === index &&
+        chunk.title === entry.title &&
+        chunk.provider === entry.provider &&
+        chunk.collection === resolvedCollection &&
+        chunk.source_type === resolvedSourceType &&
+        chunk.freshness_tier === resolvedTier &&
+        (chunk.source_updated_at ?? undefined) === (resolvedSourceUpdatedAt ?? undefined),
+    )
+  ) {
+    return { chunks: [], delta: { docCount: workingMeta.docCount, idf: {} } };
+  }
 
   const touchedTerms = new Map<string, number>();
   const bump = (text: string, change: 1 | -1): void => {
@@ -1787,7 +1808,7 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
           const entry = accepted[acceptedIndex]!;
           const writeStarted = performance.now();
           try {
-            const staged = stageIngest(entry, workingMeta);
+            const staged = stageIngest(entry, workingMeta, { skipUnchanged: true });
             if (staged.chunks.length > 0) {
               if (entry.sourceUrl) {
                 const resolvedUrl =
@@ -1849,7 +1870,6 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
         // ignore event-write failure
       }
     }
-    if (totalChunks > 0) flushKbWrites();
   } catch {
     try {
       sqliteStore?.appendEvent(`Auto-index error at ${new Date().toISOString()}`);
@@ -1879,6 +1899,33 @@ export function autoIndex(
 ): void {
   if (!kbConfig || !kbConfig.auto_index) return;
   if (!sqliteStore) return;
+  // Coalesce a pending job with identical scope metadata when both carry
+  // results: replace a same-URL entry in place and append new URLs, so a burst
+  // of repeated searches does not queue duplicate writes. Empty-result jobs
+  // keep their own backlog accounting.
+  const existing =
+    results.length > 0
+      ? autoIndexQueue.find(
+          (job) =>
+            job.epoch === kbEpoch &&
+            job.results.length > 0 &&
+            job.provider === provider &&
+            job.collection === collection &&
+            job.sourceType === sourceType &&
+            job.query === query &&
+            job.timeRange === timeRange,
+        )
+      : undefined;
+  if (existing) {
+    for (const result of results) {
+      const index = existing.results.findIndex(
+        (prev) => (prev.url || "") === (result.url || ""),
+      );
+      if (index >= 0) existing.results[index] = result;
+      else existing.results.push(result);
+    }
+    return;
+  }
   autoIndexQueue.push({
     provider,
     ...(collection !== undefined ? { collection } : {}),

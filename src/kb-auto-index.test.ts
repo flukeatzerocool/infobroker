@@ -292,6 +292,22 @@ describe("auto-index responsiveness (REQ-064 background-slices)", () => {
     expect(kbList("col-two").map((entry) => entry.source_url)).toContain("https://example.com/same-url");
   });
 
+  it("skips unchanged auto-index content and coalesces a pending duplicate job", async () => {
+    const dir = join(root, "no-op-coalesce");
+    initKb(makeConfig(dir));
+    const replace = vi.spyOn(SqliteStore.prototype, "replaceChunks");
+    autoIndex(indexable("https://example.com/noop"), "wikipedia", "default");
+    autoIndex(indexable("https://example.com/noop"), "wikipedia", "default");
+    await autoIndexIdle();
+    expect(replace).toHaveBeenCalledTimes(1);
+    const countAfterFirst = kbStats().chunk_count;
+    replace.mockClear();
+    autoIndex(indexable("https://example.com/noop"), "wikipedia", "default");
+    await autoIndexIdle();
+    expect(replace).not.toHaveBeenCalled();
+    expect(kbStats().chunk_count).toBe(countAfterFirst);
+  });
+
   it("cancels an in-flight drain when initKb resets the epoch and waits for the new job", async () => {
     const dirOld = join(root, "epoch-old");
     const dirNew = join(root, "epoch-new");
