@@ -321,6 +321,7 @@ the table.
 | `npm run check-shipped-kb-empty` | Repo ships an empty KB — storage_path outside the tree, no KB artifacts |
 | `npm run check-third-party-register` | Third-party register covers every configured provider and has no stale provider row |
 | `npm run check-config-schema` | Generated config.schema.json matches the shared static configuration schema tables (REQ-143) |
+| `npm run check-config-compat` | Shipped configuration stays compatible with the previous release (REQ-147) |
 | `npm run check-gate-table` | The AGENTS.md gates table matches this manifest |
 | `npm run check-loop-artifacts` | Increment artifacts under `.opencode/plans/` carry plan, tasks, and a terminal LOOP token |
 | `npm run typecheck:scripts` | TypeScript type checking for `scripts/` (`tsc -p tsconfig.scripts.json`) |

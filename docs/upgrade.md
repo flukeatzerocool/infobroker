@@ -140,3 +140,12 @@ categories, and valid source-quality blocklist entries). Malformed safety
 values are ignored, private-network fetching is never enabled by the fallback,
 and the user file is left untouched. State health names the preserved safety
 keys without exposing values; fix the reported file and run `reload_config`.
+
+## Compatibility gate
+
+`npm run check-config-compat` compares the shipped `config.json` with the
+previous release tag (or `--from <git-ref>`). Removed leaves must be covered by
+a registered migration or rename; a `config_version` bump requires changes to
+the migration module and an upgrade fixture. Changed scalar and array defaults
+are reported informationally, and the gate writes nothing. Run it as part of
+preparing a configuration-changing release.

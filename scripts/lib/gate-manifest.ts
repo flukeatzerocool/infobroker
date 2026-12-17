@@ -164,6 +164,11 @@ export const GATES: readonly Gate[] = [
     fast: true,
   },
   {
+    name: "check-config-compat",
+    description: "Shipped configuration stays compatible with the previous release (REQ-147)",
+    fast: true,
+  },
+  {
     name: "check-gate-table",
     description: "The AGENTS.md gates table matches this manifest",
     fast: true,

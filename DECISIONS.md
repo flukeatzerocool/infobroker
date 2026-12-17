@@ -2,6 +2,17 @@
 
 ## Active Decisions
 
+### D-203: Gate Shipped-Configuration Compatibility Against the Previous Release (REQ-147; 2026-12-17)
+
+`check-config-compat` compares `config.json` with the latest `v*` tag (or
+`--from <ref>`) recursively at leaf level. Removed leaves must be covered by a
+registered `REMOVE_MIGRATIONS` entry or rename `from` that equals the leaf or is
+a parent prefix; a `config_version` change requires both a change to
+`src/config-migrations.ts` and at least one upgrade fixture change. Changed
+scalar and array defaults are printed informationally. The gate is read-only
+and offline, supports `--report` and `--help`, and is wired into the fast gate
+suite with the AGENTS table regenerated from the manifest.
+
 ### D-202: Keep Stricter Safety Intent on Startup Fallback (REQ-113, REQ-145; 2026-12-17)
 
 A broken user layer previously fell back to pure shipped defaults, silently

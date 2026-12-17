@@ -61,6 +61,7 @@
     "check-shipped-kb-empty": "npx tsx scripts/check-shipped-kb-empty.ts",
     "check-third-party-register": "npx tsx scripts/check-third-party-register.ts",
     "check-config-schema": "npx tsx scripts/check-config-schema.ts",
+    "check-config-compat": "npx tsx scripts/check-config-compat.ts",
     "validate-report": "npx tsx scripts/validate-report.ts",
     "check-report-fixtures": "npx tsx scripts/check-report-fixtures.ts",
     "check-script-discipline": "npx tsx scripts/check-script-discipline.ts",

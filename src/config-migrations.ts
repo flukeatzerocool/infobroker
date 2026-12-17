@@ -1,4 +1,4 @@
-// @implements REQ-105
+// @implements REQ-105 REQ-147
 // User-configuration-layer migration (REQ-105). Detects entries in the user
 // layer that no longer match the shipped schema and relocates registered legacy
 // keys, without ever discarding entries the current schema does not recognize.

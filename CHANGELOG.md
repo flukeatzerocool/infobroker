@@ -2,6 +2,10 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Added `check-config-compat`: a read-only gate that fails incompatible
+  removals and unpaired configuration schema bumps while reporting changed
+  defaults informationally. (REQ-147)
+
 - Startup recovery now uses a conservative safe fallback that preserves valid
   stricter content-policy mode, lower threshold, blocklist, and pattern
   settings from an invalid user layer without enabling private-network fetching
