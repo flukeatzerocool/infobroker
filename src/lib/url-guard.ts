@@ -207,6 +207,7 @@ export async function fetchFollowRedirects(
   userAgent = USER_AGENT,
   resolver: Resolver = defaultResolver,
   signal?: AbortSignal,
+  maxBytes?: number,
 ): Promise<string> {
   await assertPublicUrlResolved(url, allowPrivate, resolver);
   let current = url;
@@ -225,8 +226,9 @@ export async function fetchFollowRedirects(
       continue;
     }
     if (!resp.ok) throw new HttpStatusError(`HTTP ${resp.status}`, resp.status);
-    // REQ-137: the final hop is read under the same byte cap as a provider call.
-    return (await readTextCapped(resp, responseByteCap())).text;
+    // REQ-137: the final hop is read under the provided cap, or the same byte
+    // cap as a provider call when the caller does not narrow it.
+    return (await readTextCapped(resp, maxBytes ?? responseByteCap())).text;
   }
   throw new Error(`Too many redirects for ${url}`);
 }

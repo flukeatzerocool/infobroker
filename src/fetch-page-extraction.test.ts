@@ -9,7 +9,7 @@
 // loopback page stub, so the no-match metadata, the plain/raw envelope, the
 // publication/modification split, and the crawl/extract truncation are measured
 // on the real handler rather than on a copy of it.
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createServer } from "node:http";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +20,12 @@ import {
   type StubProvider,
 } from "./lib/stub-provider.js";
 import { startMcpServer, type McpServer } from "./lib/mcp-stdio.js";
-import { renderersForUrl } from "./fetch-handler.js";
+import {
+  DATE_DETECTION_TIMEOUT_MS,
+  DATE_METADATA_MAX_BYTES,
+  detectPageDate,
+  renderersForUrl,
+} from "./fetch-handler.js";
 
 interface ToolResult {
   content: Array<{ type: string; text: string }>;
@@ -274,6 +279,212 @@ describe("metadata date after a HEAD redirect (F-R4-C-6 / REQ-021c date-determin
       const { envelope } = await fetchPage({ url: `http://127.0.0.1:${port}/start`, detect_date: true });
       expect(envelope.last_updated).toBe("2025-07-09");
       expect(envelope.date_source).toBe("meta");
+    } finally {
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
+  });
+});
+
+describe("date detection overlap and bounds (REQ-021c)", () => {
+  test("starts HEAD and metadata GET concurrently and prefers header evidence", async () => {
+    let headStarted = false;
+    let getStarted = false;
+    let release!: () => void;
+    const bothStarted = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetchMock = vi.fn(async (_input: unknown, init?: { method?: string }) => {
+      const method = init?.method ?? "GET";
+      if (method === "HEAD") {
+        headStarted = true;
+        if (getStarted) release();
+        await bothStarted;
+        return new Response(null, {
+          status: 200,
+          headers: { "last-modified": "Wed, 12 Mar 2025 10:00:00 GMT" },
+        });
+      }
+      getStarted = true;
+      if (headStarted) release();
+      await bothStarted;
+      return new Response(
+        '<html><head><meta property="og:updated_time" content="2025-07-09T08:00:00Z"></head><body></body></html>',
+        { status: 200, headers: { "content-type": "text/html" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const detected = await detectPageDate("http://127.0.0.1:9/page", true);
+      expect(detected).toMatchObject({ date: "2025-03-12", kind: "modified" });
+      expect(headStarted && getStarted).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("falls back to document metadata across a redirect", async () => {
+    const fetchMock = vi.fn(async (input: unknown, init?: { method?: string }) => {
+      const method = init?.method ?? "GET";
+      const url = String(input);
+      if (method === "HEAD") return new Response(null, { status: 302, headers: { location: "/article" } });
+      if (url.endsWith("/page")) {
+        return new Response(null, { status: 302, headers: { location: "/article" } });
+      }
+      return new Response(
+        '<html><head><meta property="og:updated_time" content="2025-07-09T08:00:00Z"></head><body></body></html>',
+        { status: 200, headers: { "content-type": "text/html" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const detected = await detectPageDate("http://127.0.0.1:9/page", true);
+      expect(detected).toMatchObject({ date: "2025-07-09", source: "meta", kind: "modified" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("caps the metadata read at DATE_METADATA_MAX_BYTES", async () => {
+    expect(DATE_METADATA_MAX_BYTES).toBe(200_000);
+    let pulled = 0;
+    const total = 300_000;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulled >= total) {
+          controller.close();
+          return;
+        }
+        const size = Math.min(1000, total - pulled);
+        const chunk = new Uint8Array(size);
+        if (pulled === 0) {
+          const head = '<html><head><meta property="og:updated_time" content="2025-07-09T08:00:00Z"></head><body>';
+          chunk.set(Buffer.from(head.slice(0, size)), 0);
+        } else {
+          chunk.fill(65);
+        }
+        pulled += size;
+        controller.enqueue(chunk);
+      },
+    });
+    const fetchMock = vi.fn(async (_input: unknown, init?: { method?: string }) => {
+      if ((init?.method ?? "GET") === "HEAD") return new Response(null, { status: 200 });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/html" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const detected = await detectPageDate("http://127.0.0.1:9/page", true);
+      expect(detected).toMatchObject({ date: "2025-07-09", source: "meta" });
+      expect(pulled).toBeLessThanOrEqual(DATE_METADATA_MAX_BYTES + 3000);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("bounds a hanging target with the shared five-second signal", async () => {
+    expect(DATE_DETECTION_TIMEOUT_MS).toBe(5000);
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    const timeoutSpy = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation((ms: number) => original(Math.min(ms, 30)));
+    const fetchMock = vi.fn(
+      (_input: unknown, init?: { signal?: AbortSignal }) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const started = Date.now();
+      const detected = await detectPageDate("http://127.0.0.1:9/hang", true);
+      expect(detected).toBeUndefined();
+      expect(timeoutSpy).toHaveBeenCalledWith(5000);
+      expect(Date.now() - started).toBeLessThan(1000);
+    } finally {
+      timeoutSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("starts date detection concurrently with the renderer fetch", async () => {
+    let arrived = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let twoArrived!: () => void;
+    const two = new Promise<void>((resolve) => {
+      twoArrived = resolve;
+    });
+    const http = createServer(async (req, res) => {
+      arrived++;
+      if (arrived >= 2) twoArrived();
+      await gate;
+      if (req.method === "HEAD") {
+        res.writeHead(200, { "last-modified": "Wed, 12 Mar 2025 10:00:00 GMT" });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end("<html><body><p>Overlapped page content.</p></body></html>");
+    });
+    await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
+    const address = http.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    try {
+      const pending = fetchPage({
+        url: `http://127.0.0.1:${port}/overlap`,
+        renderer: "native_fetch",
+        detect_date: true,
+      });
+      const overlapped = await Promise.race([
+        two.then(() => true),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 250)),
+      ]);
+      release();
+      const { envelope } = await pending;
+      expect(overlapped).toBe(true);
+      expect(arrived).toBeGreaterThanOrEqual(2);
+      expect(envelope.last_updated).toBe("2025-03-12");
+    } finally {
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    }
+  });
+
+  test("cancels hanging date detection when the renderer yields an error page", async () => {
+    let headClosed!: () => void;
+    const closed = new Promise<void>((resolve) => {
+      headClosed = resolve;
+    });
+    const http = createServer((req, res) => {
+      if (req.method === "HEAD") {
+        req.on("close", () => headClosed());
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end("Target URL returned error 404");
+    });
+    await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
+    const address = http.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    try {
+      const started = Date.now();
+      const response = await server.call("tools/call", {
+        name: "infobroker_fetch_page",
+        arguments: {
+          url: `http://127.0.0.1:${port}/refuse`,
+          renderer: "native_fetch",
+          detect_date: true,
+        },
+      });
+      const text = (response.result as ToolResult).content[0]?.text ?? "";
+      expect(text.startsWith("[ERROR] ")).toBe(true);
+      expect(Date.now() - started).toBeLessThan(1000);
+      const cancelled = await Promise.race([
+        closed.then(() => true),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 500)),
+      ]);
+      expect(cancelled).toBe(true);
     } finally {
       await new Promise<void>((resolve) => http.close(() => resolve()));
     }

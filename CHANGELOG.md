@@ -2,6 +2,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- `fetch_page` now starts date detection concurrently with the renderer fetch,
+  runs the header HEAD and metadata GET concurrently under the shared 5-second
+  signal, caps the metadata read at 200 KB, and cancels date detection on fetch
+  failure or content refusal while preserving date evidence fields.
+  (REQ-021c)
+
 - Knowledge-base maintenance expiry cleanup now keeps the live lexical
   prefilter assigned and schedules a background compaction only after a large
   removal, preserving exact search parity while avoiding full rebuilds on small

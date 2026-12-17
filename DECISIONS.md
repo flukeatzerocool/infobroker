@@ -2,6 +2,19 @@
 
 ## Active Decisions
 
+### D-193: Overlap and Bound Fetch Date Detection (REQ-021c; 2026-12-17)
+
+`fetch_page` used to wait for the renderer fetch and only then run date
+detection, and date detection read the metadata page under the 20 MB provider
+cap after a serial HEAD wait. `fetchFollowRedirects` now accepts an optional
+byte cap, `detectPageDate` runs the HEAD request and the redirect-following
+metadata GET concurrently under the shared 5-second signal while reading at
+most 200,000 metadata bytes, and prefers header evidence over document
+metadata. The ordinary renderer fetch starts date detection concurrently and
+cancels it through an abort controller on fetch failure, error-page content, or
+content-policy refusal; crawl and extract local extraction keep their no-extra
+request path.
+
 ### D-192: Keep the Lexical Prefilter Warm Across Maintenance Removals (REQ-108, REQ-060a; 2026-12-17)
 
 Maintenance expiry cleanup used to invalidate and rebuild the whole prefilter

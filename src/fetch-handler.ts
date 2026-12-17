@@ -476,6 +476,10 @@ export async function doFetchPage(
 
   let fetched: Awaited<ReturnType<typeof fetchPageContent>>;
   const failures: FetchFailure[] = [];
+  const dateController = effectiveDetectDate ? new AbortController() : null;
+  const datePromise = effectiveDetectDate
+    ? detectPageDate(url, allowPrivate, dateController?.signal)
+    : null;
   try {
     fetched = await fetchPageContent(
       url,
@@ -487,6 +491,7 @@ export async function doFetchPage(
       recordAttemptEntry
     );
   } catch (e) {
+    dateController?.abort();
     if (e instanceof UnresolvableHostError) {
       audit("network_target_unresolved", url);
       return `[ERROR] ${json(err("none", "network_error", sanitizeErrorMessage(e.message), e.retryable ? "The resolver failed temporarily; retry shortly" : "Check the URL host for a typo, then retry"))}`;
@@ -498,6 +503,7 @@ export async function doFetchPage(
     throw e;
   }
   if (fetched === null) {
+    dateController?.abort();
     // REQ-021h: a DOI/snapshot fallback is only meaningful for the ordinary
     // page/question path; crawl and structured-extraction keep their contract.
     const fallback =
@@ -641,6 +647,7 @@ export async function doFetchPage(
   // REQ-021g/REQ-021h: a reader body that is an upstream error page is not the
   // requested resource. It is never cached, and the caller gets a fetch error.
   if (!shouldAutoIndex(content)) {
+    dateController?.abort();
     return `[ERROR] ${json(err(slug, "fetch_error_page", `The page at ${url} returned an error page instead of content`, "Retry later, or use a different source for this URL", {
       ...(attempts.length > 0 ? { attempts } : {}),
     }))}`;
@@ -651,13 +658,14 @@ export async function doFetchPage(
   const policy = await checkContent(content, url);
   const disp = disposition(policy.flagged);
   if (disp === "refuse") {
+    dateController?.abort();
     return `[ERROR] ${json(err("none", "content_policy_flagged", `Content at ${url} was refused by the content policy (${policy.reason})`, "Configure the content policy or retry with a different source", {
       ...(attempts.length > 0 ? { attempts } : {}),
     }))}`;
   }
   const policyNote = policyMeta(policy.flagged ? 1 : 0, policyMode());
 
-  const pageDate = effectiveDetectDate ? await detectPageDate(url, allowPrivate) : undefined;
+  const pageDate = datePromise ? await datePromise : undefined;
   // REQ-021c: a modification timestamp answers "when was this last updated"; a
   // publication timestamp does not, so it is reported as `published_date`
   // instead of being relabelled (F-R4-C-2).
@@ -737,46 +745,55 @@ export async function doFetchPage(
 // cannot turn date evidence into a multi-minute response.
 export const DATE_DETECTION_TIMEOUT_MS = 5000;
 
-export async function detectPageDate(url: string, allowPrivate: boolean): Promise<{ date: string; source: string; confidence: string; kind: "modified" | "published" } | undefined> {
-  const signal = AbortSignal.timeout(DATE_DETECTION_TIMEOUT_MS);
+export const DATE_METADATA_MAX_BYTES = 200_000;
+
+export async function detectPageDate(
+  url: string,
+  allowPrivate: boolean,
+  externalSignal?: AbortSignal,
+): Promise<{ date: string; source: string; confidence: string; kind: "modified" | "published" } | undefined> {
+  const timeoutSignal = AbortSignal.timeout(DATE_DETECTION_TIMEOUT_MS);
+  const signal = externalSignal
+    ? AbortSignal.any([timeoutSignal, externalSignal])
+    : timeoutSignal;
   try {
     // REQ-021a: the date-detection requests also resolve the target so a
     // rebinding hostname cannot reach a private address via this path.
     await assertPublicUrlResolved(url, allowPrivate);
     if (signal.aborted) return undefined;
-    const head = await infobrokerFetch(url, {
-      method: "HEAD",
-      redirect: "manual",
-      providerSlug: "native_fetch",
-      signal,
-    });
-    const headerData: Record<string, string | string[] | undefined> = {};
-    head.headers.forEach((v, k) => {
-      headerData[k] = v;
-    });
-    let detected = detectDocumentDate("", headerData);
-    if (detected) return detected;
-
+    const headPromise = (async () => {
+      const head = await infobrokerFetch(url, {
+        method: "HEAD",
+        redirect: "manual",
+        providerSlug: "native_fetch",
+        signal,
+      });
+      const headerData: Record<string, string | string[] | undefined> = {};
+      head.headers.forEach((v, k) => {
+        headerData[k] = v;
+      });
+      return detectDocumentDate("", headerData);
+    })().catch(() => undefined);
     // F-R4-C-6: a manual-redirect HEAD answers 3xx with no body, so the metadata
     // read must follow the redirect chain rather than be skipped. The walk
-    // re-applies the SSRF guard at each hop and is bounded by the configured
-    // cap, so document metadata is reachable for redirected pages without
-    // opening an unguarded hop.
-    if (signal.aborted) return undefined;
-    const html = (
-      await fetchFollowRedirects(
-        url,
-        allowPrivate,
-        fetch,
-        getConfig().output.max_redirect_hops,
-        undefined,
-        undefined,
-        signal,
-      )
-    ).slice(0, 200000);
-    detected = detectDocumentDate(html);
-    if (detected) return detected;
-    return undefined;
+    // re-applies the SSRF guard at each hop, is bounded by the configured hop
+    // cap, and reads at most the metadata prefix rather than the whole page.
+    const metadataPromise = fetchFollowRedirects(
+      url,
+      allowPrivate,
+      fetch,
+      getConfig().output.max_redirect_hops,
+      undefined,
+      undefined,
+      signal,
+      DATE_METADATA_MAX_BYTES,
+    )
+      .then((html) => detectDocumentDate(html))
+      .catch(() => undefined);
+    const [headResult, metadataResult] = await Promise.all([headPromise, metadataPromise]);
+    // Header evidence is authoritative when present; document metadata is the
+    // fallback. Both requests ran concurrently under the shared 5s signal.
+    return headResult ?? metadataResult ?? undefined;
   } catch {
     // An unreachable, refused, aborted, or non-HTML target leaves the date undetermined.
     return undefined;
