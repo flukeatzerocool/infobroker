@@ -38,13 +38,18 @@ export function classifyProviderError(error: unknown): CircuitErrorClass {
     error !== null && typeof error === "object"
       ? (error as { name?: unknown }).name
       : undefined;
-  if (error instanceof RetryableError && error.status === 429) return "rate_limit";
-  if (status === 401 || status === 403) return "auth";
+  if (error instanceof RetryableError && (error.status === 429 || error.status === 403)) {
+    return "rate_limit";
+  }
+  if (status === 403 || status === 429) return "rate_limit";
+  if (status === 401) return "auth";
   if (error instanceof BotChallengeError) return "captcha";
   if (error instanceof ParseError) return "parse";
-  if (error instanceof TimeoutError || name === "TimeoutError") return "timeout";
-  if (status === 408) return "timeout";
+  if (error instanceof TimeoutError || name === "TimeoutError" || status === 408) {
+    return "timeout";
+  }
   if (typeof status === "number" && status >= 500) return "server";
+  if (typeof status === "number" && status >= 400 && status < 500) return "client";
   return "timeout";
 }
 

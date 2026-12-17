@@ -6,6 +6,7 @@ import { searchCitations, type Searcher } from "./cite.js";
 import type { SearchResult } from "./types.js";
 import { ParseError, RetryableError } from "./retry.js";
 import { throttle } from "./rate-limiter.js";
+import { markCooldown } from "./cooldown.js";
 import { TimeoutError } from "./lib/timeout.js";
 import {
   bumpFailureStreak,
@@ -550,6 +551,19 @@ describe("credential eligibility and per-attempt throttling (REQ-104, REQ-030)",
     ]);
     expect(report.citations.map((c) => c.title)).toEqual(["A", "B"]);
     expect(report.attempts.map((a) => a.provider)).toEqual(["a", "b"]);
+  });
+
+  it("uses the shared default policy when config lacks output.circuit", async () => {
+    resetProviderHistoryForTests();
+    vi.mocked(markCooldown).mockClear();
+    Object.assign(h.config.providers.a, { retry_count: 0 });
+    const failing = async () => {
+      throw new ParseError("bad json");
+    };
+    await searchCitations("q", 8, { chain: ["a"], searchers: { a: failing } });
+    expect(vi.mocked(markCooldown)).not.toHaveBeenCalled();
+    await searchCitations("q", 8, { chain: ["a"], searchers: { a: failing } });
+    expect(vi.mocked(markCooldown)).toHaveBeenCalledWith("a", 900_000);
   });
 
   it("records provider success history on citation success paths", async () => {

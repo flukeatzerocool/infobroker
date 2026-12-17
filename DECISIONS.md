@@ -2,6 +2,20 @@
 
 ## Active Decisions
 
+### D-190: Soften Parse Benching and Classify Client Failures (REQ-038, REQ-038a; 2026-12-17)
+
+Parse failures no longer bench a provider for six hours on the first failure:
+the shipped policy benches parse after two consecutive failures for 15 minutes
+(`parse_after_failures: 2`, `parse_bench_ms: 900000`), with the new threshold
+optional in user circuit blocks and defaulting when absent. Error
+classification now maps 403 to the rate-limit/WAF ladder and 401 to the auth
+ladder, keeps 408/network/no-status failures on timeout and 5xx on server, and
+adds a non-benching `client` class for other numeric 4xx responses (such as a
+target page's 404); invalid-input and parse-classified errors keep their
+existing classification. All four provider-using tools (search, citations,
+corroboration, fetch) pass `useDefaultPolicy: true` so a config without an
+`output.circuit` block still follows the shared default policy.
+
 ### D-189: Expose the Timeout-Retry Opt-In in Configuration (REQ-032; 2026-12-17)
 
 `retryWithBackoff` already accepted `retry_on_timeout`, but the shipped config

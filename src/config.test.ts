@@ -1542,6 +1542,13 @@ describe("circuit, quality and reserve validation (REQ-037, REQ-040)", () => {
     expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, server_after_failures: 0 }))).toContain("server_after_failures");
   });
 
+  it("validates parse_after_failures as an optional integer of at least 1", () => {
+    expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, parse_after_failures: 0 }))).toContain("parse_after_failures");
+    expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, parse_after_failures: 1.5 }))).toContain("parse_after_failures");
+    expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, parse_after_failures: 2 }))).toBe("");
+    expect(errorsOf(withCircuit(VALID_CIRCUIT))).toBe("");
+  });
+
   it("rejects a zero fusion ceiling", () => {
     const cfg = structuredClone(BASE);
     cfg.quality = { max_latency_ms: 0 };

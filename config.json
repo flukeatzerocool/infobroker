@@ -616,7 +616,8 @@
       ],
       "server_after_failures": 3,
       "server_bench_ms": 30000,
-      "parse_bench_ms": 21600000,
+      "parse_after_failures": 2,
+      "parse_bench_ms": 900000,
       "jitter_ratio": 0.2
     }
   },

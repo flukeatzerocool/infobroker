@@ -254,6 +254,7 @@ export interface Config {
       auth_bench_ms: number[];
       server_after_failures: number;
       server_bench_ms: number;
+      parse_after_failures?: number;
       parse_bench_ms: number;
       jitter_ratio: number;
     };

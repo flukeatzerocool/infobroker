@@ -27,6 +27,23 @@ describe("circuit policy (REQ-038/REQ-038a)", () => {
     expect(decideCircuit("timeout", 3, 0).bench_ms).toBe(DEFAULT_CIRCUIT_POLICY.server_bench_ms);
   });
 
+  it("benches parse only after the configured streak", () => {
+    expect(DEFAULT_CIRCUIT_POLICY.parse_bench_ms).toBe(900_000);
+    expect(decideCircuit("parse", 1, 0)).toEqual({ action: "none", error_class: "parse" });
+    expect(decideCircuit("parse", 2, 0)).toEqual({
+      action: "bench",
+      bench_ms: 900_000,
+      error_class: "parse",
+    });
+    expect(
+      decideCircuit("parse", 2, 0, { ...DEFAULT_CIRCUIT_POLICY, parse_after_failures: 3 }).action,
+    ).toBe("none");
+    expect(
+      decideCircuit("parse", 3, 0, { ...DEFAULT_CIRCUIT_POLICY, parse_after_failures: 3 }).bench_ms,
+    ).toBe(900_000);
+    expect(decideCircuit("client", 4, 0)).toEqual({ action: "none", error_class: "client" });
+  });
+
   it("demotes an empty answer without benching it", () => {
     expect(decideCircuit("empty", 0, 0).action).toBe("yield");
   });

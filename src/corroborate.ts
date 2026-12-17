@@ -1134,7 +1134,7 @@ export async function corroborate(
                   };
                 } catch (e) {
                   recordProviderError(slug, e instanceof Error ? e.message : String(e));
-                  recordProviderFailure(slug, e, config);
+                  recordProviderFailure(slug, e, config, { useDefaultPolicy: true });
                   return {
                     slug,
                     results: null,
@@ -1219,7 +1219,7 @@ export async function corroborate(
             return { slug, results };
           } catch (e) {
             recordProviderError(slug, e instanceof Error ? e.message : String(e));
-            recordProviderFailure(slug, e, config);
+            recordProviderFailure(slug, e, config, { useDefaultPolicy: true });
             attemptSink.record(
               withScope(
                 { ...classifyAttemptError(e, slug), ms: Date.now() - attemptStarted },

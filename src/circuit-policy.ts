@@ -10,6 +10,7 @@ export type CircuitErrorClass =
   | "timeout"
   | "server"
   | "parse"
+  | "client"
   | "empty";
 
 export interface CircuitPolicyConfig {
@@ -21,7 +22,9 @@ export interface CircuitPolicyConfig {
   server_after_failures: number;
   /** Bench for a timeout/5xx failure once the streak threshold is met. */
   server_bench_ms: number;
-  /** Bench for a parse failure. */
+  /** Consecutive parse failures before the provider is benched. */
+  parse_after_failures: number;
+  /** Bench for a parse failure once the streak threshold is met. */
   parse_bench_ms: number;
   /** Fraction of the bench added or subtracted as jitter (0..1). */
   jitter_ratio: number;
@@ -32,7 +35,8 @@ export const DEFAULT_CIRCUIT_POLICY: CircuitPolicyConfig = {
   auth_bench_ms: [3_600_000, 21_600_000, 86_400_000],
   server_after_failures: 3,
   server_bench_ms: 30_000,
-  parse_bench_ms: 21_600_000,
+  parse_after_failures: 2,
+  parse_bench_ms: 900_000,
   jitter_ratio: 0.2,
 };
 
@@ -68,7 +72,13 @@ export function decideCircuit(
       }
       return { action: "none", error_class: errorClass };
     case "parse":
-      return { action: "bench", bench_ms: config.parse_bench_ms, error_class: errorClass };
+      if (consecutiveFailures >= config.parse_after_failures) {
+        return { action: "bench", bench_ms: config.parse_bench_ms, error_class: errorClass };
+      }
+      return { action: "none", error_class: errorClass };
+    case "client":
+      // A target 4xx response describes the resource, not a broken provider.
+      return { action: "none", error_class: errorClass };
     case "empty":
       // An empty result set is a yield demotion: the provider is not broken,
       // it just answered nothing, so it moves back without a cooldown.

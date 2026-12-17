@@ -276,7 +276,7 @@ export async function searchCitations(
         const ms = Date.now() - attemptStarted;
         const message = sanitizeErrorMessage(e instanceof Error ? e.message : String(e));
         recordProviderError(slug, message);
-        recordProviderFailure(slug, e, config);
+        recordProviderFailure(slug, e, config, { useDefaultPolicy: true });
         statuses[index] = {
           slug,
           status: "error",

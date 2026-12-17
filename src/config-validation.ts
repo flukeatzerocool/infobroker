@@ -637,6 +637,14 @@ export function validateOutputCircuit(config: Config, errors: string[]): void {
       if (!isFiniteNumber(circuit.server_after_failures) || circuit.server_after_failures < 1) {
         errors.push("output.circuit.server_after_failures must be a number of at least 1");
       }
+      if (
+        circuit.parse_after_failures !== undefined &&
+        (!isFiniteNumber(circuit.parse_after_failures) ||
+          !Number.isInteger(circuit.parse_after_failures) ||
+          circuit.parse_after_failures < 1)
+      ) {
+        errors.push("output.circuit.parse_after_failures must be an integer of at least 1");
+      }
       for (const key of ["server_bench_ms", "parse_bench_ms"] as const) {
         if (!isFiniteNumber(circuit[key]) || circuit[key] <= 0) {
           errors.push(`output.circuit.${key} must be a positive number`);

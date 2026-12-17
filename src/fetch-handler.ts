@@ -944,7 +944,7 @@ async function runFetchAttempts(
         failure.kind === "anti_bot" ||
         failure.status === undefined ||
         failure.status >= 500;
-      if (providerAttributable) recordProviderFailure(slug, e, config);
+      if (providerAttributable) recordProviderFailure(slug, e, config, { useDefaultPolicy: true });
       sessionStats.recordAttempt(slug, "error", failure.kind);
       recordAttempt(slug, "error", start > 0 ? Date.now() - start : 0, failure.kind);
       return null;

@@ -2,6 +2,13 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Resilience defaults now bench parse failures for 15 minutes after two
+  consecutive failures (`parse_after_failures` configurable), classify 403 on
+  the rate-limit ladder and 401 on the auth ladder, treat other numeric 4xx
+  responses as non-benching client failures, and apply the shared default
+  circuit policy consistently in search, citations, corroboration, and fetch
+  when config omits `output.circuit`. (REQ-038, REQ-038a)
+
 - Provider configuration now exposes the `retry_on_timeout` opt-in (shipped
   `defaults.retry_on_timeout: false`), validated as a boolean, inheritable via
   defaults, and patchable per provider; old layers without the key load with the
