@@ -151,7 +151,7 @@ describe("configuration overlay", () => {
       dispatch: { general_web: ["searxng"] },
     });
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('"general_web"')
+      expect.stringContaining('"dispatch.general_web"')
     );
     warn.mockRestore();
   });

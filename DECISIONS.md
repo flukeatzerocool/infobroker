@@ -2,6 +2,18 @@
 
 ## Active Decisions
 
+### D-199: Report Effective Override Provenance with Redaction and Bounds (REQ-142a; 2026-12-17)
+
+The effective merge now tracks the full dot path of every wholesale array
+replacement and emits a bounded informational notice so a user-layer array
+override cannot hide the fact that shipped updates will not apply. The
+override report lists each user-layer leaf with its effective and shipped
+values and whether it masks a changed default; credential-like path segments
+are redacted, home and repository paths are scrubbed, and the list is capped at
+50 with a truncated count. The full report is exposed only through
+`inspect_providers` action `spec`; state health carries counts and at most 20
+paths without values.
+
 ### D-198: Keep the Shipped-Default Baseline Outside the Repository as Hashes (REQ-142; 2026-12-17)
 
 To tell a changed shipped default apart from a local override without storing

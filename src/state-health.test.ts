@@ -245,3 +245,40 @@ describe("override shadow notices (REQ-142)", () => {
     expect(codes).toContain("config_override_shadowed");
   });
 });
+
+describe("array replacement notice and effective override counts (REQ-142a)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "ib-array-"));
+    process.env["INFOBROKER_STATE_DIR"] = join(dir, "state");
+    const base = JSON.parse(JSON.stringify(BASE));
+    writeFileSync(join(dir, "config.json"), JSON.stringify(base));
+    writeFileSync(
+      join(dir, "config.local.json"),
+      JSON.stringify({ dispatch: { general_web: ["duckduckgo"] }, output: { max_chars: 40000 } })
+    );
+    process.env["INFOBROKER_CONFIG"] = join(dir, "config.json");
+    process.env["INFOBROKER_CONFIG_LOCAL"] = join(dir, "config.local.json");
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    delete process.env["INFOBROKER_CONFIG"];
+    delete process.env["INFOBROKER_CONFIG_LOCAL"];
+    delete process.env["INFOBROKER_STATE_DIR"];
+    vi.resetModules();
+  });
+
+  it("reports a nested array replacement by full dot path and counts overrides", async () => {
+    vi.resetModules();
+    const config = await import("./config.js");
+    config.loadConfig();
+    expect(config.getConfigArrayReplacements()).toContain("dispatch.general_web");
+    const health = await import("./state-health.js");
+    const notices = health.collectNotices();
+    const arrayNotice = notices.find((n) => n.code === "config_override_array");
+    expect(arrayNotice?.message).toContain("dispatch.general_web");
+    const state = health.computeStateHealth();
+    expect(state.config.effective_override_count).toBeGreaterThan(0);
+    expect(state.config.effective_override_paths).toContain("output.max_chars");
+  });
+});

@@ -1,4 +1,4 @@
-// @implements REQ-010 REQ-011 REQ-013 REQ-014 REQ-015 REQ-026a REQ-037 REQ-040 REQ-042 REQ-043 REQ-067 REQ-074 REQ-084 REQ-105 REQ-113 REQ-146
+// @implements REQ-010 REQ-011 REQ-013 REQ-014 REQ-015 REQ-026a REQ-037 REQ-040 REQ-042 REQ-043 REQ-067 REQ-074 REQ-084 REQ-105 REQ-113 REQ-142 REQ-142a REQ-146
 import { readFileSync, existsSync, copyFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
@@ -14,7 +14,12 @@ import { hasUsableKeyForEnv, poolKeysForEnv } from "./key-pool.js";
 import { configureCircuit } from "./cooldown.js";
 import { DEFAULT_CIRCUIT_POLICY } from "./circuit-policy.js";
 import { isPlainObject, validateConfig } from "./config-validation.js";
-import { observeShippedConfig, type ShippedConfigChanges } from "./config-diagnostics.js";
+import {
+  observeShippedConfig,
+  effectiveOverrideReport,
+  type ShippedConfigChanges,
+  type EffectiveOverrideReport,
+} from "./config-diagnostics.js";
 
 export { validateConfig };
 
@@ -42,6 +47,9 @@ export interface StartupMigration {
 let startupConfigIssue: StartupConfigIssue | null = null;
 let startupMigration: StartupMigration | null = null;
 let shippedConfigChanges: ShippedConfigChanges = { changedPaths: [], maskedChanges: [], entries: [] };
+let configArrayReplacements: string[] = [];
+let retainedShippedConfig: Config | null = null;
+let retainedUserConfigLayer: Record<string, unknown> | null = null;
 
 export function getStartupConfigIssue(): StartupConfigIssue | null {
   return startupConfigIssue;
@@ -54,6 +62,22 @@ export function getStartupMigration(): StartupMigration | null {
 /** REQ-142: shipped-default changes observed at the last effective load. */
 export function getShippedConfigChanges(): ShippedConfigChanges {
   return shippedConfigChanges;
+}
+
+/** REQ-142a: array-replacement paths collected from the last effective load. */
+export function getConfigArrayReplacements(): string[] {
+  return [...new Set(configArrayReplacements)];
+}
+
+/** REQ-142a: effective override report for the last effective load. */
+export function getEffectiveOverrideReport(): EffectiveOverrideReport {
+  const merged = cachedConfig ?? getConfig();
+  return effectiveOverrideReport(
+    merged,
+    retainedShippedConfig,
+    retainedUserConfigLayer,
+    shippedConfigChanges.changedPaths
+  );
 }
 
 function packageRoot(): string {
@@ -88,26 +112,34 @@ export function getUserConfigPath(): string | undefined {
   return join(userConfigDir(), "infobroker", "config.local.json");
 }
 
+interface MergeOptions {
+  path?: string;
+  onArrayReplace?: (path: string) => void;
+}
+
 // Deep-merge a user object over a shipped default object. Leaf values in the
 // user layer replace the shipped values; arrays are replaced wholesale.
-function mergeLayer<T>(base: T, overlay: unknown): T {
+function mergeLayer<T>(base: T, overlay: unknown, options: MergeOptions = {}): T {
   if (!isPlainObject(base) || !isPlainObject(overlay)) {
     return (overlay === undefined ? base : overlay) as T;
   }
+  const prefix = options.path ?? "";
   const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
   for (const [key, value] of Object.entries(overlay)) {
     if (value === undefined) continue;
+    const fullPath = prefix ? `${prefix}.${key}` : key;
     if (isPlainObject(value) && isPlainObject(out[key])) {
-      out[key] = mergeLayer(out[key], value);
+      out[key] = mergeLayer(out[key], value, { ...options, path: fullPath });
     } else if (Array.isArray(value) && Array.isArray(out[key])) {
       // Arrays are replaced wholesale (per REQ-010/DECISIONS.md). Warn when a
       // user overlay replaces a non-empty shipped array so the takeover is not
       // silent — an update to the shipped array will not reach this key.
       if (out[key].length > 0 && !sameArray(out[key], value)) {
         console.warn(
-          `[infobroker] config overlay replaces shipped array "${key}" wholesale (shipped ${out[key].length} → user ${value.length}). Updates to the shipped default for this key will not apply.`
+          `[infobroker] config overlay replaces shipped array "${fullPath}" wholesale (shipped ${out[key].length} → user ${value.length}). Updates to the shipped default for this key will not apply.`
         );
       }
+      options.onArrayReplace?.(fullPath);
       out[key] = value;
     } else {
       out[key] = value;
@@ -140,7 +172,9 @@ function readUserLayerFile(userPath: string): { bytes: Buffer; layer: Record<str
 }
 
 function loadConfigFromDisk(recoverUserLayer = false): Config {
+  configArrayReplacements = [];
   const base = readJson(getConfigPath()) as Config;
+  retainedShippedConfig = structuredClone(base);
   shippedTopLevel = Object.keys(base as unknown as Record<string, unknown>);
   startupConfigIssue = null;
   startupMigration = null;
@@ -209,8 +243,11 @@ function loadConfigFromDisk(recoverUserLayer = false): Config {
     }
   }
 
+  retainedUserConfigLayer = userConfigLayer ? structuredClone(userConfigLayer) : null;
   const merged = userConfigLayer
-    ? mergeLayer(base, userConfigLayer)
+    ? mergeLayer(base, userConfigLayer, {
+        onArrayReplace: (path) => configArrayReplacements.push(path),
+      })
     : base;
   const result = applyDefaults(merged);
   warnOnConfigDrift();

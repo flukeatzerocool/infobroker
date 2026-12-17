@@ -2,6 +2,10 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Added effective configuration provenance and array-replacement notices with
+  redaction, home/repo path scrubbing, a 50-entry exposed bound, and bounded
+  state-health counts and paths. (REQ-142a)
+
 - Added owner-only hash-only shipped-config baselines and masked-override
   diagnostics: state health reports changed shipped defaults hidden by user
   overrides and emits a bounded `config_override_shadowed` notice. (REQ-142)

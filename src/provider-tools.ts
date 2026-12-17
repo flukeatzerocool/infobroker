@@ -1,8 +1,8 @@
-// @implements REQ-024 REQ-024a REQ-024b REQ-024c REQ-036 REQ-081 REQ-104 REQ-105 REQ-111 REQ-111a REQ-111b REQ-113
+// @implements REQ-024 REQ-024a REQ-024b REQ-024c REQ-036 REQ-081 REQ-104 REQ-105 REQ-111 REQ-111a REQ-111b REQ-113 REQ-142a
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { join } from "node:path";
 import { tmpdir, homedir } from "node:os";
-import { getConfig, providerUsable, isOperational, classifyCredential } from "./config.js";
+import { getConfig, providerUsable, isOperational, classifyCredential, getEffectiveOverrideReport } from "./config.js";
 import { checkQuota, getQuotaStatePath } from "./quota.js";
 import { resolveProvider } from "./providers/index.js";
 import { inCooldown, cooldownRemainingMs, activeCooldowns, circuitState, resetCircuit } from "./cooldown.js";
@@ -228,6 +228,7 @@ export async function doProviderHealth(providerSlug: string): Promise<string> {
 
 export function doSpecHealth(ctx: SpecHealthContext): string {
   const config = getConfig();
+  const effective = getEffectiveOverrideReport();
   // REQ-024c: provider counts exclude inline renderer fallbacks (REQ-024a), and
   // distinguish enabled providers from those whose assessed status is active.
   const providers = Object.entries(config.providers).filter(([slug]) => slug !== "native_fetch");
@@ -278,6 +279,9 @@ export function doSpecHealth(ctx: SpecHealthContext): string {
             : config.kb.storage_path)
         : undefined,
       truncation_dir: join(tmpdir(), "infobroker"),
+      config_effective: effective.overrides.slice(0, 50),
+      config_effective_total: effective.total,
+      config_effective_truncated: effective.truncated > 0,
       state_health: computeStateHealth(),
     }],
   })}`;

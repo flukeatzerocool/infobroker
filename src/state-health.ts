@@ -1,9 +1,17 @@
-// @implements REQ-111
+// @implements REQ-111 REQ-142 REQ-142a
 // Local state-health assessment and response notices. Everything here is
 // computed from already-loaded local state; the only network-dependent input is
 // the cached update-check result, which never blocks a response.
 import { homedir } from "node:os";
-import { getConfig, getStartupConfigIssue, getUserConfigDrift, getShippedConfigChanges, type StartupConfigIssue } from "./config.js";
+import {
+  getConfig,
+  getStartupConfigIssue,
+  getUserConfigDrift,
+  getShippedConfigChanges,
+  getConfigArrayReplacements,
+  getEffectiveOverrideReport,
+  type StartupConfigIssue,
+} from "./config.js";
 import type { ConfigDrift } from "./config-migrations.js";
 import {
   getKbEncryptionState,
@@ -24,6 +32,9 @@ export interface StateHealth {
     auto_migrate_config: boolean;
     shipped_changes: Array<{ path: string; current_summary: string; masked: boolean }>;
     shipped_changes_truncated: boolean;
+    effective_override_count: number;
+    effective_override_paths: string[];
+    effective_override_truncated: boolean;
   };
   kb: {
     configured: boolean;
@@ -120,10 +131,22 @@ function collect(bound: number): ToolNotice[] {
             "Review the overridden keys in config.local.json; an override hides a changed shipped default until you update or remove it.",
         }
       : null;
+  const arrayPaths = getConfigArrayReplacements();
+  const arrayNotice: ToolNotice | null =
+    arrayPaths.length > 0
+      ? {
+          code: "config_override_array",
+          severity: "info",
+          message: `User layer replaces shipped arrays: ${summarize(arrayPaths, 3)}.`,
+          remediation:
+            "Edit config.local.json to preserve untaken entries, or prefer dispatch_append for dispatch chains.",
+        }
+      : null;
 
-  // REQ-111/REQ-142: keep a slot for the shadow notice. When config notices
+  // REQ-111/REQ-142: keep slots for the override notices. When config notices
   // would fill the cap, merge the existing drift notices into one summary.
-  if (shadowNotice && actionNotices.length + driftNotices.length + 1 > MAX_NOTICES && driftNotices.length > 1) {
+  const reservedExtra = (shadowNotice ? 1 : 0) + (arrayNotice ? 1 : 0);
+  if (reservedExtra > 0 && actionNotices.length + driftNotices.length + reservedExtra > MAX_NOTICES && driftNotices.length > 1) {
     driftNotices.length = 0;
     const pieces: string[] = [];
     if (drift?.outdatedVersion) pieces.push(`schema v${drift.declaredVersion} → v${drift.currentVersion}`);
@@ -171,6 +194,7 @@ function collect(bound: number): ToolNotice[] {
     ...actionNotices,
     ...driftNotices,
     ...(shadowNotice ? [shadowNotice] : []),
+    ...(arrayNotice ? [arrayNotice] : []),
     ...infoNotices,
     ...cooldownNotices,
   ];
@@ -190,6 +214,7 @@ export function collectNotices(): ToolNotice[] {
 export function computeStateHealth(): StateHealth {
   const config = getConfig();
   const configured = isKbConfigured();
+  const effectiveReport = getEffectiveOverrideReport();
   return {
     config: {
       drift: getUserConfigDrift(),
@@ -201,6 +226,9 @@ export function computeStateHealth(): StateHealth {
         masked: entry.masked,
       })),
       shipped_changes_truncated: getShippedConfigChanges().entries.length > 20,
+      effective_override_count: effectiveReport.total,
+      effective_override_paths: effectiveReport.overrides.slice(0, 20).map((override) => scrub(override.path)),
+      effective_override_truncated: effectiveReport.total > 20,
     },
     kb: {
       configured,

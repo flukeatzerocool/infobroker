@@ -9,6 +9,7 @@ import {
   userMasksPath,
   leafHashes,
   baselineFilePath,
+  effectiveOverrideReport,
 } from "./config-diagnostics.js";
 
 describe("shipped configuration baseline and masked overrides (REQ-142)", () => {
@@ -121,5 +122,64 @@ describe("shipped configuration baseline and masked overrides (REQ-142)", () => 
     expect(userMasksPath({ output: { max_chars: 3 } }, "output.max_chars")).toBe(true);
     expect(userMasksPath({ providers: { duckduckgo: "broken" } }, "providers.duckduckgo.enabled")).toBe(true);
     expect(userMasksPath({ output: { fallback_depth: 3 } }, "output.max_chars")).toBe(false);
+  });
+});
+
+describe("effective override provenance (REQ-142a)", () => {
+  it("reports scalar and array overrides with masked-change flags", () => {
+    const shipped = { output: { max_chars: 50000 }, dispatch: { general_web: ["duckduckgo"] } };
+    const user = { output: { max_chars: 40000 }, dispatch: { general_web: ["wiby"] } };
+    const merged = { output: { max_chars: 40000 }, dispatch: { general_web: ["wiby"] } };
+    const report = effectiveOverrideReport(merged, shipped, user, ["output.max_chars"]);
+    expect(report.total).toBe(2);
+    expect(report.truncated).toBe(0);
+    expect(report.overrides.find((o) => o.path === "output.max_chars")).toEqual({
+      path: "output.max_chars",
+      source: "user",
+      effective_value: 40000,
+      shipped_value: 50000,
+      masked_change: true,
+    });
+    expect(report.overrides.find((o) => o.path === "dispatch.general_web")).toEqual({
+      path: "dispatch.general_web",
+      source: "user",
+      effective_value: ["wiby"],
+      shipped_value: ["duckduckgo"],
+      masked_change: false,
+    });
+  });
+
+  // @implements REQ-142a redaction
+  it("redacts credential-like path segments and scrubs home paths", () => {
+    const report = effectiveOverrideReport(
+      { providers: { duckduckgo: { endpoint: "https://secret.example/private", auth_env: "MY_TOKEN" } } },
+      { providers: { duckduckgo: { endpoint: "https://old.example/private", auth_env: "OLD_TOKEN" } } },
+      {
+        providers: { duckduckgo: { endpoint: "https://secret.example/private", auth_env: "MY_TOKEN" } },
+        kb: { storage_path: `${process.env["HOME"] ?? "/home/user"}/store` },
+      },
+      []
+    );
+    const endpoint = report.overrides.find((o) => o.path === "providers.duckduckgo.endpoint");
+    const auth = report.overrides.find((o) => o.path === "providers.duckduckgo.auth_env");
+    expect(endpoint?.effective_value).toBe("[redacted]");
+    expect(endpoint?.shipped_value).toBe("[redacted]");
+    expect(auth?.effective_value).toBe("[redacted]");
+    const storage = report.overrides.find((o) => o.path === "kb.storage_path");
+    expect(String(storage?.effective_value)).not.toContain(process.env["HOME"] ?? "/home/user");
+  });
+
+  // @implements REQ-142a bound
+  it("caps the exposed override list at 50 with a truncated count", () => {
+    const user: Record<string, unknown> = {};
+    const merged: Record<string, unknown> = {};
+    for (let i = 0; i < 60; i++) {
+      user[`key_${i}`] = i;
+      merged[`key_${i}`] = i;
+    }
+    const report = effectiveOverrideReport(merged, {}, user, []);
+    expect(report.overrides).toHaveLength(50);
+    expect(report.total).toBe(60);
+    expect(report.truncated).toBe(10);
   });
 });

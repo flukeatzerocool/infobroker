@@ -219,3 +219,81 @@ export function observeShippedConfig(
 
   return { changedPaths, maskedChanges, entries };
 }
+
+export interface EffectiveOverrideEntry {
+  path: string;
+  source: "user";
+  effective_value: unknown;
+  shipped_value: unknown;
+  masked_change: boolean;
+}
+
+export interface EffectiveOverrideReport {
+  overrides: EffectiveOverrideEntry[];
+  total: number;
+  truncated: number;
+}
+
+const MAX_EFFECTIVE_OVERRIDES = 50;
+
+function scrubText(value: string): string {
+  let out = value;
+  const paths = [
+    homedir(),
+    process.cwd(),
+    join(import.meta.dirname, ".."),
+    process.env["INFOBROKER_CONFIG"],
+    process.env["INFOBROKER_CONFIG_LOCAL"],
+  ].filter((p): p is string => typeof p === "string" && p.length > 1);
+  for (const path of paths) out = out.split(path).join("<path>");
+  return out;
+}
+
+function sanitizeValue(value: unknown, path: string): unknown {
+  if (isSensitivePath(path)) return "[redacted]";
+  if (typeof value === "string") return scrubText(value);
+  if (Array.isArray(value)) return value.map((entry) => sanitizeValue(entry, path));
+  if (isPlainObject(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value)) {
+      out[key] = sanitizeValue(child, path ? `${path}.${key}` : key);
+    }
+    return out;
+  }
+  return value;
+}
+
+/**
+ * REQ-142a: report the user-layer override leaves with effective and shipped
+ * provenance, redacting credential-like paths and scrubbing home/repo paths.
+ * The list is capped at 50 with a truncated count.
+ */
+export function effectiveOverrideReport(
+  merged: unknown,
+  shipped: unknown,
+  userLayer: unknown,
+  changedPaths: readonly string[]
+): EffectiveOverrideReport {
+  const userLeaves: Record<string, unknown> = {};
+  flattenLeaves(userLayer, "", userLeaves);
+  const all: EffectiveOverrideEntry[] = Object.keys(userLeaves)
+    .sort()
+    .map((path) => {
+      const maskedChange = changedPaths.some(
+        (changed) => changed === path || changed.startsWith(`${path}.`) || path.startsWith(`${changed}.`)
+      );
+      return {
+        path,
+        source: "user" as const,
+        effective_value: sanitizeValue(getPath(merged, path), path),
+        shipped_value: sanitizeValue(getPath(shipped, path), path),
+        masked_change: maskedChange,
+      };
+    });
+  const overrides = all.slice(0, MAX_EFFECTIVE_OVERRIDES);
+  return {
+    overrides,
+    total: all.length,
+    truncated: Math.max(0, all.length - MAX_EFFECTIVE_OVERRIDES),
+  };
+}

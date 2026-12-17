@@ -152,6 +152,11 @@ describe("cross-tool compact and verbose MCP contract suite", () => {
           expect(kb.payload.meta?.no_results_reason).toBe("empty_store");
         }
 
+        const spec = await callOk(call, "infobroker_inspect_providers", { action: "spec" });
+        const specResult = spec.payload.results?.[0] as Record<string, unknown>;
+        expect(Array.isArray(specResult.config_effective)).toBe(true);
+        expect(specResult.config_effective_total).toBe(0);
+
         const reload = await callOk(call, "infobroker_reload_config", {});
         expect(reload.payload.status).toBe("ok");
         expect(reload.payload.results).toHaveLength(1);
