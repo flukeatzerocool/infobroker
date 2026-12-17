@@ -14,7 +14,7 @@ import { retryWithBackoff } from "./retry.js";
 import { inCooldown, markCircuitSuccess } from "./cooldown.js";
 import { recordProviderFailure } from "./provider-resilience.js";
 import { recordProviderError, recordProviderSuccess } from "./provider-history.js";
-import { isKbConfigured, kbSearch } from "./kb.js";
+import { isKbConfigured, kbSearchAsync } from "./kb.js";
 import { pairwiseSimilarity } from "./embed.js";
 import { assignSourceFamilies, familyCount } from "./source-family.js";
 import {
@@ -1026,7 +1026,7 @@ export async function corroborate(
   if (kbRecall && isKbConfigured()) {
     for (const claim of distinctClaims) {
       try {
-        const recalled = kbSearch(claim, firstPassMaxResults)
+        const recalled = (await kbSearchAsync(claim, firstPassMaxResults))
           .slice(0, maxKbRecallSources)
           .map((r) => ({
             title: r.title,

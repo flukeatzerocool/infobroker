@@ -49,6 +49,8 @@ import {
   type PrefilterPage,
   type PrefilterPageItem,
   type PreflightResult,
+  type SearchChunkCursor,
+  type SearchChunkPage,
 } from "./kb-store.js";
 
 export { IDF_DELTA_COMPACT_TERMS } from "./kb-store.js";
@@ -1950,6 +1952,78 @@ CREATE TABLE IF NOT EXISTS source_chunks (
       const chunk = this.decodeSelectedChunk(row);
       if (chunk) yield chunk;
     }
+  }
+
+  searchChunksPage(
+    candidates: readonly string[] | null | undefined,
+    collection: string | undefined,
+    sourceType: string | undefined,
+    after: SearchChunkCursor | null,
+    limit: number
+  ): SearchChunkPage {
+    if (!this.db) return { rows: [], next: null };
+    const pageSize = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 256;
+    let candidateList: string[] | null = null;
+    if (candidates !== null && candidates !== undefined) {
+      candidateList = Array.from(candidates);
+      if (candidateList.length === 0) return { rows: [], next: null };
+    }
+    const scope = this.scopeConditions(collection, sourceType);
+    const conditions = [...scope.conditions];
+    const params: Array<string | number> = [...scope.params];
+    if (candidateList !== null) {
+      if (this.hasJsonEach()) {
+        conditions.push("id IN (SELECT value FROM json_each(?))");
+        params.push(JSON.stringify(candidateList));
+      } else {
+        this.db.exec("CREATE TEMP TABLE IF NOT EXISTS kb_candidate_ids (id TEXT PRIMARY KEY)");
+        this.db.exec("DELETE FROM kb_candidate_ids");
+        const insert = this.db.prepare(
+          "INSERT OR IGNORE INTO kb_candidate_ids (id) VALUES (?)"
+        );
+        for (const id of candidateList) insert.run(id);
+        conditions.push("id IN (SELECT id FROM kb_candidate_ids)");
+      }
+    }
+    if (after) {
+      conditions.push("(ingested_at > ? OR (ingested_at = ? AND rowid > ?))");
+      params.push(after.ingestedAt, after.ingestedAt, after.rowid);
+    }
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const stmt = this.db.prepare(
+      `SELECT rowid AS rowid, ingested_at AS ingested_at, payload, embedding, encrypted, length(payload) AS payload_bytes
+       FROM chunks ${where}
+       ORDER BY ingested_at, rowid
+       LIMIT ?`
+    );
+    // Keep the heap bounded under the 64 MiB ceiling even when a few rows carry
+    // large chunk payloads: typical small rows still fill a 256-row page, while
+    // oversized rows stop the page at a ~2 MiB payload budget.
+    const SEARCH_PAGE_MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
+    const rows: SearchChunkPage["rows"] = [];
+    let lastIngested = 0;
+    let lastRowid = 0;
+    let rawCount = 0;
+    let totalPayloadBytes = 0;
+    let truncated = false;
+    for (const raw of stmt.iterate(...params, pageSize) as Iterable<Record<string, unknown>>) {
+      const payloadBytes = Number(raw["payload_bytes"] ?? 0);
+      if (rawCount > 0 && totalPayloadBytes + payloadBytes > SEARCH_PAGE_MAX_PAYLOAD_BYTES) {
+        truncated = true;
+        break;
+      }
+      rawCount++;
+      totalPayloadBytes += payloadBytes;
+      lastIngested = Number(raw["ingested_at"]);
+      lastRowid = Number(raw["rowid"]);
+      const chunk = this.decodeSelectedChunk(raw);
+      if (chunk) rows.push({ chunk, ingestedAt: lastIngested, rowid: lastRowid });
+    }
+    const next =
+      (truncated || rawCount >= pageSize) && rawCount > 0
+        ? { ingestedAt: lastIngested, rowid: lastRowid }
+        : null;
+    return { rows, next };
   }
 
   *iterateExpiredIds(

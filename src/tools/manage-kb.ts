@@ -9,7 +9,7 @@ import { getConfig } from "../config.js";
 import { json, slugify } from "../tool-responses.js";
 import { err } from "../error-envelope.js";
 import { fetchPageForIngest } from "../fetch-handler.js";
-import { isKbConfigured, kbSearch, publicSearchResults, kbIngest, kbStats, kbDelete, kbList, kbGet, kbGetReportSources, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, kbPutReportReceipt, kbVerifyReport, kbClaims, getKbLockError, sealReportBytes, generateKeyFile, verifyStoreKey, backupKeyFile, kbEncryptionStatus, rekeyStoreTo, resolveKeyFile } from "../kb.js";
+import { isKbConfigured, kbSearchAsync, publicSearchResults, kbIngest, kbStats, kbDelete, kbList, kbGet, kbGetReportSources, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, kbPutReportReceipt, kbVerifyReport, kbClaims, getKbLockError, sealReportBytes, generateKeyFile, verifyStoreKey, backupKeyFile, kbEncryptionStatus, rekeyStoreTo, resolveKeyFile } from "../kb.js";
 import { KbStaleWriteError } from "../kb-store.js";
 import { readKeyFile, type ResolvedKey } from "../kb-crypto.js";
 import { normalizeReceiptInput, RECEIPT_LIMITS } from "../kb-receipt.js";
@@ -217,7 +217,7 @@ export function registerManageKb(ctx: ToolContext): void {
         if (action === "search") {
           // REQ-076b: the internal evidence field never reaches a client payload.
           const results = publicSearchResults(
-            kbSearch(
+            await kbSearchAsync(
               String(params.query ?? ""),
               Number(params.max_results),
               resolveCollection(params.collection as string | undefined),

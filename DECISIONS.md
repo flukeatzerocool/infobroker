@@ -2,6 +2,22 @@
 
 ## Active Decisions
 
+### D-195: Yield During Knowledge-Base Search Scans (REQ-060a, REQ-108; 2026-12-17)
+
+The extended benchmark harness sampled event-loop drift around cold search and
+warm heavy queries on a fresh VACUUM INTO plaintext snapshot: cold search drift
+was 1,541.7 ms and the warm heavy phase drift 13,370.2 ms (warm p95 478.1 ms),
+both above the 250 ms trigger. `KbStore.searchChunksPage` now returns keyset
+pages in global `(ingested_at, rowid)` order, honoring the candidate-id and
+scope paths with a 2 MiB payload-byte budget so large chunks cannot break the
+64 MiB heap ceiling; `kbSearchAsync` scans 256-row pages, yields with
+`setImmediate` between pages, and shares the exact scoring collector with sync
+`kbSearch` (same admission floor, freshness, prefilter candidates, and
+BoundedRank tie ordering). Server call sites in search (KB-first and blend),
+`manage_kb search`, and corroboration KB recall await the async path; sync
+`kbSearch` stays available for compatibility and benchmarks. Measured raw
+report is retained in the local increment record as `event-loop-before.json`.
+
 ### D-194: Adopt the Benchmarked 16 MiB SQLite Cache Default (REQ-060a, REQ-108; D-177 follow-up, 2026-12-17)
 
 Re-ran the benchmark harness on fresh VACUUM INTO plaintext snapshots of the

@@ -92,6 +92,18 @@ export interface PrefilterPage {
   nextRowid: number | null;
 }
 
+/** REQ-060a: keyset cursor for paged knowledge-base search rows. */
+export interface SearchChunkCursor {
+  ingestedAt: number;
+  rowid: number;
+}
+
+/** REQ-060a: one globally ordered page of searchable chunks. */
+export interface SearchChunkPage {
+  rows: Array<{ chunk: KbChunk; ingestedAt: number; rowid: number }>;
+  next: SearchChunkCursor | null;
+}
+
 export class KbBackupError extends Error {
   readonly code = "kb_backup_failed" as const;
   readonly phase: "pre_schema" | "post_transition";
@@ -144,6 +156,17 @@ export interface KbStore {
    * background prefilter warm-up; nextRowid is null on the final page.
    */
   chunkPrefilterPage(afterRowid: number | null, limit: number): PrefilterPage;
+  /**
+   * REQ-060a: one keyset page of chunks in (ingested_at, rowid) order,
+   * optionally restricted to candidate ids and a collection/source-type scope.
+   */
+  searchChunksPage(
+    candidates: readonly string[] | null | undefined,
+    collection: string | undefined,
+    sourceType: string | undefined,
+    after: SearchChunkCursor | null,
+    limit: number
+  ): SearchChunkPage;
   /** Stream indexed source summaries ordered by first occurrence, optionally filtered. */
   iterateSourceDocuments(filter?: { collection?: string; sourceType?: string }): Iterable<SourceDocumentSummary>;
   /** Stream empty-URL chunks through the index, ordered by (ingested_at, rowid). */

@@ -51,6 +51,7 @@ vi.mock("../src/retry.js", async (importOriginal) => {
 vi.mock("../src/kb.js", () => ({
   isKbConfigured: vi.fn(),
   kbSearch: vi.fn(),
+  kbSearchAsync: vi.fn(),
 }));
 
 vi.mock("../src/preservation.js", () => ({
@@ -74,7 +75,7 @@ import {
   providerSuccessRate,
   resetProviderHistoryForTests,
 } from "../src/provider-history.js";
-import { isKbConfigured, kbSearch } from "../src/kb.js";
+import { isKbConfigured, kbSearch, kbSearchAsync } from "../src/kb.js";
 import { snapshotSource } from "../src/preservation.js";
 import {
   extractTopic,
@@ -123,6 +124,7 @@ function mockConfig(overrides: Record<string, unknown> = {}) {
 // Every test starts offline; the archive tests stub their own response.
 beforeEach(() => {
   resetCircuit();
+  vi.mocked(kbSearchAsync).mockImplementation(async (...args) => vi.mocked(kbSearch)(...args));
   vi.mocked(snapshotSource).mockReset();
   vi.mocked(snapshotSource).mockReturnValue(null);
   vi.stubGlobal(

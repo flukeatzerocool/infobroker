@@ -147,6 +147,33 @@ function memoryReport(sample: MemorySample): {
   };
 }
 
+interface DriftSampler {
+  stop(): number;
+}
+
+/** Periodic event-loop lag sampler; returns max drift above the tick interval. */
+function startEventLoopDriftSampler(intervalMs = 10): DriftSampler {
+  let maxDrift = 0;
+  let last = performance.now();
+  const timer = setInterval(() => {
+    const now = performance.now();
+    const delta = now - last;
+    last = now;
+    const drift = Math.max(0, delta - intervalMs);
+    if (drift > maxDrift) maxDrift = drift;
+  }, intervalMs);
+  timer.unref?.();
+  return {
+    stop() {
+      clearInterval(timer);
+      const now = performance.now();
+      const tail = Math.max(0, now - last - intervalMs);
+      if (tail > maxDrift) maxDrift = tail;
+      return round3(maxDrift);
+    },
+  };
+}
+
 function baseConfig(
   storagePath: string,
   options: { autoIndex?: boolean; keyFile?: string } = {}
@@ -421,6 +448,7 @@ interface ChildMeasurement {
   ms?: number;
   results?: number;
   migrated?: boolean;
+  max_drift_ms?: number;
   format_before_marker?: number | null;
   format_after_marker?: number | null;
   memory?: {
@@ -490,14 +518,17 @@ async function runChildPhase(options: {
     if (lock) fail(`snapshot store locked: ${lock.message}`);
     const query = fixture.queries[0]?.query;
     if (!query) fail("no fixture query for cold search");
+    const drift = startEventLoopDriftSampler();
     const started = performance.now();
     const results = kbSearch(query, options.maxResults);
     const elapsed = performance.now() - started;
+    const maxDriftMs = drift.stop();
     sampleMemory(sample);
     const result: ChildMeasurement = {
       phase: "search",
       ok: true,
       ms: round3(elapsed),
+      max_drift_ms: maxDriftMs,
       results: results.length,
       memory: memoryReport(sample),
     };
@@ -723,6 +754,7 @@ async function runSqliteBenchmark(options: {
       signature: string;
     }> = [];
     let firstWarmUrl: string | null = null;
+    const warmDrift = startEventLoopDriftSampler();
     for (const q of fixture.queries) {
       sampleMemory(sample);
       const warmResults = kbSearch(q.query, options.maxResults);
@@ -747,6 +779,10 @@ async function runSqliteBenchmark(options: {
         signature: signature(lastResults),
       });
     }
+    const warmHeavyMaxDriftMs = warmDrift.stop();
+    const warmHeavyP95Ms = round3(Math.max(0, ...warmQueries.map((q) => q.p95_ms)));
+    const coldMaxDriftMs = round3(cold.max_drift_ms ?? 0);
+    const eventLoopMaxDriftMs = round3(Math.max(coldMaxDriftMs, warmHeavyMaxDriftMs));
 
     let keywordProfile:
       | {
@@ -967,9 +1003,15 @@ async function runSqliteBenchmark(options: {
         warm_query_sha256: queryHash(fixture.queries),
         auto_index_results: 8,
       },
+      event_loop: {
+        max_drift_ms: eventLoopMaxDriftMs,
+        cold_search_max_drift_ms: coldMaxDriftMs,
+        warm_heavy_max_drift_ms: warmHeavyMaxDriftMs,
+        warm_heavy_p95_ms: warmHeavyP95Ms,
+      },
       phases: {
         open: openPhase,
-        cold_search: { ms: cold.ms ?? 0, results: cold.results ?? 0 },
+        cold_search: { ms: cold.ms ?? 0, max_drift_ms: coldMaxDriftMs, results: cold.results ?? 0 },
         warmup: { ms: warmup.ms ?? 0 },
         warm: {
           queries: warmQueries,
@@ -1141,6 +1183,12 @@ function printSqliteSummary(report: Record<string, unknown>): void {
   console.log(
     `  warm mean p50    ${String(warm.mean_p50_ms)} ms, mean p95 ${String(warm.mean_p95_ms)} ms`
   );
+  const eventLoop = report["event_loop"] as Record<string, unknown> | undefined;
+  if (eventLoop) {
+    console.log(
+      `  event loop       max drift ${String(eventLoop["max_drift_ms"])} ms (cold ${String(eventLoop["cold_search_max_drift_ms"])} ms, warm heavy ${String(eventLoop["warm_heavy_max_drift_ms"])} ms, warm p95 ${String(eventLoop["warm_heavy_p95_ms"])} ms)`
+    );
+  }
   console.log(
     `  manual save      ${String(phases["manual_save"]!["ms"])} ms (${String(phases["manual_save"]!["chunks"])} chunks)`
   );

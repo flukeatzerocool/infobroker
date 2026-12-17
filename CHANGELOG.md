@@ -2,6 +2,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Measured event-loop drift above the 250 ms trigger (cold 1,542 ms; warm
+  heavy 13,370 ms; p95 478 ms) and added paged yielding KB search
+  (`kbSearchAsync`, 256-row keyset pages with a 2 MiB payload cap) used by
+  search, `manage_kb`, and corroboration KB recall, preserving exact sync
+  result parity and the bounded 64 MiB heap. (REQ-060a, REQ-108)
+
 - Adopted the measured 16 MiB SQLite page cache default (`cache_size=-16384`)
   after three-run benchmarks showed warm mean p50 improving 5.48% with RSS
   within the 16 MiB allowance; benchmark pragma overrides still win.

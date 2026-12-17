@@ -75,6 +75,7 @@ import {
   SNIPPET_SOURCE_TYPE,
   type KbMeta,
   type KbMetaDelta,
+  type SearchChunkCursor,
 } from "./kb-store.js";
 import { originIdentity } from "./origin-identity.js";
 import {
@@ -862,15 +863,26 @@ export interface KbSearchOptions {
   admissionFloor?: number;
 }
 
-function sqliteSearch(
+interface SearchCollector {
+  ranker: BoundedRank<KbSearchResult>;
+  collect: (chunk: KbChunk) => void;
+  candidateIds: string[] | null;
+}
+
+/**
+ * Shared scoring collector for sync and yielding search. The caller supplies
+ * the chunks in (ingested_at, rowid) order; both paths feed the same ranker,
+ * admission floor, freshness score, and prefilter candidates so results match
+ * exactly.
+ */
+function createSearchCollector(
   query: string,
   maxResults: number,
   collection?: string,
   sourceType?: string,
   admissionFloor = 0,
   profile?: { keywordMs: number }
-): KbSearchResult[] {
-  if (!sqliteStore) return [];
+): SearchCollector {
   syncModelState();
   const queryTokens = tokenize(query);
   const queryVec = activeModel.embed(query);
@@ -924,17 +936,74 @@ function sqliteSearch(
   // LSA vectors are dense, so pruning would drop semantic-only matches.
   const lexical = lexicalPrefilterEligible();
   if (lexical && !prefilter) ensurePrefilterWarmupScheduled();
-  let chunks: Iterable<KbChunk>;
+  let candidateIds: string[] | null = null;
   if (lexical && prefilter) {
     const candidates = prefilter.candidates(queryVec);
-    chunks = candidates
-      ? sqliteStore.iterateChunksByIdsInScope(candidates, collection, sourceType)
-      : sqliteStore.iterateChunksByScope(collection, sourceType);
-  } else {
-    chunks = sqliteStore.iterateChunksByScope(collection, sourceType);
+    if (candidates) candidateIds = [...candidates];
   }
-  for (const chunk of chunks) collect(chunk);
+  return { ranker, collect, candidateIds };
+}
 
+function sqliteSearch(
+  query: string,
+  maxResults: number,
+  collection?: string,
+  sourceType?: string,
+  admissionFloor = 0,
+  profile?: { keywordMs: number }
+): KbSearchResult[] {
+  if (!sqliteStore) return [];
+  const { ranker, collect, candidateIds } = createSearchCollector(
+    query,
+    maxResults,
+    collection,
+    sourceType,
+    admissionFloor,
+    profile,
+  );
+  const chunks = candidateIds
+    ? sqliteStore.iterateChunksByIdsInScope(candidateIds, collection, sourceType)
+    : sqliteStore.iterateChunksByScope(collection, sourceType);
+  for (const chunk of chunks) collect(chunk);
+  return ranker.values();
+}
+
+/**
+ * REQ-060a: paged, yielding equivalent of `kbSearch`. Reads 256 rows per page
+ * and yields between pages so a large scan does not block the event loop while
+ * producing exactly the same ordered BoundedRank output as the sync path.
+ */
+export async function kbSearchAsync(
+  query: string,
+  maxResults: number = 10,
+  collection?: string,
+  sourceType?: string,
+  options: KbSearchOptions = {}
+): Promise<KbSearchResult[]> {
+  if (!kbConfig) throw new Error(CONFIG_ERROR_CODE);
+  if (!sqliteStore) return [];
+  const { ranker, collect, candidateIds } = createSearchCollector(
+    query,
+    maxResults,
+    collection,
+    sourceType,
+    options.admissionFloor ?? 0,
+  );
+  const SEARCH_PAGE_SIZE = 256;
+  let after: SearchChunkCursor | null = null;
+  for (;;) {
+    const page = sqliteStore.searchChunksPage(
+      candidateIds,
+      collection,
+      sourceType,
+      after,
+      SEARCH_PAGE_SIZE,
+    );
+    for (const row of page.rows) collect(row.chunk);
+    if (!page.next) break;
+    after = page.next;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
   return ranker.values();
 }
 

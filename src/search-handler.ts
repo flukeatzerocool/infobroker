@@ -16,7 +16,7 @@ import { recordAttempt } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
 import { filterBlocked, isBlocked, qualityScore } from "./source-quality.js";
 import { SsrRefusalError } from "./lib/url-guard.js";
-import { isKbConfigured, kbSearch, autoIndex } from "./kb.js";
+import { isKbConfigured, kbSearchAsync, autoIndex } from "./kb.js";
 import { partitionBySufficiency, sufficiencyThresholds } from "./kb-sufficiency.js";
 import { checkContent, disposition, policyMode, policyMeta } from "./content-policy.js";
 import { audit } from "./audit-log.js";
@@ -562,9 +562,9 @@ export async function doWebSearch(
       // it overlaps the external provider dispatch instead of preceding it.
       kbRecall = "blended";
       blendKbPromise = new Promise<SearchResult[]>((resolve) => {
-        setImmediate(() => {
+        setImmediate(async () => {
           try {
-            const kbResults = kbSearch(query, maxResults, collection);
+            const kbResults = await kbSearchAsync(query, maxResults, collection);
             const kbMapped = kbResults.map((r) => ({
               title: r.title,
               url: r.source_url,
@@ -582,7 +582,7 @@ export async function doWebSearch(
       });
     } else {
       try {
-        const kbResults = kbSearch(query, maxResults, collection);
+        const kbResults = await kbSearchAsync(query, maxResults, collection);
         kbRecall = "miss";
         if (kbResults.length > 0) {
           // REQ-076: the admission predicate lives in src/kb-sufficiency.ts so the
