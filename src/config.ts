@@ -1,4 +1,4 @@
-// @implements REQ-010 REQ-011 REQ-013 REQ-014 REQ-015 REQ-026a REQ-037 REQ-040 REQ-042 REQ-043 REQ-067 REQ-074 REQ-084 REQ-105 REQ-113 REQ-142 REQ-142a REQ-144 REQ-146
+// @implements REQ-010 REQ-011 REQ-013 REQ-014 REQ-015 REQ-026a REQ-037 REQ-040 REQ-042 REQ-043 REQ-067 REQ-074 REQ-084 REQ-105 REQ-113 REQ-142 REQ-142a REQ-144 REQ-145 REQ-146
 import { readFileSync, existsSync, copyFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
@@ -14,6 +14,7 @@ import { hasUsableKeyForEnv, poolKeysForEnv } from "./key-pool.js";
 import { configureCircuit } from "./cooldown.js";
 import { DEFAULT_CIRCUIT_POLICY } from "./circuit-policy.js";
 import { isPlainObject, validateConfig } from "./config-validation.js";
+import { conservativeFallbackLayer } from "./config-safety.js";
 import {
   observeShippedConfig,
   effectiveOverrideReport,
@@ -41,6 +42,8 @@ export interface StartupConfigIssue {
   code: "invalid_user_json" | "invalid_merged_user_layer" | "auto_migration_invalid" | "auto_migration_failed";
   message: string;
   remediation: string;
+  /** REQ-145: safety keys preserved from a broken user layer on fallback. */
+  preserved_safety_keys?: string[];
 }
 
 /** REQ-105: the migration applied automatically at startup, if any. */
@@ -212,7 +215,7 @@ function loadConfigFromDisk(recoverUserLayer = false): Config {
       startupConfigIssue = {
         code: "invalid_user_json",
         message: `User configuration layer could not be parsed: ${e instanceof Error ? e.message : String(e)}`,
-        remediation: "Fix config.local.json (or INFOBROKER_CONFIG_LOCAL); the server is running on shipped defaults and has not modified the file.",
+        remediation: "Fix config.local.json (or INFOBROKER_CONFIG_LOCAL); the server is running on a safe fallback (shipped defaults plus any preserved stricter safety settings) and has not modified the file.",
       };
       rawUser = null;
     }
@@ -755,25 +758,53 @@ export function loadConfig(): Config {
     const base = readJson(getConfigPath()) as Config;
     const baseOnly = applyDefaults(structuredClone(base));
     validateConfig(baseOnly);
-    configuredPathsReport = validateConfiguredPaths(baseOnly, {
+    const basePaths = validateConfiguredPaths(baseOnly, {
       configPath: getConfigPath(),
       userConfigPath: getUserConfigPath(),
       installRoot: packageRoot(),
       userLayer: null,
     });
+    let chosen = baseOnly;
+    let preservedSafetyKeys: string[] = [];
+    try {
+      // REQ-145: preserve valid stricter safety settings from the broken layer.
+      const safetyLayer = conservativeFallbackLayer(userConfigLayer, base);
+      const candidate = applyDefaults(mergeLayer(base, safetyLayer));
+      validateConfig(candidate);
+      const candidatePaths = validateConfiguredPaths(candidate, {
+        configPath: getConfigPath(),
+        userConfigPath: getUserConfigPath(),
+        installRoot: packageRoot(),
+        userLayer: safetyLayer,
+      });
+      chosen = candidate;
+      preservedSafetyKeys = [...safetyLayer.preserved];
+      configuredPathsReport = candidatePaths;
+    } catch {
+      // The combined safety candidate is still invalid; use base-only.
+      configuredPathsReport = basePaths;
+    }
+    const safetyNote =
+      preservedSafetyKeys.length > 0
+        ? ` Preserved stricter safety settings: ${preservedSafetyKeys.join(", ")}.`
+        : "";
     if (!startupConfigIssue) {
       startupConfigIssue = {
         code: "invalid_merged_user_layer",
-        message: `User configuration is invalid: ${e instanceof Error ? e.message : String(e)}`,
-        remediation: `Fix the reported values in ${getUserConfigPath() ?? "the user configuration layer"}, then run reload_config. The server is running on shipped defaults and has not modified the config file.`,
+        message: `User configuration is invalid: ${e instanceof Error ? e.message : String(e)}.${safetyNote}`,
+        remediation: `Fix the reported values in ${getUserConfigPath() ?? "the user configuration layer"}, then run reload_config. The server is running on a safe fallback (shipped defaults${preservedSafetyKeys.length > 0 ? " plus preserved stricter safety settings" : ""}) and has not modified the config file.`,
+        preserved_safety_keys: preservedSafetyKeys,
       };
+    } else {
+      startupConfigIssue.preserved_safety_keys = preservedSafetyKeys;
+      if (safetyNote) startupConfigIssue.message += safetyNote;
     }
     console.warn(
-      `[infobroker] user configuration is invalid; starting on shipped defaults (user layer unchanged). ${startupConfigIssue.message}`
+      `[infobroker] user configuration is invalid; starting on a safe fallback (shipped defaults${preservedSafetyKeys.length > 0 ? ` plus preserved stricter safety settings: ${preservedSafetyKeys.join(", ")}` : ""}; user layer unchanged). ${startupConfigIssue.message}`
     );
-    cachedConfig = baseOnly;
-    applyCircuitPolicy(baseOnly);
-    return baseOnly;
+    cachedConfig = chosen;
+    applyCircuitPolicy(chosen);
+    return chosen;
   }
 }
 

@@ -2,6 +2,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Startup recovery now uses a conservative safe fallback that preserves valid
+  stricter content-policy mode, lower threshold, blocklist, and pattern
+  settings from an invalid user layer without enabling private-network fetching
+  or writing the file, and reports preserved keys in state health. (REQ-113,
+  REQ-145)
+
 - Added shared configuration path resolution with user-layer/shipped base
   directories, install/repository containment checks, read-only permission and
   parent-writability notices, and routed KB, audit, call-log, report, and spec

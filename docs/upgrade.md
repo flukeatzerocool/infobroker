@@ -130,3 +130,13 @@ repository trees; a containment violation fails validation and startup falls
 back safely. Validation never creates directories, and state health reports
 relative paths, loose existing permissions, and unwritable parents as bounded
 notices. Run `chmod 700` on sensitive directories and `chmod 600` on key files.
+
+## Invalid user layer fallback
+
+When the merged configuration is invalid, startup uses a safe fallback: the
+shipped defaults plus any valid stricter safety settings from the broken user
+layer (strictest content-policy mode, lowest valid threshold, valid pattern
+categories, and valid source-quality blocklist entries). Malformed safety
+values are ignored, private-network fetching is never enabled by the fallback,
+and the user file is left untouched. State health names the preserved safety
+keys without exposing values; fix the reported file and run `reload_config`.

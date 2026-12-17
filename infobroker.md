@@ -204,7 +204,7 @@ route to Infobroker first, falling back to built-ins only on error.
 
 ---
 
-REQ IDs use block reservations: 001–004, 073, 079, 133, 141 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026k`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113, 142, `142a`, 143, 144, 146 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
+REQ IDs use block reservations: 001–004, 073, 079, 133, 141 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026k`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113, 142, `142a`, 143, 144, 145, 146 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
 
 **Out of scope.** §4 defines functional requirements and tool contracts. Output format catalogs, file format specifications, and code-level interfaces are defined in `src/types.ts`. Worked examples and tutorials belong in the README.
 
@@ -775,7 +775,7 @@ Every tool invocation and every outbound provider attempt SHALL be recorded in t
 The server SHALL support an opt-in update check comparing its build version with the latest published package version. WHEN enabled, the server SHALL perform the check without blocking tool responses and SHALL cache the result for a bounded interval. The check SHALL report available, current, or unavailable, and a failed check SHALL NOT affect server operation. The server SHALL report the result through the state-health record and SHALL NOT download, install, or apply an update. The check SHALL require explicit user configuration to run. _Check:_ G1.
 
 **REQ-113 — Startup with an invalid user layer**
-WHEN the merged user configuration fails validation, the server SHALL start with the shipped default configuration, SHALL leave the user layer unchanged, and SHALL report the validation failure and its remediation through state health. The server SHALL NOT silently discard the user layer or write to it. A subsequent successful `reload_config` SHALL activate a corrected user layer. _Check:_ G1.
+WHEN the merged user configuration fails validation, the server SHALL start with a safe fallback of the shipped defaults plus any valid stricter safety settings, SHALL leave the user layer unchanged, and SHALL report the validation failure and preserved safety settings through state health. The server SHALL NOT silently discard the user layer or write to it. A subsequent successful `reload_config` SHALL activate a corrected user layer. _Check:_ G1.
 
 **REQ-091 — Registry-Published Distribution**
 The build SHALL publish the server package to the npm registry and SHALL register the server with the official MCP registry. The version declared in the server registration SHALL equal the published package version exactly, and the registration SHALL reference the published package over the stdio transport. _Check:_ G1, G3.
@@ -787,6 +787,9 @@ The specification SHALL document a security model that names the trust boundary,
 
 **REQ-097 — Content Policy**
 When the server retrieves content from an external source and the content policy is enabled, the tool SHALL assess the content against the policy before storing it in the knowledge base. Content the policy flags SHALL NOT be stored, and the response SHALL report the flag with a code that distinguishes the policy decision from a fetch failure. The policy SHALL support a strictest mode in which flagged content is refused to the caller, and SHALL support a mode in which assessment is disabled. Assessment outcomes SHALL be recorded in the audit trail. The policy SHALL consult an external assessment service when configured, and SHALL apply its built-in assessment when the external service is unavailable. _Check:_ G0, G1.
+
+**REQ-145 — Safety-Sensitive Configuration Fallback**
+WHEN the merged user configuration fails validation, the server SHALL build a conservative fallback from the shipped defaults over the valid safety subset of the user layer: a stricter content-policy mode, the lowest valid content-policy threshold, valid pattern categories, and valid source-quality blocklist entries. Malformed safety values SHALL be ignored, private-network fetching SHALL NOT be enabled by fallback, and a fallback candidate that still fails validation SHALL revert to shipped defaults alone. State health SHALL report the preserved safety keys without raw values. _Check:_ G1.
 
 **REQ-098 — Audit Trail**
 The server SHALL record security-relevant events — refused network targets, content-policy flags, configuration reloads, knowledge-base encryption transitions, key-material operations, and quota exhaustion — in a persistent audit trail that survives restarts. Audit entries SHALL be time-stamped, append-only, and stored with owner-only permissions. The audit trail SHALL NOT contain secret material or full retrieved content. When the audit trail cannot be written, the triggering operation SHALL proceed without relying on it. _Check:_ G1.
@@ -1354,6 +1357,7 @@ verdict is preserved (REQ-026f).
 - Effective override provenance: override a nested shipped array and scalar in the user layer → verify the array-replacement notice and effective report name the full dot path, redact credential-like segments, cap the list at 50 with a truncated count, and expose the bounded report only from `inspect_providers` spec with counts and at most 20 paths in state health (REQ-142a)
 - Nested schema drift and schema artifact: write a misspelled nested key under a static section and a key inside a dynamic map → verify the static path is reported as drift without rewriting the layer while the dynamic key is accepted, deprecated/removed paths report once, and the committed `config.schema.json` matches the shared tables under the schema gate (REQ-143)
 - Configuration path resolution and containment: set a relative user-layer path, a symlink escaping into the repository tree, and a loosely permissioned key directory → verify relative resolution uses the owning file directory and reports a bounded notice, containment fails validation and startup recovery revalidates its fallback, permissions and unwritable parents report without failing startup, and state health reports scrubbed resolved paths (REQ-144)
+- Safety-sensitive fallback: invalidate an unrelated setting while the user layer sets a stricter content-policy mode, lower threshold, blocklist, and patterns plus private-network fetching → verify the safe fallback preserves the stricter safety settings without enabling private networking, ignores malformed safety input, leaves the file unchanged, and reports preserved keys through state health (REQ-145)
 
 ### 9.3 G2 — Live Smoke Tests (Optional)
 
@@ -1582,6 +1586,7 @@ verdict is preserved (REQ-026f).
 | REQ-091 | Registry-Published Distribution | 4.10 | G1, G3 |
 | REQ-096 | Security Model Completeness | 4.11 | G3 |
 | REQ-097 | Content Policy | 4.11 | G0, G1 |
+| REQ-145 | Safety-Sensitive Configuration Fallback | 4.11 | G1 |
 | REQ-098 | Audit Trail | 4.11 | G1 |
 | REQ-099 | Key-Material Confinement | 4.11 | G1 |
 | REQ-100 | State-File Hardening | 4.11 | G1 |
@@ -2096,7 +2101,7 @@ the table.
 | 6 | Tool Surface & Contracts | (all 7 tools) | REQ-001, REQ-002, REQ-079, REQ-141, REQ-089, REQ-090, REQ-092, REQ-106 | G0, G1, G3 |
 | 7 | Dissemination & Report Contract | (no tools) | REQ-114, REQ-115, REQ-116, REQ-117, REQ-118, REQ-119, REQ-120, REQ-120a, REQ-125, REQ-126, REQ-134 | G1, G3 |
 | 8 | Spec Governance | (no tools) | REQ-055, REQ-077, REQ-078, REQ-080 | G3 |
-| 9 | Security & Content Safety | (all 7 tools, enforced server-side) | REQ-096, REQ-097, REQ-098, REQ-099, REQ-100, REQ-101, REQ-102, REQ-138 | G0, G1, G3 |
+| 9 | Security & Content Safety | (all 7 tools, enforced server-side) | REQ-096, REQ-097, REQ-098, REQ-099, REQ-100, REQ-101, REQ-102, REQ-138, REQ-145 | G0, G1, G3 |
 | 10 | Client Skills | (no tools) | REQ-050, REQ-051, REQ-052, REQ-053, REQ-054, REQ-107 | G3 |
 | 11 | Processing & Provenance | (no tools) | REQ-003, REQ-004, REQ-021c, REQ-038, REQ-038a, REQ-121, REQ-122, REQ-133, REQ-136 | G1 |
 
@@ -2153,7 +2158,7 @@ explicitly named here so the security posture is auditable without guessing.
 | Category | Controlling REQ / disposition |
 |----------|-------------------------------|
 | A01 Broken Access Control | REQ-099 (key-material confinement), REQ-100 (state ownership) |
-| A02 Security Misconfiguration | REQ-037, REQ-040 (config validation and reload) |
+| A02 Security Misconfiguration | REQ-037, REQ-040 (config validation and reload), REQ-145 (conservative safety fallback) |
 | A03 Software Supply Chain Failures | REQ-101 (dependency vulnerability gate) |
 | A04 Cryptographic Failures | REQ-084–REQ-086 (KB at-rest encryption), REQ-100 (state-file permissions) |
 | A05 Injection | REQ-003/REQ-020d (parameter normalization and transparency), REQ-102 (error hygiene) |

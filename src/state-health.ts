@@ -1,4 +1,4 @@
-// @implements REQ-111 REQ-142 REQ-142a
+// @implements REQ-111 REQ-142 REQ-142a REQ-144 REQ-145
 // Local state-health assessment and response notices. Everything here is
 // computed from already-loaded local state; the only network-dependent input is
 // the cached update-check result, which never blocks a response.
@@ -72,10 +72,14 @@ function collect(bound: number): ToolNotice[] {
   const driftNotices: ToolNotice[] = [];
   const issue = getStartupConfigIssue();
   if (issue) {
+    const preserved = issue.preserved_safety_keys ?? [];
     actionNotices.push({
       code: "config_invalid_startup",
       severity: "action_required",
-      message: `Running on shipped defaults: ${scrub(issue.message)}`,
+      message:
+        preserved.length > 0
+          ? `Running on safe fallback (shipped defaults plus preserved stricter safety settings: ${preserved.join(", ")}): ${scrub(issue.message)}`
+          : `Running on safe fallback: ${scrub(issue.message)}`,
       remediation: scrub(issue.remediation),
     });
   }

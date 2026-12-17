@@ -2,6 +2,19 @@
 
 ## Active Decisions
 
+### D-202: Keep Stricter Safety Intent on Startup Fallback (REQ-113, REQ-145; 2026-12-17)
+
+A broken user layer previously fell back to pure shipped defaults, silently
+relaxing a stricter content-policy mode, lower threshold, blocklist, or
+pattern categories. Recovery now builds a conservative safety layer from the
+valid safety subset (strictest mode, lowest valid threshold, union of valid
+blocklist and pattern arrays) and merges it over the shipped defaults when the
+combined candidate validates; private-network fetching is never enabled by
+fallback and malformed safety input is ignored. If the candidate fails
+validation, recovery reverts to base-only defaults. State health reports the
+preserved safety key names without raw values, and the user file is never
+written. D-060's "shipped defaults" wording is amended accordingly.
+
 ### D-201: Resolve Relative Configuration Paths Against Their Owning File (REQ-144; 2026-12-17)
 
 `INFOBROKER_CONFIG` and the user-layer path are absolutized once so a relative
@@ -2462,7 +2475,9 @@ locked out after an update. The server now reports state health through
 `inspect_providers` action `spec`, attaches a bounded top-level `notices`
 array to successful responses only when something is actionable, and falls
 back to shipped defaults without writing the user layer when that layer is
-invalid. Automatic user-layer migration remains opt-in via
+invalid. As amended by D-202 the fallback preserves valid stricter safety
+settings over the shipped defaults rather than discarding all of them.
+Automatic user-layer migration remains opt-in via
 `state.auto_migrate_config`; it validates the merged result and writes a
 backup before replacing the layer. An opt-in `state.update_check` compares the
 build version with the published npm version, caches for a day, and never

@@ -327,3 +327,36 @@ describe("configuration path notices and resolved paths (REQ-144)", () => {
     expect(state.config.path_issues.some((issue) => issue.code === "config_path_relative")).toBe(true);
   });
 });
+
+describe("startup safe fallback notice (REQ-145)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "ib-safety-health-"));
+    process.env["INFOBROKER_STATE_DIR"] = join(dir, "state");
+    writeFileSync(join(dir, "config.json"), JSON.stringify(BASE));
+    writeFileSync(
+      join(dir, "config.local.json"),
+      JSON.stringify({ output: { fallback_depth: 0 }, content_policy: { mode: "block" } })
+    );
+    process.env["INFOBROKER_CONFIG"] = join(dir, "config.json");
+    process.env["INFOBROKER_CONFIG_LOCAL"] = join(dir, "config.local.json");
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    delete process.env["INFOBROKER_CONFIG"];
+    delete process.env["INFOBROKER_CONFIG_LOCAL"];
+    delete process.env["INFOBROKER_STATE_DIR"];
+    vi.resetModules();
+  });
+
+  it("reports preserved safety keys without raw values in the startup notice", async () => {
+    vi.resetModules();
+    const config = await import("./config.js");
+    config.loadConfig();
+    const health = await import("./state-health.js");
+    const notice = health.collectNotices().find((n) => n.code === "config_invalid_startup");
+    expect(notice?.message).toMatch(/safe fallback/);
+    expect(notice?.message).toContain("content_policy.mode");
+    expect(health.computeStateHealth().config.startup_error?.preserved_safety_keys).toContain("content_policy.mode");
+  });
+});

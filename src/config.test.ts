@@ -676,7 +676,7 @@ describe("startup config recovery and automatic migration (REQ-105, REQ-113)", (
     vi.resetModules();
   });
 
-  it("starts on shipped defaults when the user layer is invalid, without writing it", async () => {
+  it("starts on a safe fallback when the user layer is invalid, without writing it", async () => {
     const overlay = JSON.stringify({ output: { fallback_depth: 0 } });
     writeFileSync(overlayPath, overlay);
     const mod = await import("./config.js");
@@ -686,7 +686,7 @@ describe("startup config recovery and automatic migration (REQ-105, REQ-113)", (
     expect(readFileSync(overlayPath, "utf-8")).toBe(overlay);
   });
 
-  it("starts on shipped defaults when the user layer nulls providers", async () => {
+  it("starts on a safe fallback when the user layer nulls providers", async () => {
     const overlay = JSON.stringify({ providers: null });
     writeFileSync(overlayPath, overlay);
     const mod = await import("./config.js");
@@ -700,7 +700,7 @@ describe("startup config recovery and automatic migration (REQ-105, REQ-113)", (
     expect(readFileSync(overlayPath, "utf-8")).toBe(overlay);
   });
 
-  it("starts on shipped defaults when the user layer is not valid JSON", async () => {
+  it("starts on a safe fallback when the user layer is not valid JSON", async () => {
     const overlay = "{ not json";
     writeFileSync(overlayPath, overlay);
     const mod = await import("./config.js");
@@ -728,6 +728,44 @@ describe("startup config recovery and automatic migration (REQ-105, REQ-113)", (
     expect(issue?.message).toMatch(new RegExp("chunk_overlap"));
     expect(issue?.remediation).toContain(overlayPath);
     expect(readFileSync(overlayPath, "utf-8")).toBe(overlay);
+  });
+
+  it("preserves stricter safety settings from an otherwise invalid user layer and reports the fallback", async () => {
+    const overlay = JSON.stringify({
+      output: { fallback_depth: 0 },
+      content_policy: { mode: "block", threshold: 0.05, patterns: { custom: ["forbidden phrase"] } },
+      source_quality: { blocklist: ["user.example"] },
+      fetch: { allow_private_urls: true },
+    });
+    writeFileSync(overlayPath, overlay);
+    const mod = await import("./config.js");
+    const cfg = mod.loadConfig();
+    expect(cfg.output.max_chars).toBe(50000);
+    expect(cfg.content_policy?.mode).toBe("block");
+    expect(cfg.content_policy?.threshold).toBe(0.05);
+    expect(cfg.content_policy?.patterns?.custom).toEqual(["forbidden phrase"]);
+    expect(cfg.source_quality?.blocklist).toContain("user.example");
+    expect(cfg.fetch?.allow_private_urls).not.toBe(true);
+    const issue = mod.getStartupConfigIssue();
+    expect(issue?.code).toBe("invalid_merged_user_layer");
+    expect(issue?.preserved_safety_keys).toContain("content_policy.mode");
+    expect(issue?.preserved_safety_keys).toContain("content_policy.threshold");
+    expect(issue?.preserved_safety_keys).toContain("source_quality.blocklist");
+    expect(issue?.remediation).toMatch(/safe fallback/);
+    expect(readFileSync(overlayPath, "utf-8")).toBe(overlay);
+  });
+
+  it("ignores malformed safety values and keeps prior config active on reload", async () => {
+    writeFileSync(overlayPath, JSON.stringify({ output: { max_chars: 42000 }, content_policy: { mode: "block" } }));
+    const mod = await import("./config.js");
+    const first = mod.loadConfig();
+    expect(first.content_policy?.mode).toBe("block");
+    writeFileSync(
+      overlayPath,
+      JSON.stringify({ output: { fallback_depth: 0 }, content_policy: { mode: ["bad"] }, fetch: { allow_private_urls: true } })
+    );
+    expect(() => mod.reloadConfig()).toThrow();
+    expect(mod.getConfig().content_policy?.mode).toBe("block");
   });
 
   it("auto-migrates the user layer when enabled", async () => {
@@ -1286,7 +1324,7 @@ describe("provider auth field recovery and reload (REQ-037, REQ-113)", () => {
     vi.resetModules();
   });
 
-  it("starts on shipped defaults for a malformed auth field and does not throw in dispatch", async () => {
+  it("starts on a safe fallback for a malformed auth field and does not throw in dispatch", async () => {
     const overlay = JSON.stringify({
       providers: { tavily: { enabled: true, auth_env: 42 } },
       dispatch: { general_web: ["tavily", "duckduckgo"] },
@@ -1306,7 +1344,7 @@ describe("provider auth field recovery and reload (REQ-037, REQ-113)", () => {
     expect(readFileSync(overlayPath, "utf-8")).toBe(overlay);
   });
 
-  it("starts on shipped defaults for a null auth field", async () => {
+  it("starts on a safe fallback for a null auth field", async () => {
     const overlay = JSON.stringify({ providers: { tavily: { auth_env: null } } });
     writeFileSync(overlayPath, overlay);
     const mod = await import("./config.js");
