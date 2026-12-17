@@ -1,7 +1,7 @@
 // @implements REQ-105
 // @implements REQ-105 backup-bytes
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtempSync, writeFileSync, readFileSync, statSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, statSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { testTmpDir } from "./lib/test-tmp.js";
@@ -309,5 +309,141 @@ describe("migrateUserConfigLayer write ordering (REQ-105 fresh-layer, backup-byt
     const backup = (backupBytes as (b: Buffer, f: string) => string)(bytes, target);
     expect(readFileSync(backup, "utf-8")).toBe("what was read");
     expect(statSync(backup).mode & 0o777).toBe(0o600);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// REQ-146: migration preview and validate-before-write ordering
+// ---------------------------------------------------------------------------
+
+describe("migration preview and validate-before-write ordering (REQ-146)", () => {
+  const BASE146 = {
+    config_version: 1,
+    providers: {
+      duckduckgo: {
+        tier: "builtin",
+        capabilities: ["web_search"],
+        rate_limit: { per_second: 0.33 },
+        enabled: true,
+        priority: 10,
+      },
+    },
+    dispatch: { general_web: ["duckduckgo"] },
+    corroboration: {
+      max_iterations: 5,
+      max_http_calls: 30,
+      confidence_threshold: 0.8,
+      first_pass_max_results: 10,
+      first_pass_max_providers: 5,
+      similarity_threshold: 0.3,
+    },
+    output: { max_chars: 50000, latency_window_size: 100, fallback_depth: 3, max_redirect_hops: 5 },
+  };
+
+  let dir: string;
+  let basePath: string;
+  let userPath: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "ib-preview-"));
+    basePath = join(dir, "config.json");
+    userPath = join(dir, "config.local.json");
+    writeFileSync(basePath, JSON.stringify(BASE146));
+    process.env["INFOBROKER_CONFIG"] = basePath;
+    process.env["INFOBROKER_CONFIG_LOCAL"] = userPath;
+  });
+
+  afterEach(() => {
+    vi.doUnmock("./rate-limiter.js");
+    vi.resetModules();
+    delete process.env["INFOBROKER_CONFIG"];
+    delete process.env["INFOBROKER_CONFIG_LOCAL"];
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  async function loadModule() {
+    vi.resetModules();
+    return await import("./config.js");
+  }
+
+  // @implements REQ-146 preview
+  it("previews planned migration changes with per-path diff and leaves bytes and backups unchanged", async () => {
+    const initial = '{\n  "config_version": 1,\n  "output": {"hedge_enabled": false}\n}\n';
+    writeFileSync(userPath, initial);
+    const mod = await loadModule();
+    mod.loadConfig();
+    const preview = mod.previewUserConfigLayer({ migrate: true });
+    expect(preview.changes.length).toBeGreaterThan(0);
+    expect(preview.diff.some((d) => d.path === "config_version" && d.before === 1 && d.after === CURRENT_CONFIG_VERSION)).toBe(true);
+    expect(preview.path).toBe(userPath);
+    expect(preview.validation).toBe("valid");
+    expect(preview.backup).toBeNull();
+    expect(readFileSync(userPath, "utf-8")).toBe(initial);
+    expect(readdirSync(dir).filter((name) => name.includes(".bak-"))).toEqual([]);
+  });
+
+  // @implements REQ-146 preview
+  it("returns empty preview changes for absent or no-op updates", async () => {
+    const mod = await loadModule();
+    mod.loadConfig();
+    const absent = mod.previewUserConfigLayer({ migrate: true });
+    expect(absent.changes).toEqual([]);
+    expect(absent.diff).toEqual([]);
+    writeFileSync(userPath, JSON.stringify({ config_version: CURRENT_CONFIG_VERSION }));
+    const clean = mod.previewUserConfigLayer({ migrate: true });
+    expect(clean.changes).toEqual([]);
+    expect(clean.diff).toEqual([]);
+  });
+
+  // @implements REQ-146 preview
+  it("reports a validation failure in preview without changing the layer", async () => {
+    const invalid = JSON.stringify({ output: { fallback_depth: 0 } });
+    writeFileSync(userPath, invalid);
+    const mod = await loadModule();
+    mod.loadConfig();
+    expect(() => mod.previewUserConfigLayer({ migrate: true })).toThrow(/Config validation failed/);
+    expect(readFileSync(userPath, "utf-8")).toBe(invalid);
+  });
+
+  // @implements REQ-146 ordering
+  it("applies migration before patch in one validated write with one backup of the exact bytes", async () => {
+    const initial = '{\n  "config_version": 1,\n  "output": {"hedge_enabled": false}\n}\n';
+    writeFileSync(userPath, initial);
+    const mod = await loadModule();
+    mod.loadConfig();
+    const prepared = mod.prepareUserLayerUpdate({
+      migrate: true,
+      patch: { output: { hedge_max_delay_ms: 500 } },
+    });
+    expect(prepared.migration_changes.length).toBeGreaterThan(0);
+    expect(prepared.patch_changes).toEqual(["output"]);
+    const committed = mod.commitUserLayerUpdate(prepared);
+    expect(committed.backup).toBeTruthy();
+    expect(readFileSync(committed.backup!, "utf-8")).toBe(initial);
+    const written = JSON.parse(readFileSync(userPath, "utf-8")) as { config_version?: number; output?: Record<string, unknown> };
+    expect(written.config_version).toBe(CURRENT_CONFIG_VERSION);
+    expect(written.output).toEqual({ hedge_enabled: false, hedge_max_delay_ms: 500 });
+    expect(readdirSync(dir).filter((name) => name.includes(".bak-"))).toHaveLength(1);
+  });
+
+  // @implements REQ-146 ordering
+  it("leaves bytes and backups unchanged when provider activation preflight throws", async () => {
+    const initial = JSON.stringify({ config_version: CURRENT_CONFIG_VERSION, output: { hedge_enabled: false } });
+    writeFileSync(userPath, initial);
+    vi.doMock("./rate-limiter.js", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("./rate-limiter.js")>();
+      return {
+        ...actual,
+        configureAllProviders: () => {
+          throw new Error("activation boom");
+        },
+      };
+    });
+    const mod = await loadModule();
+    expect(() =>
+      mod.prepareUserLayerUpdate({ patch: { output: { hedge_max_delay_ms: 400 } } })
+    ).toThrow(/activation boom/);
+    expect(readFileSync(userPath, "utf-8")).toBe(initial);
+    expect(readdirSync(dir).filter((name) => name.includes(".bak-"))).toEqual([]);
   });
 });

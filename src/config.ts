@@ -1,4 +1,4 @@
-// @implements REQ-010 REQ-011 REQ-013 REQ-014 REQ-015 REQ-026a REQ-037 REQ-040 REQ-042 REQ-043 REQ-067 REQ-074 REQ-084 REQ-105 REQ-113
+// @implements REQ-010 REQ-011 REQ-013 REQ-014 REQ-015 REQ-026a REQ-037 REQ-040 REQ-042 REQ-043 REQ-067 REQ-074 REQ-084 REQ-105 REQ-113 REQ-146
 import { readFileSync, existsSync, copyFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
@@ -230,13 +230,219 @@ export function applyUserLayerMigrations(layer: Record<string, unknown>): {
   return applyConfigMigrations(layer, drift);
 }
 
+export interface UserLayerDiffEntry {
+  path: string;
+  before: unknown;
+  after: unknown;
+}
+
+/** REQ-146: read-only preview of a planned user-layer update. */
+export interface UserLayerPreview {
+  path: string;
+  changes: string[];
+  diff: UserLayerDiffEntry[];
+  backup: null;
+  validation: "valid";
+  migration_changes: string[];
+  patch_changes: string[];
+}
+
+/** REQ-146: a validated, activation-preflighted update ready to commit once. */
+export interface PreparedUserLayerUpdate extends Omit<UserLayerPreview, "backup"> {
+  layer: Record<string, unknown>;
+  previousBytes: Buffer | null;
+  previousLayer: Record<string, unknown> | null;
+  merged: Config;
+  path: string;
+  backup: string | null;
+}
+
+interface UserLayerPlan extends Omit<UserLayerPreview, "backup"> {
+  layer: Record<string, unknown>;
+  previousBytes: Buffer | null;
+  previousLayer: Record<string, unknown> | null;
+  merged: Config;
+}
+
+function flattenLeaves(value: unknown, prefix: string, out: Map<string, unknown>): void {
+  if (isPlainObject(value)) {
+    for (const [key, child] of Object.entries(value)) {
+      flattenLeaves(child, prefix ? `${prefix}.${key}` : key, out);
+    }
+    return;
+  }
+  if (prefix) out.set(prefix, value);
+}
+
+function diffLayers(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): UserLayerDiffEntry[] {
+  const beforeLeaves = new Map<string, unknown>();
+  const afterLeaves = new Map<string, unknown>();
+  flattenLeaves(before, "", beforeLeaves);
+  flattenLeaves(after, "", afterLeaves);
+  const paths = new Set<string>([...beforeLeaves.keys(), ...afterLeaves.keys()]);
+  const diff: UserLayerDiffEntry[] = [];
+  for (const path of [...paths].sort()) {
+    const had = beforeLeaves.has(path);
+    const has = afterLeaves.has(path);
+    const b = beforeLeaves.get(path);
+    const a = afterLeaves.get(path);
+    if (had === has && JSON.stringify(b) === JSON.stringify(a)) continue;
+    diff.push({ path, before: had ? b : undefined, after: has ? a : undefined });
+  }
+  return diff;
+}
+
+function validatePatchAgainstBase(patch: Record<string, unknown>, base: Config): void {
+  const knownKeys = new Set(Object.keys(base as unknown as Record<string, unknown>));
+  for (const key of Object.keys(patch)) {
+    if (key !== "config_version" && !knownKeys.has(key)) {
+      throw new Error(`Unknown configuration key "${key}" — the patch may only set keys the shipped schema declares`);
+    }
+  }
+  const rejected = rejectedPatchPaths(patch);
+  if (rejected.length > 0) {
+    throw new Error(
+      `Patch rejected: ${rejected.join(", ")} ${rejected.length === 1 ? "is" : "are"} operator-only. ` +
+        `Edit ${getUserConfigPath()} directly, then call reload_config.`
+    );
+  }
+}
+
+function buildUserLayerPlan(options: {
+  patch?: Record<string, unknown>;
+  migrate?: boolean;
+}): UserLayerPlan {
+  const userPath = getUserConfigPath();
+  if (!userPath) throw new Error("No user configuration layer path is configured");
+  const base = readJson(getConfigPath()) as Config;
+  const patch = options.patch && Object.keys(options.patch).length > 0 ? options.patch : undefined;
+  let previousBytes: Buffer | null = null;
+  let previousLayer: Record<string, unknown> | null = null;
+  if (existsSync(userPath) && (patch || options.migrate)) {
+    const fresh = readUserLayerFile(userPath);
+    previousBytes = fresh.bytes;
+    previousLayer = fresh.layer;
+  }
+  let layer: Record<string, unknown> = previousLayer ? JSON.parse(JSON.stringify(previousLayer)) : {};
+  const migrationChanges: string[] = [];
+  if (options.migrate && previousLayer) {
+    const applied = applyUserLayerMigrations(previousLayer);
+    layer = applied.layer;
+    migrationChanges.push(...applied.changes);
+  }
+  const patchChanges: string[] = [];
+  if (patch) {
+    validatePatchAgainstBase(patch, base);
+    const { patch: effectivePatch, removals } = splitNullRemovals(patch);
+    layer = deleteAtPaths(mergeLayer(layer, effectivePatch), removals);
+    patchChanges.push(...Object.keys(patch));
+  }
+  const merged = applyDefaults(mergeLayer(base, layer));
+  validateConfig(merged);
+  const diff = diffLayers(previousLayer ?? {}, layer);
+  const changes = [...migrationChanges];
+  if (patchChanges.length > 0 && diff.length > 0) changes.push(`patched "${patchChanges.join(", ")}"`);
+  return {
+    path: userPath,
+    changes,
+    diff,
+    validation: "valid",
+    migration_changes: migrationChanges,
+    patch_changes: patchChanges,
+    layer,
+    previousBytes,
+    previousLayer,
+    merged,
+  };
+}
+
+/**
+ * REQ-146: report planned migrations and patch changes without writing,
+ * reloading, or mutating runtime providers. An empty/no-op plan returns an
+ * empty change and diff list; an invalid merged result throws.
+ */
+export function previewUserConfigLayer(options: {
+  patch?: Record<string, unknown>;
+  migrate?: boolean;
+}): UserLayerPreview {
+  const plan = buildUserLayerPlan(options);
+  return {
+    path: plan.path,
+    changes: plan.changes,
+    diff: plan.diff,
+    backup: null,
+    validation: "valid",
+    migration_changes: plan.migration_changes,
+    patch_changes: plan.patch_changes,
+  };
+}
+
+/**
+ * REQ-146: validate the merged configuration and run provider-activation
+ * preflight before any disk write. On failure the previously active runtime
+ * provider configuration is restored and the user layer is unchanged.
+ */
+export function prepareUserLayerUpdate(options: {
+  patch?: Record<string, unknown>;
+  migrate?: boolean;
+}): PreparedUserLayerUpdate {
+  const plan = buildUserLayerPlan(options);
+  const previousActive = cachedConfig;
+  try {
+    configureAllProviders(plan.merged);
+  } catch (e) {
+    if (previousActive) {
+      try {
+        configureAllProviders(previousActive);
+      } catch {
+        // Previous configuration was already active; best-effort restore.
+      }
+    }
+    throw e;
+  }
+  return { ...plan, backup: null };
+}
+
+/** REQ-146: take one backup of the exact pre-call bytes and write once. */
+export function commitUserLayerUpdate(prepared: PreparedUserLayerUpdate): {
+  path: string;
+  backup: string | null;
+  changed: string[];
+  migration_changes: string[];
+} {
+  let backup: string | null = null;
+  try {
+    backup = prepared.previousBytes ? backupBytes(prepared.previousBytes, prepared.path) : null;
+    atomicWriteFile(prepared.path, Buffer.from(`${JSON.stringify(prepared.layer, null, 2)}\n`, "utf-8"));
+    userConfigLayer = prepared.layer;
+  } catch (e) {
+    if (cachedConfig) {
+      try {
+        configureAllProviders(cachedConfig);
+      } catch {
+        // Best-effort restore of the previously active provider config.
+      }
+    }
+    throw e;
+  }
+  return {
+    path: prepared.path,
+    backup,
+    changed: prepared.patch_changes,
+    migration_changes: prepared.migration_changes,
+  };
+}
+
 /**
  * REQ-105: opt-in migration of the user configuration layer. Reads the layer as
  * it exists on disk now, backs up the exact bytes read, applies registered
- * migrations and the current schema stamp, and commits atomically. Returns the
- * applied changes and the backup path, or null when there is no user layer or
- * nothing to change. A layer that cannot be parsed throws rather than being
- * overwritten (REQ-113).
+ * migrations and the current schema stamp, validates before writing, and
+ * commits atomically. Returns the applied changes and the backup path, or null
+ * when there is no user layer or nothing to change. A layer that cannot be
+ * parsed throws rather than being overwritten (REQ-113).
  */
 export function migrateUserConfigLayer(): {
   changes: string[];
@@ -245,17 +451,12 @@ export function migrateUserConfigLayer(): {
 } | null {
   const userPath = getUserConfigPath();
   if (!userPath || !existsSync(userPath)) return null;
-
-  const { bytes, layer: freshLayer } = readUserLayerFile(userPath);
+  const { layer: freshLayer } = readUserLayerFile(userPath);
   if (!freshLayer) return null;
-
-  const { layer, changes } = applyUserLayerMigrations(freshLayer);
-  if (changes.length === 0) return null;
-
-  const backup = backupBytes(bytes, userPath);
-  atomicWriteFile(userPath, Buffer.from(`${JSON.stringify(layer, null, 2)}\n`, "utf-8"));
-  userConfigLayer = layer;
-  return { changes, backup, path: userPath };
+  const prepared = prepareUserLayerUpdate({ migrate: true });
+  if (prepared.migration_changes.length === 0) return null;
+  const committed = commitUserLayerUpdate(prepared);
+  return { changes: prepared.migration_changes, backup: committed.backup, path: committed.path };
 }
 
 /**
@@ -374,44 +575,13 @@ export function patchUserConfigLayer(patch: Record<string, unknown>): {
   backup: string | null;
   changed: string[];
 } {
-  const userPath = getUserConfigPath();
-  if (!userPath) throw new Error("No user configuration layer path is configured");
-  const base = readJson(getConfigPath()) as Config;
-  const knownKeys = new Set(Object.keys(base as unknown as Record<string, unknown>));
-  for (const key of Object.keys(patch)) {
-    if (key !== "config_version" && !knownKeys.has(key)) {
-      throw new Error(`Unknown configuration key "${key}" — the patch may only set keys the shipped schema declares`);
-    }
-  }
   // REQ-040: default-deny. A client patch cannot add or repoint a provider,
   // change transport identity or credentials, relax the network guard, or move
-  // a resource bound; the operator edits the layer file for those.
-  const rejected = rejectedPatchPaths(patch);
-  if (rejected.length > 0) {
-    throw new Error(
-      `Patch rejected: ${rejected.join(", ")} ${rejected.length === 1 ? "is" : "are"} operator-only. ` +
-        `Edit ${userPath} directly, then call reload_config.`
-    );
-  }
-  let existing: Record<string, unknown> = {};
-  let existingBytes: Buffer | null = null;
-  if (existsSync(userPath)) {
-    const fresh = readUserLayerFile(userPath);
-    existing = fresh.layer ?? {};
-    existingBytes = fresh.bytes;
-  }
-  const { patch: effectivePatch, removals } = splitNullRemovals(patch);
-  const nextLayer = deleteAtPaths(mergeLayer(existing, effectivePatch), removals);
-  // Validate the merged result before touching disk (REQ-040).
-  const merged = applyDefaults(mergeLayer(base, nextLayer));
-  validateConfig(merged);
-  // REQ-040: activation is part of the preflight, so a provider that cannot be
-  // configured fails before the write rather than after it.
-  configureAllProviders(merged);
-  const backup = existingBytes ? backupBytes(existingBytes, userPath) : null;
-  atomicWriteFile(userPath, Buffer.from(`${JSON.stringify(nextLayer, null, 2)}\n`, "utf-8"));
-  userConfigLayer = nextLayer;
-  return { path: userPath, backup, changed: Object.keys(patch) };
+  // a resource bound; the operator edits the layer file for those. REQ-146:
+  // validation and activation preflight run before the single backup/write.
+  const prepared = prepareUserLayerUpdate({ patch });
+  const committed = commitUserLayerUpdate(prepared);
+  return { path: committed.path, backup: committed.backup, changed: Object.keys(patch) };
 }
 
 function applyDefaults(config: Config): Config {

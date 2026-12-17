@@ -57,6 +57,7 @@ when no shape is named (`decision-tree.md` §1.0).
 | Delete stored content | `manage_kb (action: delete)` | destructive; report the chunks removed |
 | Hot-reload config | `reload_config` | re-read config → reconfigure providers → re-init KB |
 | Migrate a user config layer | `reload_config (migrate)` | back up and apply registered user-layer migrations before reloading |
+| Preview a config migration or patch | `reload_config (dry_run)` | validate and report planned changes, per-path before/after values, and validation status without writing, reloading, or changing providers |
 
 ## Encryption Lifecycle Journey
 

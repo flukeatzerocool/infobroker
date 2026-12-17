@@ -65,7 +65,7 @@ const schemas = new Map<string, ToolSchema>([
       },
     },
   ],
-  ["reload_config", { slug: "reload_config", properties: { migrate: { type: "boolean" } } }],
+  ["reload_config", { slug: "reload_config", properties: { migrate: { type: "boolean" }, dry_run: { type: "boolean" } } }],
   ["verify_claims", { slug: "verify_claims", properties: { query: { type: "string" } } }],
   ["get_citations", { slug: "get_citations", properties: { query: { type: "string" } } }],
 ]);
@@ -266,6 +266,7 @@ describe("coverage", () => {
     expect(messages).toContain("fetch_page (question)");
     expect(messages).toContain("manage_kb (operation: rekey)");
     expect(messages).toContain("reload_config (migrate)");
+    expect(messages).toContain("reload_config (dry_run)");
   });
 
   it("passes when every operation is cited once", () => {
@@ -294,6 +295,7 @@ describe("coverage", () => {
 \`manage_kb (operation: backup)\`
 \`manage_kb (operation: rekey)\`
 \`reload_config (migrate)\`
+\`reload_config (dry_run)\`
 \`verify_claims\`
 \`get_citations\`
 \`search_web\`

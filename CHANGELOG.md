@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- `reload_config` now supports a read-only `dry_run` preview of user-layer
+  migrations and patches, and validates the merged configuration and provider
+  activation before taking one backup and writing once; failure restores the
+  prior bytes and active configuration. (REQ-146)
+
 - Added a deterministic cross-tool latency regression lane covering citation
   fan-out concurrency, batch claim verification under the shared call budget,
   fetch date-detection overlap/cancellation/shared budget, and search snowball

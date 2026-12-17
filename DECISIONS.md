@@ -2,6 +2,18 @@
 
 ## Active Decisions
 
+### D-197: Preview Configuration Updates and Validate Before One Write (REQ-146; 2026-12-17)
+
+User-layer migrations and patches now share one planner that reads the fresh
+layer, applies registered migrations before the patch, validates the merged
+configuration, and runs provider-activation preflight before any write.
+`reload_config` accepts `dry_run` to report the planned changes, per-path
+before/after values, path, and validation status without writing, reloading, or
+mutating provider state; a dry run with neither migration nor patch is rejected
+first. An applied update takes one backup of the exact bytes read and writes
+once; failure restores the previous bytes and activation sequence, covering
+migration-only and combined updates as well as patches.
+
 ### D-196: Make Citation Fan-Out Concurrency Configurable (REQ-027a; 2026-12-17)
 
 `get_citations` previously hard-coded seven in-flight academic providers.

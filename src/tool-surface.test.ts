@@ -369,3 +369,19 @@ test("fetch_page advertises the REQ-021 parameter contract, defaults, and array 
     expect(props[param], `fetch_page.${param} is missing from the advertised schema`).toBeDefined();
   }
 }, 30000);
+
+// @implements REQ-146
+test("reload_config advertises optional migrate and dry_run booleans with descriptions", async () => {
+  const { tools } = await listTools();
+  const tool = tools.find((t) => t.name === "infobroker_reload_config");
+  expect(tool, "reload_config is not registered").toBeDefined();
+  const props = tool!.inputSchema?.properties ?? {};
+  expect(props.migrate, "reload_config.migrate is missing").toBeDefined();
+  expect(props.migrate?.type).toBe("boolean");
+  expect(props.migrate?.description).toMatch(/migrat/i);
+  expect(props.dry_run, "reload_config.dry_run is missing").toBeDefined();
+  expect(props.dry_run?.type).toBe("boolean");
+  expect(props.dry_run?.description).toMatch(/without writing/i);
+  expect(tool!.inputSchema?.required ?? []).not.toContain("migrate");
+  expect(tool!.inputSchema?.required ?? []).not.toContain("dry_run");
+}, 30000);
