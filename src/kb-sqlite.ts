@@ -35,6 +35,7 @@ import type {
   ReportReceiptRecord,
 } from "./types.js";
 import {
+  IDF_DELTA_COMPACT_TERMS,
   KbBackupError,
   KbIndexLockError,
   KbStaleWriteError,
@@ -42,11 +43,14 @@ import {
   LIVE_SQLITE_STORE,
   isKbArchiveArtifact,
   type KbMeta,
+  type KbMetaDelta,
   type KbStore,
   type PrefilterPage,
   type PrefilterPageItem,
   type PreflightResult,
 } from "./kb-store.js";
+
+export { IDF_DELTA_COMPACT_TERMS } from "./kb-store.js";
 import { deriveRowKey, newRowSalt, openRow, sealRow } from "./kb-row-crypto.js";
 import type { ResolvedKey } from "./kb-crypto.js";
 import {
@@ -331,6 +335,10 @@ export class SqliteStore implements KbStore {
   private transactionDepth = 0;
   /** On-disk chunk format version currently being read/written by this handle. */
   private storeFormatVersion = SQLITE_FORMAT_VERSION;
+  /** Whether JSON1/json_each is usable on this connection (null = untested). */
+  private jsonEachAvailable: boolean | null = null;
+  /** Metadata deltas queued in an active write transaction until outer commit. */
+  private pendingMetaDeltas: KbMetaDelta[] = [];
 
   constructor(storagePath: string, opts: SqliteStoreOptions = {}) {
     this.path = join(storagePath, opts.fileName ?? LIVE_SQLITE_STORE);
@@ -379,6 +387,8 @@ export class SqliteStore implements KbStore {
   private openWritable(): void {
     this.statements.clear();
     this.transactionDepth = 0;
+    this.jsonEachAvailable = null;
+    this.pendingMetaDeltas = [];
     this.db = this.openDatabase(this.path);
     this.db.exec(`PRAGMA journal_mode = ${this.opts.journalMode ?? "WAL"}`);
     this.db.exec("PRAGMA busy_timeout = 5000");
@@ -1714,6 +1724,8 @@ CREATE TABLE IF NOT EXISTS source_chunks (
   close(): void {
     this.statements.clear();
     this.transactionDepth = 0;
+    this.jsonEachAvailable = null;
+    this.pendingMetaDeltas = [];
     this.db?.close();
     this.db = null;
     this.metaCache = null;
@@ -1751,28 +1763,157 @@ CREATE TABLE IF NOT EXISTS source_chunks (
     for (const row of this.iterateChunksWithRowid()) yield row.chunk;
   }
 
+  private hasJsonEach(): boolean {
+    if (!this.db) return false;
+    if (this.jsonEachAvailable !== null) return this.jsonEachAvailable;
+    try {
+      this.db.prepare("SELECT value FROM json_each('[]')").all();
+      this.jsonEachAvailable = true;
+    } catch {
+      this.jsonEachAvailable = false;
+    }
+    return this.jsonEachAvailable;
+  }
+
+  private decodeSelectedChunk(row: Record<string, unknown>): KbChunk | null {
+    const payload = row["payload"];
+    if (!(payload instanceof Uint8Array)) return null;
+    const embedding = row["embedding"];
+    return this.decodeChunkRow(
+      payload,
+      embedding instanceof Uint8Array ? embedding : null,
+      Number(row["encrypted"] ?? (this.encrypted ? 1 : 0))
+    );
+  }
+
+  private scopeConditions(
+    collection?: string,
+    sourceType?: string
+  ): { conditions: string[]; params: string[] } {
+    const conditions: string[] = [];
+    const params: string[] = [];
+    if (collection) {
+      conditions.push("collection_key = ?");
+      params.push(this.keyedHash(collection));
+    }
+    if (sourceType) {
+      conditions.push("source_type_key = ?");
+      params.push(this.keyedHash(sourceType));
+    }
+    return { conditions, params };
+  }
+
+  *iterateChunksByScope(collection?: string, sourceType?: string): Iterable<KbChunk> {
+    if (!this.db) return;
+    const scope = this.scopeConditions(collection, sourceType);
+    const where = scope.conditions.length > 0 ? `WHERE ${scope.conditions.join(" AND ")}` : "";
+    const stmt = this.stmt(
+      `SELECT payload, embedding, encrypted FROM chunks ${where} ORDER BY ingested_at, rowid`
+    );
+    for (const row of stmt.iterate(...scope.params) as Iterable<Record<string, unknown>>) {
+      const chunk = this.decodeSelectedChunk(row);
+      if (chunk) yield chunk;
+    }
+  }
+
   *iterateChunksByIds(ids: Iterable<string>): Iterable<KbChunk> {
+    yield* this.iterateChunksByIdsInScope(ids);
+  }
+
+  *iterateChunksByIdsInScope(
+    ids: Iterable<string>,
+    collection?: string,
+    sourceType?: string
+  ): Iterable<KbChunk> {
     if (!this.db) return;
     const list = [...ids];
-    // Stay well under SQLite's bound-parameter limit.
-    const batchSize = 400;
-    for (let start = 0; start < list.length; start += batchSize) {
-      const batch = list.slice(start, start + batchSize);
-      const placeholders = batch.map(() => "?").join(",");
+    if (list.length === 0) return;
+    const scope = this.scopeConditions(collection, sourceType);
+    const scopeSql =
+      scope.conditions.length > 0
+        ? `AND ${scope.conditions.join(" AND ")}`
+        : "";
+    if (this.hasJsonEach()) {
       const stmt = this.stmt(
-        `SELECT payload, embedding, encrypted FROM chunks WHERE id IN (${placeholders}) ORDER BY ingested_at, rowid`
+        `SELECT payload, embedding, encrypted FROM chunks
+         WHERE id IN (SELECT value FROM json_each(?)) ${scopeSql}
+         ORDER BY ingested_at, rowid`
       );
-      for (const row of stmt.iterate(...batch) as Iterable<Record<string, unknown>>) {
-        const payload = row["payload"];
-        if (!(payload instanceof Uint8Array)) continue;
-        const embedding = row["embedding"];
-        const chunk = this.decodeChunkRow(
-          payload,
-          embedding instanceof Uint8Array ? embedding : null,
-          Number(row["encrypted"] ?? (this.encrypted ? 1 : 0))
-        );
+      for (const row of stmt.iterate(JSON.stringify(list), ...scope.params) as Iterable<
+        Record<string, unknown>
+      >) {
+        const chunk = this.decodeSelectedChunk(row);
         if (chunk) yield chunk;
       }
+      return;
+    }
+    // Fallback for builds without JSON1: seed a temp table once, then keep the
+    // same single globally ordered query.
+    this.db.exec("CREATE TEMP TABLE IF NOT EXISTS kb_candidate_ids (id TEXT PRIMARY KEY)");
+    this.db.exec("DELETE FROM kb_candidate_ids");
+    const insert = this.db.prepare(
+      "INSERT OR IGNORE INTO kb_candidate_ids (id) VALUES (?)"
+    );
+    for (const id of list) insert.run(id);
+    const stmt = this.stmt(
+      `SELECT payload, embedding, encrypted FROM chunks
+       WHERE id IN (SELECT id FROM kb_candidate_ids) ${scopeSql}
+       ORDER BY ingested_at, rowid`
+    );
+    for (const row of stmt.iterate(...scope.params) as Iterable<Record<string, unknown>>) {
+      const chunk = this.decodeSelectedChunk(row);
+      if (chunk) yield chunk;
+    }
+  }
+
+  *iterateExpiredIds(
+    nowMs: number,
+    expiryHoursByTier: Record<string, number>,
+    defaultExpiryHours: number | null,
+    reportSourceType: string
+  ): Iterable<string> {
+    if (!this.db) return;
+    const entries = Object.entries(expiryHoursByTier).filter(
+      ([tier, hours]) => tier.length > 0 && Number.isFinite(hours) && hours > 0
+    );
+    const clauses: string[] = [];
+    const params: Array<string | number> = [];
+    for (const [tier, hours] of entries) {
+      clauses.push("(freshness_tier_key = ? AND ingested_at <= ?)");
+      params.push(this.keyedHash(tier), nowMs - hours * 3_600_000);
+    }
+    if (
+      defaultExpiryHours !== null &&
+      Number.isFinite(defaultExpiryHours) &&
+      defaultExpiryHours > 0
+    ) {
+      const tierKeys = entries.map(([tier]) => this.keyedHash(tier));
+      if (tierKeys.length > 0) {
+        clauses.push(
+          `(freshness_tier_key NOT IN (${tierKeys.map(() => "?").join(",")}) AND ingested_at <= ?)`
+        );
+        params.push(...tierKeys, nowMs - defaultExpiryHours * 3_600_000);
+      } else {
+        clauses.push("(ingested_at <= ?)");
+        params.push(nowMs - defaultExpiryHours * 3_600_000);
+      }
+    }
+    if (clauses.length === 0) return;
+    const reportKey = this.keyedHash(reportSourceType);
+    const stmt = this.db.prepare(
+      `SELECT rowid AS rowid, id AS id FROM chunks
+       WHERE rowid > ? AND (${clauses.join(" OR ")}) AND source_type_key != ?
+       ORDER BY rowid LIMIT 400`
+    );
+    let lastRowid = 0;
+    while (true) {
+      const rows = stmt.all(lastRowid, ...params, reportKey) as Array<{
+        rowid: number;
+        id: string;
+      }>;
+      if (rows.length === 0) break;
+      lastRowid = Number(rows[rows.length - 1]!.rowid);
+      for (const row of rows) yield String(row.id);
     }
   }
 
@@ -2002,7 +2143,14 @@ CREATE TABLE IF NOT EXISTS source_chunks (
     return Number(result.lastInsertRowid);
   }
 
-  insertChunks(chunks: readonly KbChunk[], meta?: KbMeta): void {
+  insertChunks(
+    chunks: readonly KbChunk[],
+    meta?: KbMeta,
+    metaDelta?: KbMetaDelta
+  ): void {
+    if (meta && metaDelta) {
+      throw new Error("meta and metaDelta are mutually exclusive");
+    }
     this.transaction(() => {
       const affected = new Map<
         string,
@@ -2017,12 +2165,21 @@ CREATE TABLE IF NOT EXISTS source_chunks (
         this.refreshSourceSummary(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey, scope.override);
       }
       if (meta) this.writeFullIdf(meta);
+      else if (metaDelta) this.writeMetaDeltaInTransaction(metaDelta);
     });
     if (meta) this.metaCache = meta;
     this.hardenPermissions();
   }
 
-  replaceChunks(sourceUrl: string, chunks: readonly KbChunk[], meta?: KbMeta): KbChunk[] {
+  replaceChunks(
+    sourceUrl: string,
+    chunks: readonly KbChunk[],
+    meta?: KbMeta,
+    metaDelta?: KbMetaDelta
+  ): KbChunk[] {
+    if (meta && metaDelta) {
+      throw new Error("meta and metaDelta are mutually exclusive");
+    }
     const removed: KbChunk[] = [];
     this.transaction(() => {
       const oldIds = this.sourceChunkIds(sourceUrl);
@@ -2091,23 +2248,34 @@ CREATE TABLE IF NOT EXISTS source_chunks (
         }
       }
       if (meta) this.writeFullIdf(meta);
+      else if (metaDelta) this.writeMetaDeltaInTransaction(metaDelta);
     });
     if (meta) this.metaCache = meta;
     this.hardenPermissions();
     return removed;
   }
 
-  deleteChunksByIds(ids: readonly string[], meta?: KbMeta): KbChunk[] {
+  deleteChunksByIds(
+    ids: readonly string[],
+    meta?: KbMeta,
+    opts?: { metaDeltaBuilder?: (removed: KbChunk[]) => KbMetaDelta | undefined }
+  ): KbChunk[] {
     if (!this.db) return [];
+    const metaDeltaBuilder = opts?.metaDeltaBuilder;
+    if (meta && metaDeltaBuilder) {
+      throw new Error("meta and metaDelta are mutually exclusive");
+    }
     const removed: KbChunk[] = [];
     this.transaction(() => {
       for (const chunk of this.iterateChunksByIds(ids)) removed.push(chunk);
       const scopes = this.sourceScopeRowsForChunkIds(ids);
+      const delta = metaDeltaBuilder?.(removed);
       this.deleteChunkRows(ids);
       for (const scope of scopes) {
         this.refreshSourceSummary(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey);
       }
       if (meta) this.writeFullIdf(meta);
+      else if (delta) this.writeMetaDeltaInTransaction(delta);
     });
     if (meta) this.metaCache = meta;
     this.hardenPermissions();
@@ -2215,6 +2383,7 @@ CREATE TABLE IF NOT EXISTS source_chunks (
       const depth = this.transactionDepth;
       const name = `kb_sp_${depth}`;
       const previousMetaCache = this.metaCache;
+      const pendingStart = this.pendingMetaDeltas.length;
       this.db.exec(`SAVEPOINT ${name}`);
       this.transactionDepth = depth + 1;
       try {
@@ -2227,6 +2396,7 @@ CREATE TABLE IF NOT EXISTS source_chunks (
         } catch {
           // the outer transaction will roll back if the savepoint is already gone
         }
+        this.pendingMetaDeltas.length = pendingStart;
         this.metaCache = previousMetaCache;
         throw e;
       } finally {
@@ -2238,6 +2408,7 @@ CREATE TABLE IF NOT EXISTS source_chunks (
     // the write lock before the generation read, so a concurrent writer either
     // commits before us (and we see its generation) or waits behind us.
     const previousMetaCache = this.metaCache;
+    const pendingStart = this.pendingMetaDeltas.length;
     this.db.exec("BEGIN IMMEDIATE");
     this.transactionDepth = 1;
     try {
@@ -2256,6 +2427,7 @@ CREATE TABLE IF NOT EXISTS source_chunks (
         this.writeRawMeta("source_index_generation", String(next));
       }
       this.db.exec("COMMIT");
+      this.applyQueuedMetaDeltasToCache();
       this.observedGeneration = next;
     } catch (e) {
       try {
@@ -2263,6 +2435,7 @@ CREATE TABLE IF NOT EXISTS source_chunks (
       } catch {
         // the transaction may already be rolled back by SQLite
       }
+      this.pendingMetaDeltas.length = pendingStart;
       this.metaCache = previousMetaCache;
       throw e;
     } finally {
@@ -2386,6 +2559,141 @@ CREATE TABLE IF NOT EXISTS source_chunks (
       this.stmt("DELETE FROM meta WHERE key = 'embed_state'").run();
     }
     this.stmt("DELETE FROM meta WHERE key = 'idf_delta'").run();
+  }
+
+  private readPersistedDeltaForWrite(): Record<string, number | null> {
+    const raw = this.rawMeta("idf_delta");
+    if (raw === null) return {};
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(this.openMetaValue(raw)) as unknown;
+    } catch {
+      throw new Error("idf_delta metadata is corrupt");
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("idf_delta metadata is corrupt");
+    }
+    const out: Record<string, number | null> = {};
+    for (const [term, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (value === null) {
+        out[term] = null;
+      } else if (typeof value === "number" && Number.isFinite(value)) {
+        out[term] = value;
+      } else {
+        throw new Error("idf_delta metadata is corrupt");
+      }
+    }
+    return out;
+  }
+
+  private readBaseIdfForCompaction(): Record<string, number> {
+    const raw = this.rawMeta("idf");
+    if (raw === null) return {};
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(this.openMetaValue(raw)) as unknown;
+    } catch {
+      throw new Error("idf metadata is corrupt");
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("idf metadata is corrupt");
+    }
+    const out: Record<string, number> = {};
+    for (const [term, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        throw new Error("idf metadata is corrupt");
+      }
+      out[term] = value;
+    }
+    return out;
+  }
+
+  private writeMergedIdfDelta(merged: Record<string, number | null>): void {
+    const termCount = Object.keys(merged).length;
+    if (termCount >= IDF_DELTA_COMPACT_TERMS) {
+      const full = this.readBaseIdfForCompaction();
+      for (const [term, value] of Object.entries(merged)) {
+        if (value === null) delete full[term];
+        else full[term] = value;
+      }
+      this.writeRawMeta("idf", this.sealMetaValue(JSON.stringify(full)));
+      this.stmt("DELETE FROM meta WHERE key = 'idf_delta'").run();
+      return;
+    }
+    if (termCount === 0) {
+      this.stmt("DELETE FROM meta WHERE key = 'idf_delta'").run();
+      return;
+    }
+    this.writeRawMeta("idf_delta", this.sealMetaValue(JSON.stringify(merged)));
+  }
+
+  private writeMetaDeltaInTransaction(delta: KbMetaDelta): void {
+    if (!this.db) throw new Error("knowledge base store is not open");
+    const merged: Record<string, number | null> = {
+      ...this.readPersistedDeltaForWrite(),
+      ...delta.idf,
+    };
+    this.writeRawMeta("docCount", String(delta.docCount));
+    if (delta.model) this.writeRawMeta("model", delta.model);
+    if (delta.embed_state) {
+      this.writeRawMeta(
+        "embed_state",
+        this.sealMetaValue(JSON.stringify(delta.embed_state))
+      );
+    }
+    // Keep an explicit base IDF row present so metadata corruption checks and
+    // destructive base reads always have a concrete object to validate.
+    if (!this.stmt("SELECT 1 AS x FROM meta WHERE key = ?").get("idf")) {
+      this.writeRawMeta("idf", this.sealMetaValue("{}"));
+    }
+    this.writeMergedIdfDelta(merged);
+    this.pendingMetaDeltas.push(delta);
+  }
+
+  private applyQueuedMetaDeltasToCache(): void {
+    const deltas = this.pendingMetaDeltas;
+    this.pendingMetaDeltas = [];
+    if (!this.metaCache) return;
+    const meta = this.metaCache;
+    for (const delta of deltas) {
+      meta.docCount = delta.docCount;
+      for (const [term, value] of Object.entries(delta.idf)) {
+        if (value === null) delete meta.idf[term];
+        else meta.idf[term] = value;
+      }
+      if (delta.model) meta.model = delta.model;
+      if (delta.embed_state) {
+        meta.embed_state = structuredClone(delta.embed_state);
+      }
+    }
+  }
+
+  /**
+   * Fold a persisted IDF delta that has reached the compaction threshold into
+   * the full map atomically. Safe to call when no delta exists.
+   */
+  compactIdfDeltaIfNeeded(): void {
+    if (!this.db) return;
+    const raw = this.rawMeta("idf_delta");
+    if (raw === null) return;
+    let current: Record<string, number | null>;
+    try {
+      current = this.readPersistedDeltaForWrite();
+    } catch {
+      return;
+    }
+    if (Object.keys(current).length < IDF_DELTA_COMPACT_TERMS) return;
+    this.transaction(() => {
+      const inside = this.readPersistedDeltaForWrite();
+      if (Object.keys(inside).length < IDF_DELTA_COMPACT_TERMS) return;
+      const full = this.readBaseIdfForCompaction();
+      for (const [term, value] of Object.entries(inside)) {
+        if (value === null) delete full[term];
+        else full[term] = value;
+      }
+      this.writeRawMeta("idf", this.sealMetaValue(JSON.stringify(full)));
+      this.stmt("DELETE FROM meta WHERE key = 'idf_delta'").run();
+    });
   }
 
   setMeta(meta: KbMeta): void {

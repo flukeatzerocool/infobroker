@@ -111,8 +111,8 @@ describe("KB background lexical prefilter warm-up (REQ-108, REQ-060a)", () => {
     const storage = join(root, "early-fallback");
     seedCorpus(storage, 16, 8);
     const pageSpy = vi.spyOn(SqliteStore.prototype, "chunkPrefilterPage");
-    const iterateSpy = vi.spyOn(SqliteStore.prototype, "iterateChunks");
-    const byIdsSpy = vi.spyOn(SqliteStore.prototype, "iterateChunksByIds");
+    const scopeSpy = vi.spyOn(SqliteStore.prototype, "iterateChunksByScope");
+    const byIdsSpy = vi.spyOn(SqliteStore.prototype, "iterateChunksByIdsInScope");
 
     initKb(makeConfig(storage));
     expect(prefilterWarmupStateForTests().ready).toBe(false);
@@ -120,7 +120,7 @@ describe("KB background lexical prefilter warm-up (REQ-108, REQ-060a)", () => {
 
     const first = kbSearch("alpha beta", 10);
     expect(first.length).toBeGreaterThan(0);
-    expect(iterateSpy).toHaveBeenCalled();
+    expect(scopeSpy).toHaveBeenCalled();
     expect(byIdsSpy).not.toHaveBeenCalled();
     expect(prefilterWarmupStateForTests().ready).toBe(false);
     expect(pageSpy).not.toHaveBeenCalled();
@@ -132,7 +132,7 @@ describe("KB background lexical prefilter warm-up (REQ-108, REQ-060a)", () => {
     expect(pageSpy).toHaveBeenCalled();
     expect(pageSpy.mock.calls.every((call) => call[1] === 32)).toBe(true);
 
-    iterateSpy.mockClear();
+    scopeSpy.mockClear();
     byIdsSpy.mockClear();
     const second = kbSearch("alpha beta", 10);
     expect(byIdsSpy).toHaveBeenCalled();

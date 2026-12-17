@@ -60,6 +60,9 @@ export interface KbMetaDelta {
   embed_state?: Record<string, unknown>;
 }
 
+/** Persisted delta entries above this bound are folded into the full IDF map. */
+export const IDF_DELTA_COMPACT_TERMS = 4096;
+
 export interface PreflightResult {
   rawEncryption: string | null;
   rawSalt: string | null;
@@ -119,8 +122,23 @@ export interface KbStore {
   iterateChunks(): Iterable<KbChunk>;
   /** Stream every chunk with its SQLite rowid, ordered by (ingested_at, rowid). */
   iterateChunksWithRowid(): Iterable<KbChunkRow>;
-  /** Stream only the given chunk ids, in insertion order. */
+  /** Stream only the given chunk ids, in global insertion order. */
   iterateChunksByIds(ids: Iterable<string>): Iterable<KbChunk>;
+  /** Stream chunks matching an optional collection/source-type scope in insertion order. */
+  iterateChunksByScope(collection?: string, sourceType?: string): Iterable<KbChunk>;
+  /** Stream the given ids limited to an optional scope in global insertion order. */
+  iterateChunksByIdsInScope(
+    ids: Iterable<string>,
+    collection?: string,
+    sourceType?: string
+  ): Iterable<KbChunk>;
+  /** Stream ids of chunks whose freshness tier has expired, excluding the report class. */
+  iterateExpiredIds(
+    nowMs: number,
+    expiryHoursByTier: Record<string, number>,
+    defaultExpiryHours: number | null,
+    reportSourceType: string
+  ): Iterable<string>;
   /**
    * REQ-108: return lightweight id/embedding rows in rowid order for
    * background prefilter warm-up; nextRowid is null on the final page.
@@ -143,10 +161,25 @@ export interface KbStore {
   chunkCount(): number;
   /** Run one outer write transaction; nested calls use savepoints. */
   withWriteTransaction(fn: () => void): void;
-  insertChunks(chunks: readonly KbChunk[], meta?: KbMeta): void;
+  insertChunks(
+    chunks: readonly KbChunk[],
+    meta?: KbMeta,
+    metaDelta?: KbMetaDelta
+  ): void;
   /** Replace all chunks belonging to a source URL in one transaction; returns the removed chunks. */
-  replaceChunks(sourceUrl: string, chunks: readonly KbChunk[], meta?: KbMeta): KbChunk[];
-  deleteChunksByIds(ids: readonly string[], meta?: KbMeta): KbChunk[];
+  replaceChunks(
+    sourceUrl: string,
+    chunks: readonly KbChunk[],
+    meta?: KbMeta,
+    metaDelta?: KbMetaDelta
+  ): KbChunk[];
+  deleteChunksByIds(
+    ids: readonly string[],
+    meta?: KbMeta,
+    opts?: { metaDeltaBuilder?: (removed: KbChunk[]) => KbMetaDelta | undefined }
+  ): KbChunk[];
+  /** Compact the persisted IDF delta into the full map when it reaches the threshold. */
+  compactIdfDeltaIfNeeded(): void;
   deleteWhere(
     predicate: (chunk: KbChunk) => boolean,
     metaBuilder?: (removed: KbChunk[], remainingCount: number) => KbMeta | undefined

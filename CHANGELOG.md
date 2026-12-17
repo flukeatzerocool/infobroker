@@ -2,6 +2,17 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Knowledge-base metadata writes now persist an incremental sealed IDF delta
+  (absolute overrides plus null tombstones) instead of rewriting the full word
+  map on every save; deltas fold into the full map atomically at 4,096 merged
+  terms and on flush, full writers clear the delta, and corrupt delta metadata
+  follows the existing backup-and-rebuild path. Expiry maintenance queries
+  indexed freshness/source-type keys and decodes only matched rows (zero
+  decode when nothing expired), and collection/source-type-scoped searches
+  read only matching chunks in global `(ingested_at, rowid)` order through a
+  single `json_each` query with a temp-table fallback past 400 ids. (REQ-060a,
+  REQ-066, REQ-072, REQ-085, REQ-108)
+
 - The knowledge-base store format is now version 2: search vectors live in a
   compact binary sparse codec (6-byte header plus 10-byte float64 entries)
   instead of decimal JSON in the row payload, and chunks gain keyed

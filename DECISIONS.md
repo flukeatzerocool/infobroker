@@ -2,6 +2,46 @@
 
 ## Active Decisions
 
+### D-176: Incremental IDF Delta, Indexed Expiry, and Scoped Global Ordering (REQ-060a, REQ-066, REQ-072, REQ-085, REQ-108; 2026-12-16)
+
+Full-IDF writes rewrote the 2.57 MB term map on every save. Saves, replaces,
+and deletes now persist `meta(key='idf_delta')` (sealed with the existing meta
+sealer when encryption is on) as a JSON object whose keys are changed terms:
+numeric values are absolute new document-frequency counts and `null` is a
+tombstone meaning the term is absent. Reads merge the base `idf` object with
+the delta (delete tombstones, apply numeric overrides). New delta values
+override existing delta keys; tombstones remain persisted until overridden or
+compacted. Inside the merge transaction, when the merged persisted delta
+reaches `IDF_DELTA_COMPACT_TERMS = 4096`, the server computes the merged full
+map, writes it to `idf`, deletes `idf_delta`, and commits atomically; the same
+compaction runs from `flushKbWrites` if a threshold-sized delta exists.
+`meta()` validates both the base and delta objects (finite numbers or null for
+delta) and flags corrupt values with the existing backup/rebuild path. Full
+writers (`setMeta`, `replaceAllChunks`, `resealAll`, `rebuildIdf`, encryption
+transitions) route through `writeFullIdf`, which clears the delta. `meta` and
+`metaDelta` are mutually exclusive and throw when both are supplied; nested
+writes apply the delta to `metaCache` only after commit and outer rollback
+restores the prior cache.
+
+Expiry maintenance queries chunks by keyed freshness tier and `ingested_at`
+through `iterateExpiredIds`, excludes the report source-type key (REQ-083
+indefinite retention), consumes ids in 400-row batches through
+`deleteChunksByIds` with a delta builder, decodes only matched rows, and
+performs no chunk decode or write transaction when nothing is expired.
+Collection/source-type-scoped search now issues scoped SQL and reads
+candidate or full-scan rows under one `WHERE id IN (SELECT value FROM
+json_each(?)) [AND scope] ORDER BY ingested_at, rowid` query so more than 400
+ids retain the full scan's global tie order; a temp-table fallback provides
+the same query and order if JSON1 is unavailable.
+
+Verification: `src/kb-sqlite.test.ts` (cumulative delta/tombstone/compaction,
+corruption, cache rollback, manual save delta, scoped ordering over 450 ids
+with both JSON1 and fallback paths, zero-decode maintenance and scoped decode
+counts); `src/kb-auto-index.test.ts`; `src/kb-prefilter-warmup.test.ts`;
+benchmark harness on the migrated plaintext copy. Rollback is `git revert` of
+the increment's commit; C3's reader already merges `idf_delta`, and a full
+write clears it. No external or approximate index is introduced.
+
 ### D-175: Compact Binary Embeddings and Format v2 Migration (REQ-060a, REQ-084, REQ-085, REQ-086, REQ-108; 2026-12-16)
 
 Stored search vectors were 92.5% of the knowledge-base file as decimal JSON.

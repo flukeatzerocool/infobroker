@@ -6,6 +6,7 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { testTmpDir } from "./lib/test-tmp.js";
 
 const policyState = vi.hoisted(() => ({
@@ -248,19 +249,33 @@ describe("auto-index responsiveness (REQ-064 background-slices)", () => {
     expect(tokenize("fresh snippet").length).toBeGreaterThan(0);
 
     initKb(makeConfig(dir));
-    const setMetaSpy = vi.spyOn(SqliteStore.prototype, "setMeta");
     const replaceSpy = vi.spyOn(SqliteStore.prototype, "replaceChunks");
     autoIndex(newResults("populated"), "wikipedia");
     await autoIndexIdle();
     expect(replaceSpy).toHaveBeenCalledTimes(8);
-    const groups = setMetaSpy.mock.calls.length;
-    expect(groups).toBeGreaterThan(0);
-    expect(groups).toBeLessThan(8);
-    const lastMeta = setMetaSpy.mock.calls.at(-1)?.[0];
-    expect(lastMeta?.docCount).toBeGreaterThan(220);
-    expect(lastMeta?.model).toBe("signed-hash-tfidf");
-    expect(lastMeta?.idf["fresh"]).toBeGreaterThan(0);
     expect(kbStats().chunk_count).toBeGreaterThan(220);
+    const db = new DatabaseSync(join(dir, "vector-store.sqlite"), { readOnly: true });
+    try {
+      const rows = db.prepare("SELECT key, value FROM meta").all() as Array<{
+        key: string;
+        value: string;
+      }>;
+      const meta = new Map(rows.map((row) => [row.key, row.value]));
+      expect(Number(meta.get("docCount"))).toBeGreaterThan(220);
+      const baseIdf = JSON.parse(meta.get("idf") ?? "{}") as Record<string, number>;
+      const delta = JSON.parse(meta.get("idf_delta") ?? "{}") as Record<
+        string,
+        number | null
+      >;
+      const merged: Record<string, number> = { ...baseIdf };
+      for (const [term, value] of Object.entries(delta)) {
+        if (value === null) delete merged[term];
+        else merged[term] = value;
+      }
+      expect(merged["fresh"]).toBeGreaterThan(0);
+    } finally {
+      db.close();
+    }
     expect(kbSearch("fresh snippet populated 0", 8).map((row) => row.source_url)).toContain(
       "https://example.com/populated-0"
     );

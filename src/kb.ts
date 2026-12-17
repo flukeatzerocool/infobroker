@@ -718,6 +718,7 @@ export function initKb(config: KbConfig): void {
 }
 
 export function flushKbWrites(): void {
+  sqliteStore?.compactIdfDeltaIfNeeded();
   sqliteStore?.flush();
 }
 
@@ -847,10 +848,14 @@ function sqliteSearch(
   // LSA vectors are dense, so pruning would drop semantic-only matches.
   const lexical = lexicalPrefilterEligible();
   if (lexical && !prefilter) ensurePrefilterWarmupScheduled();
-  let chunks = sqliteStore.iterateChunks();
+  let chunks: Iterable<KbChunk>;
   if (lexical && prefilter) {
     const candidates = prefilter.candidates(queryVec);
-    if (candidates) chunks = sqliteStore.iterateChunksByIds(candidates);
+    chunks = candidates
+      ? sqliteStore.iterateChunksByIdsInScope(candidates, collection, sourceType)
+      : sqliteStore.iterateChunksByScope(collection, sourceType);
+  } else {
+    chunks = sqliteStore.iterateChunksByScope(collection, sourceType);
   }
   for (const chunk of chunks) collect(chunk);
 
@@ -935,9 +940,13 @@ function resolveMeaningIdentity(
   return best;
 }
 
+function ownIdfCount(idf: Record<string, number>, term: string): number {
+  return Object.prototype.hasOwnProperty.call(idf, term) ? idf[term]! : 0;
+}
+
 export function applyChunkTermsToIdf(idf: Record<string, number>, chunkText: string, delta: 1 | -1): void {
   for (const term of new Set(tokenize(chunkText))) {
-    const next = Math.max(0, (idf[term] ?? 0) + delta);
+    const next = Math.max(0, ownIdfCount(idf, term) + delta);
     if (next === 0) delete idf[term];
     else idf[term] = next;
   }
@@ -1026,7 +1035,7 @@ function stageIngest(entry: AutoIndexEntry, workingMeta: KbMeta): StagedIngest {
   };
   for (const [term, change] of touchedTerms) {
     if (change === 0) continue;
-    const next = Math.max(0, (workingMeta.idf[term] ?? 0) + change);
+    const next = Math.max(0, ownIdfCount(workingMeta.idf, term) + change);
     delta.idf[term] = next === 0 ? null : next;
   }
 
@@ -1082,80 +1091,34 @@ function sqliteIngest(
   // REQ-085: fail a stale handle before any write, so the common conflict is
   // reported instead of silently overwriting another instance's metadata.
   sqliteStore.assertFreshWrite();
-  const chunks = chunkText(text, title);
-  if (chunks.length === 0) {
-    sqliteStore.appendEvent(`Ingest skipped at ${new Date().toISOString()}: empty or unsplittable text (${text.slice(0, 80)})`);
-    return 0;
-  }
-  const resolvedCollection = resolveCollection(collection);
-  const resolvedSourceType = sourceType || "web_search";
-  // REQ-074: an explicit caller tier is stored verbatim; only an absent one
-  // resolves through the configured default.
   const resolvedTier = freshnessTier ?? resolveTier();
-
+  const staged = stageIngest(
+    {
+      title,
+      text,
+      sourceUrl,
+      provider,
+      ...(collection !== undefined ? { collection } : {}),
+      sourceType: sourceType ?? "",
+      freshnessTier: resolvedTier,
+      ...(sourceUpdatedAt ? { sourceUpdatedAt } : {}),
+    },
+    sqliteStore.meta()
+  );
+  if (staged.chunks.length === 0) return 0;
+  const resolvedUrl = staged.chunks[0]?.source_url ?? sourceUrl;
   if (sourceUrl) {
-    // REQ-072: a document whose meaning substantially matches one already
-    // stored in the same collection and content class takes that document's
-    // identity, so the ingest updates it in place instead of adding a
-    // duplicate. This applies to every class, not only reports.
-    const match = resolveMeaningIdentity(title, text, resolvedCollection, resolvedSourceType, sourceUrl);
-    if (match) {
-      sqliteStore.appendEvent(
-        `Dedup at ${new Date().toISOString()}: merged "${sourceUrl}" into "${match.id}" ` +
-          `(similarity ${match.similarity.toFixed(3)}, basis ${match.basis})`
-      );
-      sourceUrl = match.id;
-    }
-  }
-
-  const existing = sourceUrl ? sqliteStore.chunksForSource(sourceUrl) : [];
-  const resolvedSourceUpdatedAt = sourceUpdatedAt ?? existing.find((c) => c.source_updated_at)?.source_updated_at;
-
-  const base = sqliteStore.meta();
-  const nextMeta = cloneMeta(base);
-  for (const chunk of existing) applyChunkTermsToIdf(nextMeta.idf, chunk.text, -1);
-  for (const chunkTextValue of chunks) applyChunkTermsToIdf(nextMeta.idf, chunkTextValue, 1);
-  nextMeta.docCount = Math.max(0, nextMeta.docCount + chunks.length - existing.length);
-
-  let candidateModel = activeModel;
-  if (activeModel.requiresFit) {
-    if (!modelBasisReady) {
-      if (sqliteStore.chunkCount() > existing.length) throw new Error("fitted basis missing for non-empty store");
-      candidateModel = createModel(activeModel.name)!;
-      candidateModel.fit(chunks);
-    }
-    nextMeta.embed_state = candidateModel.serialize();
-  } else {
-    syncModelState();
-  }
-  nextMeta.model = candidateModel.name;
-
-  const now = Date.now();
-  const newChunks: KbChunk[] = chunks.map((chunkTextValue, index) => ({
-    id: randomUUID(),
-    text: chunkTextValue,
-    embedding: candidateModel.embed(chunkTextValue),
-    source_url: sourceUrl,
-    chunk_index: index,
-    title,
-    provider,
-    collection: resolvedCollection,
-    source_type: resolvedSourceType,
-    freshness_tier: resolvedTier,
-    ingested_at: now,
-    ...(resolvedSourceUpdatedAt ? { source_updated_at: resolvedSourceUpdatedAt } : {}),
-  }));
-
-  if (sourceUrl) {
-    sqliteStore.replaceChunks(sourceUrl, newChunks, nextMeta);
+    sqliteStore.replaceChunks(resolvedUrl, staged.chunks, undefined, staged.delta);
     invalidatePrefilter();
   } else {
-    sqliteStore.insertChunks(newChunks, nextMeta);
+    sqliteStore.insertChunks(staged.chunks, undefined, staged.delta);
     invalidatePrefilter();
   }
-  if (candidateModel !== activeModel) activeModel = candidateModel;
+  if (staged.candidateModel && staged.candidateModel !== activeModel) {
+    activeModel = staged.candidateModel;
+  }
   if (activeModel.requiresFit) modelBasisReady = true;
-  return chunks.length;
+  return staged.chunks.length;
 }
 
 function sqliteStats(): KbStats {
@@ -1323,12 +1286,23 @@ function sqliteGet(sourceUrl: string): ReturnType<typeof kbGet> {
   };
 }
 
-function metaAfterRemoval(meta: KbMeta, removed: readonly KbChunk[], remainingCount: number): KbMeta {
-  const next = cloneMeta(meta);
-  for (const chunk of removed) applyChunkTermsToIdf(next.idf, chunk.text, -1);
-  next.docCount = Math.max(0, next.docCount - removed.length);
-  if (activeModel.requiresFit && remainingCount === 0) next.embed_state = undefined;
-  return next;
+function metaDeltaAfterRemoval(meta: KbMeta, removed: readonly KbChunk[]): KbMetaDelta {
+  const touched = new Map<string, number>();
+  for (const chunk of removed) {
+    for (const term of new Set(tokenize(chunk.text))) {
+      touched.set(term, (touched.get(term) ?? 0) - 1);
+    }
+  }
+  const idf: Record<string, number | null> = {};
+  for (const [term, change] of touched) {
+    if (change === 0) continue;
+    const next = Math.max(0, ownIdfCount(meta.idf, term) + change);
+    idf[term] = next === 0 ? null : next;
+  }
+  return {
+    docCount: Math.max(0, meta.docCount - removed.length),
+    idf,
+  };
 }
 
 function sqliteDelete(collection?: string, sourceUrl?: string): number {
@@ -1344,12 +1318,22 @@ function sqliteDelete(collection?: string, sourceUrl?: string): number {
   const removed = [...removedMap.values()];
   if (removed.length === 0) return 0;
   const remainingCount = Math.max(0, sqliteStore.chunkCount() - removed.length);
-  const nextMeta = metaAfterRemoval(sqliteStore.meta(), removed, remainingCount);
   sqliteStore.deleteChunksByIds(
     removed.map((chunk) => chunk.id),
-    nextMeta
+    undefined,
+    {
+      metaDeltaBuilder: (matched) =>
+        metaDeltaAfterRemoval(sqliteStore!.meta(), matched),
+    }
   );
-  if (remainingCount === 0) resetFittedBasis();
+  if (remainingCount === 0) {
+    if (activeModel.requiresFit) {
+      const nextMeta = cloneMeta(sqliteStore.meta());
+      nextMeta.embed_state = undefined;
+      sqliteStore.setMeta(nextMeta);
+    }
+    resetFittedBasis();
+  }
   invalidatePrefilter();
   return removed.length;
 }
@@ -1761,7 +1745,6 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
       sqliteStore!.withWriteTransaction(() => {
         const workingMeta = cloneMeta(sqliteStore!.meta());
         let elapsed = 0;
-        let anySuccess = false;
         while (
           acceptedIndex < accepted.length &&
           groupCount < AUTO_INDEX_BATCH_MAX_RESULTS &&
@@ -1775,9 +1758,18 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
               if (entry.sourceUrl) {
                 const resolvedUrl =
                   staged.chunks[0]?.source_url || entry.sourceUrl;
-                sqliteStore!.replaceChunks(resolvedUrl, staged.chunks);
+                sqliteStore!.replaceChunks(
+                  resolvedUrl,
+                  staged.chunks,
+                  undefined,
+                  staged.delta
+                );
               } else {
-                sqliteStore!.insertChunks(staged.chunks);
+                sqliteStore!.insertChunks(
+                  staged.chunks,
+                  undefined,
+                  staged.delta
+                );
               }
               applyMetaDelta(workingMeta, staged.delta);
               if (
@@ -1788,7 +1780,6 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
               }
               if (activeModel.requiresFit) modelBasisReady = true;
               totalChunks += staged.chunks.length;
-              anySuccess = true;
               groupChanged = true;
             }
           } catch {
@@ -1804,7 +1795,6 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
           acceptedIndex++;
           groupCount++;
         }
-        if (anySuccess) sqliteStore!.setMeta(workingMeta);
       });
       if (groupChanged) invalidatePrefilter();
       await new Promise<void>((resolve) => setImmediate(resolve));
@@ -1904,28 +1894,58 @@ export function runMaintenance(): void {
   // REQ-100: spill files are swept on every maintenance tick, before the
   // freshness-tier guard, so a tier-less configuration still reaps them.
   runTruncSweep();
-  if (sqliteStore) {
-    const tiers = kbConfig?.freshness?.tiers;
-    if (!tiers) return;
-    const now = Date.now();
-    const { removed, remainingCount } = sqliteStore.deleteWhere(
-      (chunk) => {
-        // REQ-083: a report is a content class whose own requirement declares
-        // indefinite retention, so tier expiry never removes it (REQ-066's
-        // precedence clause). Its confidence still decays with age.
-        if (chunk.source_type === "report") return false;
-        const def = tiers[resolveTier(chunk.freshness_tier)];
-        if (!def || !def.expiry_hours || def.expiry_hours <= 0) return false;
-        const cutoff = now - def.expiry_hours * 60 * 60 * 1000;
-        return chunk.ingested_at <= cutoff;
-      },
-      (matched, remaining) => metaAfterRemoval(sqliteStore!.meta(), matched, remaining)
-    );
-    if (removed > 0) {
-      invalidatePrefilter();
-      if (remainingCount === 0) resetFittedBasis();
-      sqliteStore.appendEvent(`Maintenance at ${new Date().toISOString()}: removed ${removed} expired chunks`);
+  if (!sqliteStore) return;
+  const tiers = kbConfig?.freshness?.tiers;
+  if (!tiers) return;
+  const now = Date.now();
+  const expiryHoursByTier: Record<string, number> = {};
+  for (const [tier, def] of Object.entries(tiers)) {
+    const hours = def?.expiry_hours;
+    if (typeof hours === "number" && Number.isFinite(hours) && hours > 0) {
+      expiryHoursByTier[tier] = hours;
     }
+  }
+  const defaultTier = resolveTier(kbConfig?.freshness?.default_tier);
+  const defaultExpiryHours = expiryHoursByTier[defaultTier] ?? null;
+  const totalBefore = sqliteStore.chunkCount();
+  let removedTotal = 0;
+  let batch: string[] = [];
+  const flushBatch = (): void => {
+    if (batch.length === 0) return;
+    const ids = batch;
+    batch = [];
+    const removed = sqliteStore!.deleteChunksByIds(ids, undefined, {
+      // REQ-083: reports are never matched by iterateExpiredIds; every other
+      // expired id is decoded once inside the delete transaction.
+      metaDeltaBuilder: (matched) =>
+        metaDeltaAfterRemoval(sqliteStore!.meta(), matched),
+    });
+    removedTotal += removed.length;
+  };
+  for (const id of sqliteStore.iterateExpiredIds(
+    now,
+    expiryHoursByTier,
+    defaultExpiryHours,
+    "report"
+  )) {
+    batch.push(id);
+    if (batch.length >= 400) flushBatch();
+  }
+  flushBatch();
+  if (removedTotal > 0) {
+    invalidatePrefilter();
+    const remainingCount = Math.max(0, totalBefore - removedTotal);
+    if (remainingCount === 0) {
+      if (activeModel.requiresFit) {
+        const nextMeta = cloneMeta(sqliteStore.meta());
+        nextMeta.embed_state = undefined;
+        sqliteStore.setMeta(nextMeta);
+      }
+      resetFittedBasis();
+    }
+    sqliteStore.appendEvent(
+      `Maintenance at ${new Date().toISOString()}: removed ${removedTotal} expired chunks`
+    );
   }
 }
 

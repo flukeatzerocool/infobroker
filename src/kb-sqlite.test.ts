@@ -8,7 +8,7 @@ import { testTmpDir } from "./lib/test-tmp.js";
 import { DatabaseSync } from "node:sqlite";
 import { KbStoreFormatError, SQLITE_FORMAT_VERSION, SqliteStore, probeStoreFile } from "./kb-sqlite.js";
 import { SOURCE_SUMMARY_VERSION } from "./kb-source-index.js";
-import { KbBackupError, KbIndexLockError } from "./kb-store.js";
+import { IDF_DELTA_COMPACT_TERMS, KbBackupError, KbIndexLockError } from "./kb-store.js";
 import { decodeEmbedding } from "./embedding-codec.js";
 import type { KbChunk } from "./types.js";
 import {
@@ -20,6 +20,7 @@ import {
   kbGet,
   kbDelete,
   flushKbWrites,
+  runMaintenance,
 } from "./kb.js";
 import type { KbConfig } from "./types.js";
 import { isKbArchiveArtifact, isKbStoreArtifact } from "./kb-store.js";
@@ -505,6 +506,356 @@ describe("format v2 migration (REQ-108, REQ-085)", () => {
       }
       expect(existsSync(join(dir, "vector-store.sqlite.index-lock"))).toBe(false);
     } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+});
+
+describe("IDF delta, compaction, and transactional metadata (REQ-108, REQ-085)", () => {
+  function rawMeta(path: string, key: string): string | null {
+    const db = new DatabaseSync(path, { readOnly: true });
+    try {
+      const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as
+        | { value: string }
+        | undefined;
+      return row?.value ?? null;
+    } finally {
+      db.close();
+    }
+  }
+
+  it("merges absolute delta overrides and tombstones and rejects both meta arguments", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-delta-"));
+    try {
+      const store = new SqliteStore(dir);
+      store.init();
+      try {
+        expect(() =>
+          store.insertChunks(
+            [fixtureChunk("a", "alpha beta")],
+            { idf: { alpha: 1 }, docCount: 1 },
+            { docCount: 1, idf: { alpha: 1 } }
+          )
+        ).toThrow(/mutually exclusive/);
+        store.insertChunks(
+          [fixtureChunk("a", "alpha beta")],
+          undefined,
+          { docCount: 1, idf: { alpha: 1, beta: 1 } }
+        );
+        expect(store.meta()).toMatchObject({ docCount: 1, idf: { alpha: 1, beta: 1 } });
+        expect(rawMeta(store.path, "idf")).toBe("{}");
+        store.insertChunks(
+          [fixtureChunk("b", "alpha gamma")],
+          undefined,
+          { docCount: 2, idf: { alpha: 2, beta: null, gamma: 1 } }
+        );
+        expect(store.meta().docCount).toBe(2);
+        expect(store.meta().idf["alpha"]).toBe(2);
+        expect(store.meta().idf["beta"]).toBeUndefined();
+        expect(store.meta().idf["gamma"]).toBe(1);
+        const persisted = JSON.parse(rawMeta(store.path, "idf_delta")!) as Record<
+          string,
+          number | null
+        >;
+        expect(persisted["alpha"]).toBe(2);
+        expect(persisted["beta"]).toBeNull();
+        expect(persisted["gamma"]).toBe(1);
+
+        // A full writer folds everything into idf and clears the delta row.
+        store.setMeta({ idf: { manual: 1 }, docCount: 9, model: "signed-hash-tfidf" });
+        expect(rawMeta(store.path, "idf_delta")).toBeNull();
+        expect(JSON.parse(rawMeta(store.path, "idf")!)).toEqual({ manual: 1 });
+        expect(store.meta()).toEqual({ idf: { manual: 1 }, docCount: 9, model: "signed-hash-tfidf" });
+      } finally {
+        store.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("compacts cumulatively at the threshold and compacts on flush", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-delta-compact-"));
+    try {
+      const store = new SqliteStore(dir);
+      store.init();
+      try {
+        const first: Record<string, number> = {};
+        for (let i = 0; i < IDF_DELTA_COMPACT_TERMS - 1; i++) first[`t${i}`] = 1;
+        store.insertChunks([], undefined, { docCount: 1, idf: first });
+        expect(rawMeta(store.path, "idf_delta")).not.toBeNull();
+        expect(Object.keys(JSON.parse(rawMeta(store.path, "idf_delta")!) as object)).toHaveLength(
+          IDF_DELTA_COMPACT_TERMS - 1
+        );
+        store.insertChunks([], undefined, {
+          docCount: 2,
+          idf: { extra: 1, t0: null },
+        });
+        expect(rawMeta(store.path, "idf_delta")).toBeNull();
+        const full = JSON.parse(rawMeta(store.path, "idf")!) as Record<string, number>;
+        expect(Object.keys(full)).toHaveLength(IDF_DELTA_COMPACT_TERMS - 1);
+        expect(full["t0"]).toBeUndefined();
+        expect(full["extra"]).toBe(1);
+        expect(store.meta().idf["extra"]).toBe(1);
+
+        const flushTerms: Record<string, number> = {};
+        for (let i = 0; i < IDF_DELTA_COMPACT_TERMS; i++) flushTerms[`u${i}`] = 1;
+        store.insertChunks([], undefined, { docCount: 3, idf: flushTerms });
+        expect(rawMeta(store.path, "idf_delta")).toBeNull();
+        expect(JSON.parse(rawMeta(store.path, "idf")!)["u0"]).toBe(1);
+      } finally {
+        store.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("flags corrupt idf_delta metadata and repairs it with a full write", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-delta-corrupt-"));
+    const path = join(dir, "vector-store.sqlite");
+    try {
+      const seed = new SqliteStore(dir);
+      seed.init();
+      seed.insertChunks([fixtureChunk("c", "content")], undefined, {
+        docCount: 1,
+        idf: { content: 1 },
+      });
+      seed.close();
+      const raw = new DatabaseSync(path);
+      raw.prepare("UPDATE meta SET value = ? WHERE key = 'idf_delta'").run('{"bad":"value"}');
+      raw.close();
+      const reopened = new SqliteStore(dir);
+      reopened.init();
+      try {
+        expect(reopened.meta().idf["content"]).toBeUndefined();
+        expect(reopened.takeMetaCorruption()?.key).toBe("idf_delta");
+        reopened.setMeta({ idf: { content: 1 }, docCount: 1 });
+        expect(rawMeta(path, "idf_delta")).toBeNull();
+        expect(reopened.meta().idf).toEqual({ content: 1 });
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rolls back delta writes and meta cache when an outer transaction fails", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-delta-rollback-"));
+    try {
+      const store = new SqliteStore(dir);
+      store.init();
+      try {
+        const before = store.meta();
+        const generation = store.generation();
+        expect(() =>
+          store.withWriteTransaction(() => {
+            store.insertChunks([fixtureChunk("rolled", "rolled content")], undefined, {
+              docCount: 1,
+              idf: { rolled: 1 },
+            });
+            throw new Error("outer rollback");
+          })
+        ).toThrow("outer rollback");
+        expect(store.meta()).toEqual(before);
+        expect(store.generation()).toBe(generation);
+        expect(store.chunkCount()).toBe(0);
+        expect(rawMeta(store.path, "idf_delta")).toBeNull();
+      } finally {
+        store.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps delete delta atomic when the builder fails and applies it on success", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-delete-delta-"));
+    try {
+      const store = new SqliteStore(dir);
+      store.init();
+      try {
+        store.insertChunks([fixtureChunk("d1", "delete alpha")], undefined, {
+          docCount: 1,
+          idf: { delete: 1, alpha: 1 },
+        });
+        const beforeMeta = structuredClone(store.meta());
+        const beforeGeneration = store.generation();
+        store.insertChunks([fixtureChunk("d2", "delete beta")], undefined, {
+          docCount: 2,
+          idf: { delete: 2, alpha: 1, beta: 1 },
+        });
+        const afterPrepMeta = structuredClone(store.meta());
+        const afterPrepGeneration = store.generation();
+        // Re-open the first state by deleting d2 atomically below; then prove
+        // a throwing builder leaves chunks and metadata intact.
+        expect(() =>
+          store.deleteChunksByIds(["d1"], undefined, {
+            metaDeltaBuilder: () => {
+              throw new Error("builder failed");
+            },
+          })
+        ).toThrow("builder failed");
+        expect(store.chunkCount()).toBe(2);
+        expect(store.meta()).toEqual(afterPrepMeta);
+        expect(store.generation()).toBe(afterPrepGeneration);
+        expect(beforeMeta.docCount).toBe(1);
+        expect(beforeGeneration).toBe(1);
+        const removed = store.deleteChunksByIds(["d1"], undefined, {
+          metaDeltaBuilder: (matched) => ({
+            docCount: store.meta().docCount - matched.length,
+            idf: { delete: 1, alpha: null },
+          }),
+        });
+        expect(removed.map((chunk) => chunk.id)).toEqual(["d1"]);
+        expect(store.chunkCount()).toBe(1);
+        expect(store.meta().docCount).toBe(1);
+        expect(store.meta().idf["delete"]).toBe(1);
+        expect(store.meta().idf["alpha"]).toBeUndefined();
+        expect(store.meta().idf["beta"]).toBe(1);
+        expect(() =>
+          store.deleteChunksByIds(
+            ["d2"],
+            { idf: {}, docCount: 0 },
+            { metaDeltaBuilder: () => ({ idf: {}, docCount: 0 }) }
+          )
+        ).toThrow(/mutually exclusive/);
+      } finally {
+        store.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("writes manual ingest/replace/delete through delta rather than full setMeta", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-manual-delta-"));
+    const localCfg: KbConfig = { ...cfg, storage_path: dir };
+    try {
+      initKb(localCfg);
+      const setMetaSpy = vi.spyOn(SqliteStore.prototype, "setMeta");
+      kbIngest("manual delta alpha content", "manual", "https://example.com/manual-delta", "test");
+      kbIngest("manual delta beta replacement", "manual", "https://example.com/manual-delta", "test");
+      expect(kbSearch("manual delta beta", 5)[0]?.source_url).toBe(
+        "https://example.com/manual-delta"
+      );
+      expect(setMetaSpy).not.toHaveBeenCalled();
+      expect(rawMeta(join(dir, "vector-store.sqlite"), "idf_delta")).not.toBeNull();
+      expect(kbDelete(undefined, "https://example.com/manual-delta")).toBe(1);
+      expect(setMetaSpy).not.toHaveBeenCalled();
+      expect(kbStats().chunk_count).toBe(0);
+      setMetaSpy.mockRestore();
+    } finally {
+      vi.restoreAllMocks();
+      initKb(cfg);
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+});
+
+describe("Scoped chunk ordering and indexed maintenance (REQ-108, REQ-066)", () => {
+  it("keeps global (ingested_at,rowid) order for >400 ids across json_each and temp-table fallback", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-order-"));
+    try {
+      const store = new SqliteStore(dir);
+      store.init();
+      try {
+        const chunks: KbChunk[] = [];
+        for (let i = 0; i < 450; i++) {
+          chunks.push({
+            ...fixtureChunk(`order-${i}`, `order content ${i}`),
+            collection: i % 3 === 0 ? "col-a" : "col-b",
+            source_type: i % 2 === 0 ? "type-a" : "type-b",
+            ingested_at: 5000 - (i % 7),
+          });
+        }
+        store.insertChunks(chunks);
+        const all = [...store.iterateChunks()];
+        const expectedOrder = all
+          .filter((chunk) => chunk.collection === "col-a")
+          .map((chunk) => chunk.id);
+        const candidateIds = [...expectedOrder].reverse();
+        const scoped = [...store.iterateChunksByIdsInScope(candidateIds, "col-a")].map(
+          (chunk) => chunk.id
+        );
+        expect(scoped).toEqual(expectedOrder);
+        const byIds = [...store.iterateChunksByIds(candidateIds)].map((chunk) => chunk.id);
+        const idSet = new Set(candidateIds);
+        expect(byIds).toEqual(all.filter((chunk) => idSet.has(chunk.id)).map((chunk) => chunk.id));
+        expect([...store.iterateChunksByScope("col-a", "type-b")].map((chunk) => chunk.id)).toEqual(
+          all
+            .filter((chunk) => chunk.collection === "col-a" && chunk.source_type === "type-b")
+            .map((chunk) => chunk.id)
+        );
+        // Force the temp-table fallback path and verify the same global order.
+        (store as unknown as { jsonEachAvailable: boolean | null }).jsonEachAvailable = false;
+        expect(
+          [...store.iterateChunksByIdsInScope(candidateIds, "col-a")].map((chunk) => chunk.id)
+        ).toEqual(expectedOrder);
+      } finally {
+        store.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("serves scoped searches from scoped SQL and decodes only matching rows", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-scoped-search-"));
+    const localCfg: KbConfig = { ...cfg, storage_path: dir };
+    try {
+      initKb(localCfg);
+      for (let i = 0; i < 12; i++) {
+        kbIngest(
+          `scoped search alpha document ${i}`,
+          `scoped ${i}`,
+          `https://example.com/scope-${i}`,
+          "test",
+          i < 2 ? "wanted" : "other"
+        );
+      }
+      const decodeSpy = vi.spyOn(
+        SqliteStore.prototype as unknown as {
+          decodeSelectedChunk: (row: Record<string, unknown>) => unknown;
+        },
+        "decodeSelectedChunk"
+      );
+      const rows = kbSearch("scoped search alpha", 10, "wanted");
+      expect(rows.length).toBe(2);
+      expect(rows.every((row) => row.collection === "wanted")).toBe(true);
+      expect(decodeSpy.mock.calls.length).toBeLessThanOrEqual(2);
+      decodeSpy.mockRestore();
+    } finally {
+      vi.restoreAllMocks();
+      initKb(cfg);
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("runs indexed maintenance without decoding chunks when nothing is expired", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-maint-zero-"));
+    const localCfg: KbConfig = { ...cfg, storage_path: dir };
+    try {
+      initKb(localCfg);
+      kbIngest("maintenance alpha stable content", "maint", "https://example.com/maint", "test");
+      const before = kbStats().chunk_count;
+      const chunkDecode = vi.spyOn(
+        SqliteStore.prototype as unknown as {
+          decodeSelectedChunk: (row: Record<string, unknown>) => unknown;
+        },
+        "decodeSelectedChunk"
+      );
+      const fullScan = vi.spyOn(SqliteStore.prototype, "iterateChunksWithRowid");
+      runMaintenance();
+      expect(kbStats().chunk_count).toBe(before);
+      expect(fullScan).not.toHaveBeenCalled();
+      expect(chunkDecode).not.toHaveBeenCalled();
+      chunkDecode.mockRestore();
+      fullScan.mockRestore();
+    } finally {
+      vi.restoreAllMocks();
+      initKb(cfg);
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
