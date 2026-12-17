@@ -9,6 +9,8 @@
 // bytes and entry count; above either cap the filter disables itself and
 // callers fall back to a full scan.
 
+import type { PrefilterPageItem } from "./kb-store.js";
+
 export const PREFILTER_BITS = 2048;
 export const PREFILTER_BYTES = PREFILTER_BITS / 8;
 export const PREFILTER_HASHES = 3;
@@ -78,7 +80,7 @@ export interface BuildPrefilterInPagesOptions {
   fetchPage(
     cursor: number | null,
     limit: number
-  ): { items: readonly PrefilterChunk[]; nextRowid: number | null };
+  ): { items: readonly PrefilterPageItem[]; nextRowid: number | null };
   batchSize?: number;
   isStale?: () => boolean;
   yieldControl?: () => Promise<void>;
@@ -104,7 +106,7 @@ export async function buildPrefilterInPages(
     const page = fetchPage(cursor, batchSize);
     if (isStale()) return null;
     for (const item of page.items) {
-      prefilter.add(item);
+      prefilter.addSparse(item);
       if (prefilter.isDisabled) return prefilter;
     }
     if (isStale()) return null;
@@ -169,7 +171,46 @@ export class KbPrefilter {
       this.disable();
       return;
     }
-    const existing = this.indexById.get(chunk.id);
+    this.storeSignature(chunk.id, signature);
+  }
+
+  /**
+   * Add or replace one sparse chunk signature for background warm-up without
+   * materializing a dense embedding array. Malformed dims/indices disable the
+   * filter just like add().
+   */
+  addSparse(item: PrefilterPageItem): void {
+    if (this.disabled) return;
+    if (
+      !Number.isInteger(item.dims) ||
+      item.dims <= 0 ||
+      !(item.indices instanceof Uint16Array) ||
+      item.indices.length === 0
+    ) {
+      this.disable();
+      return;
+    }
+    const signature = new Uint8Array(PREFILTER_BYTES);
+    let previous = -1;
+    for (let i = 0; i < item.indices.length; i++) {
+      const index = item.indices[i]!;
+      if (index >= item.dims || index <= previous) {
+        this.disable();
+        return;
+      }
+      setBit(signature, index);
+      previous = index;
+    }
+    if (this.dims === null) this.dims = item.dims;
+    else if (this.dims !== item.dims) {
+      this.disable();
+      return;
+    }
+    this.storeSignature(item.id, signature);
+  }
+
+  private storeSignature(id: string, signature: Uint8Array): void {
+    const existing = this.indexById.get(id);
     if (existing === undefined) {
       if (
         this.ids.length >= this.maxEntries ||
@@ -180,9 +221,10 @@ export class KbPrefilter {
         return;
       }
       this.ensureCapacity(this.ids.length + 1);
+      if (this.disabled) return;
       const slot = this.ids.length;
-      this.ids.push(chunk.id);
-      this.indexById.set(chunk.id, slot);
+      this.ids.push(id);
+      this.indexById.set(id, slot);
       this.signatures.set(signature, slot * PREFILTER_BYTES);
       this.usedBytes += PREFILTER_BYTES;
       return;

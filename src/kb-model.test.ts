@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { testTmpDir } from "./lib/test-tmp.js";
 import { DatabaseSync } from "node:sqlite";
 import { initKb, kbIngest, kbStats, flushKbWrites, kbDelete, kbGet } from "./kb.js";
+import { decodeEmbedding, encodeEmbedding } from "./embedding-codec.js";
 import type { KbConfig } from "./types.js";
 
 const base = testTmpDir("kb-model-");
@@ -33,9 +34,8 @@ function storedDims(storagePath: string): number[] {
   const db = new DatabaseSync(join(storagePath, "vector-store.sqlite"), { readOnly: true });
   try {
     const dims: number[] = [];
-    for (const row of db.prepare("SELECT payload FROM chunks").iterate() as Iterable<{ payload: Uint8Array }>) {
-      const chunk = JSON.parse(Buffer.from(row.payload).toString("utf-8")) as { embedding: number[] };
-      dims.push(chunk.embedding.length);
+    for (const row of db.prepare("SELECT embedding FROM chunks").iterate() as Iterable<{ embedding: Uint8Array }>) {
+      dims.push(decodeEmbedding(Buffer.from(row.embedding)).length);
     }
     return dims;
   } finally {
@@ -111,11 +111,10 @@ describe("Embedding-model reconciliation (REQ-082, REQ-103)", () => {
     const db = new DatabaseSync(join(dir, "vector-store.sqlite"));
     try {
       const rows = db.prepare("SELECT id, payload FROM chunks").all() as Array<{ id: string; payload: Uint8Array }>;
-      const update = db.prepare("UPDATE chunks SET payload = ? WHERE id = ?");
+      const update = db.prepare("UPDATE chunks SET embedding = ? WHERE id = ?");
+      const staleEmbedding = encodeEmbedding(new Array(4000).fill(0.1));
       for (const row of rows) {
-        const chunk = JSON.parse(Buffer.from(row.payload).toString("utf-8")) as { embedding: number[] };
-        chunk.embedding = new Array(4000).fill(0.1);
-        update.run(Buffer.from(JSON.stringify(chunk), "utf-8"), row.id);
+        update.run(staleEmbedding, row.id);
       }
       db.prepare("DELETE FROM meta WHERE key = 'model'").run();
     } finally {

@@ -5,6 +5,9 @@
 ```
 src/types.ts  →  src/config.ts (→ src/config-validation.ts)  →  src/rate-limiter.ts  →  src/quota.ts  →  src/normalizer.ts  →  src/providers/ (→ src/corroborate.ts)  →  src/tool-responses.ts / src/tool-registration.ts  →  src/search-handler.ts / src/fetch-handler.ts / src/provider-tools.ts  →  src/startup.ts  →  src/tools/ (one module per tool)  →  src/index.ts (composition root; D-172)
 
+Knowledge-base support modules: `src/embedding-codec.ts` (compact binary
+sparse-vector codec for stored embeddings) sits beneath `src/kb-sqlite.ts`.
+
 Knowledge base: src/kb.ts (tool logic) → src/kb-store.ts (seam + artifact predicates) → src/kb-sqlite.ts (only backend) → src/kb-prefilter.ts (in-memory lexical prefilter); src/kb-migrate.ts (one-way legacy JSON migration), src/kb-row-crypto.ts, src/kb-crypto.ts.
 ```
 

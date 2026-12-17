@@ -65,7 +65,7 @@ export interface PreflightResult {
   rawSalt: string | null;
   generation: number;
   state: string | null;
-  marker: string | null;
+  sourceIndexGeneration: string | null;
   summaryVersion: string | null;
   chunkCount: number;
   hasMeta: boolean;
@@ -76,10 +76,11 @@ export interface PreflightResult {
   sourceChunksRows: number;
 }
 
-/** REQ-108: lightweight chunk fields for background prefilter warm-up. */
+/** REQ-108: lightweight sparse chunk fields for background prefilter warm-up. */
 export interface PrefilterPageItem {
   id: string;
-  embedding: readonly number[];
+  dims: number;
+  indices: Uint16Array;
 }
 
 /** REQ-108: one rowid-ordered page of prefilter chunk fields. */
@@ -187,7 +188,7 @@ export interface KbStore {
 // also matches the live stores and sidecars and drives the shipped-KB gate.
 
 const ARCHIVE_RE =
-  /^(vector-store\.json\.migrated-\d+|vector-store\.corrupt-\d+\.(json|sqlite)(-(wal|shm))?|vector-store\.corrupt\.\d+\.json|vector-store\.pre-rollback-\d+\.sqlite(-(wal|shm))?)$/;
+  /^(vector-store\.json\.migrated-\d+|vector-store\.corrupt-\d+\.(json|sqlite)(-(wal|shm))?|vector-store\.corrupt\.\d+\.json|vector-store\.pre-rollback-\d+\.sqlite(-(wal|shm))?|vector-store\.pre-format-\d+\.sqlite(-(wal|shm))?)$/;
 
 const LIVE_RE =
   /^(vector-store\.json|vector-store\.sqlite(-(wal|shm))?|config\.local\.json|\S*\.vector-store\.json)$/;

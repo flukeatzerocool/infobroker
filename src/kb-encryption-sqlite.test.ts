@@ -14,10 +14,10 @@ import {
   getKbLockError,
   rekeyStoreTo,
 } from "./kb.js";
-import { SqliteStore } from "./kb-sqlite.js";
+import { SqliteStore, probeStoreFile } from "./kb-sqlite.js";
 import { SOURCE_SUMMARY_VERSION } from "./kb-source-index.js";
-import { resolveKeySource, rawKeyFromString } from "./kb-crypto.js";
-import { deriveRowKey, openRow, sealRow } from "./kb-row-crypto.js";
+import { resolveKeySource, rawKeyFromString, type ResolvedKey } from "./kb-crypto.js";
+import { deriveRowKey, newRowSalt, openRow, sealRow } from "./kb-row-crypto.js";
 import type { KbChunk, KbConfig } from "./types.js";
 
 function config(dir: string, keyFile: string, enabled: boolean): KbConfig {
@@ -82,6 +82,29 @@ describe("SQLite at-rest encryption (REQ-084)", () => {
       expect(verifyStoreKey(next)).toBe(true);
       expect(verifyStoreKey(oldKey)).toBe(false);
       expect(kbSearch("rekey content", 5).length).toBeGreaterThan(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps scoped lexical search parity across a rekey", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-rekey-scope-"));
+    try {
+      const good = keyFile(dir, "scope.key");
+      initKb(config(dir, good, true));
+      kbIngest("alpha beta shared default scope content", "default", "https://example.com/default", "test", "default");
+      kbIngest("alpha beta shared other scope content", "other", "https://example.com/other", "test", "other");
+      const snapshot = () => ({
+        all: kbSearch("alpha beta", 10).map((row) => [row.source_url, row.score]),
+        scoped: kbSearch("alpha beta", 10, "other").map((row) => [row.source_url, row.score]),
+      });
+      const before = snapshot();
+      const next = { kind: "raw" as const, dek: randomBytes(32) };
+      expect(rekeyStoreTo(null, next)).toBe("knowledge base re-keyed");
+      expect(snapshot()).toEqual(before);
+      expect(kbSearch("alpha beta", 10, "other").map((row) => row.source_url)).toEqual([
+        "https://example.com/other",
+      ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -152,6 +175,71 @@ function expectKeyedSummary(store: SqliteStore): void {
   expect(summary?.freshness_tier).toBe("stable");
 }
 
+function createV1Store(
+  dir: string,
+  chunks: KbChunk[],
+  encryptedKey?: ResolvedKey
+): void {
+  const path = join(dir, "vector-store.sqlite");
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`
+      CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE chunks (
+        id TEXT PRIMARY KEY,
+        ingested_at INTEGER NOT NULL,
+        encrypted INTEGER NOT NULL DEFAULT 0,
+        payload BLOB NOT NULL
+      );
+      CREATE INDEX chunks_ingested ON chunks(ingested_at);
+    `);
+    const putMeta = db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)");
+    putMeta.run("generation", "0");
+    putMeta.run("model", "signed-hash-tfidf");
+    let rowKey: Buffer | null = null;
+    let encrypted = false;
+    if (encryptedKey) {
+      const salt = newRowSalt();
+      rowKey = deriveRowKey(encryptedKey, salt);
+      encrypted = true;
+      putMeta.run("encryption", "1");
+      putMeta.run("salt", salt.toString("base64"));
+      putMeta.run("check", sealRow(rowKey, Buffer.from("ok")).toString("base64"));
+    }
+    const insert = db.prepare(
+      "INSERT INTO chunks (id, ingested_at, encrypted, payload) VALUES (?, ?, ?, ?)"
+    );
+    for (const chunk of chunks) {
+      const clear = Buffer.from(JSON.stringify(chunk), "utf-8");
+      insert.run(
+        chunk.id,
+        chunk.ingested_at,
+        encrypted ? 1 : 0,
+        rowKey ? sealRow(rowKey, clear) : clear
+      );
+    }
+    db.exec("PRAGMA user_version = 1");
+  } finally {
+    db.close();
+  }
+}
+
+function openRestoreCopy(source: string, key: ResolvedKey): { chunks: number; format: string } {
+  const restoreDir = mkdtempSync(join(tmpdir(), "infobroker-kb-restore-"));
+  try {
+    writeFileSync(join(restoreDir, "vector-store.sqlite"), readFileSync(source));
+    const store = new SqliteStore(restoreDir, { secret: key, journalMode: "DELETE" });
+    store.init();
+    try {
+      return { chunks: store.chunkCount(), format: store.format() };
+    } finally {
+      store.close();
+    }
+  } finally {
+    rmSync(restoreDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}
+
 function keyedChunk(): KbChunk {
   return {
     id: "keyed-1",
@@ -167,6 +255,115 @@ function keyedChunk(): KbChunk {
     ingested_at: 100,
   };
 }
+
+describe("format v2 migration with encryption (REQ-084, REQ-085, REQ-086)", () => {
+  it("migrates an encrypted v1 store under the key with a sealed backup and restore copy", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-mig-enc-"));
+    try {
+      const key: ResolvedKey = { kind: "raw", dek: randomBytes(32) };
+      createV1Store(dir, [keyedChunk()], key);
+      const store = new SqliteStore(dir, { secret: key, journalMode: "DELETE" });
+      store.init();
+      try {
+        expect(store.chunkCount()).toBe(1);
+        expect(store.format()).toBe("encrypted");
+        expect(store.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
+          "Keyed title"
+        );
+        expect(store.events().some((event) => event.startsWith("Store format migrated from v1 to 2"))).toBe(true);
+      } finally {
+        store.close();
+      }
+      const path = join(dir, "vector-store.sqlite");
+      const backups = readdirSync(dir).filter((name) => /^vector-store\.pre-format-\d+\.sqlite\.enc$/.test(name));
+      expect(backups).toHaveLength(1);
+      const backup = join(dir, backups[0]!);
+      expect(statSync(backup).mode & 0o777).toBe(0o600);
+      expect(probeStoreFile(backup).state).toBe("ok");
+      for (const file of [path, backup]) {
+        const bytes = readFileSync(file);
+        expect(bytes.includes(Buffer.from("secret indexed body content"))).toBe(false);
+        expect(bytes.includes(Buffer.from("https://example.com/keyed-doc"))).toBe(false);
+      }
+      expect(openRestoreCopy(backup, key)).toEqual({ chunks: 1, format: "encrypted" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("enables encryption on a v1 plaintext store before sealing the backup and migrating", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-mig-enable-"));
+    try {
+      const key: ResolvedKey = { kind: "raw", dek: randomBytes(32) };
+      createV1Store(dir, [keyedChunk()]);
+      const store = new SqliteStore(dir, {
+        secret: key,
+        encryptionEnabled: true,
+        journalMode: "DELETE",
+      });
+      store.init();
+      try {
+        expect(store.format()).toBe("encrypted");
+        expect(store.chunkCount()).toBe(1);
+        expect(store.readSourceDocument("https://example.com/keyed-doc", "default", "web_search")?.title).toBe(
+          "Keyed title"
+        );
+      } finally {
+        store.close();
+      }
+      const names = readdirSync(dir);
+      expect(names.filter((name) => /^vector-store\.pre-format-\d+\.sqlite$/.test(name))).toHaveLength(0);
+      const backups = names.filter((name) => /^vector-store\.pre-format-\d+\.sqlite\.enc$/.test(name));
+      expect(backups).toHaveLength(1);
+      const backup = join(dir, backups[0]!);
+      expect(probeStoreFile(backup).state).toBe("ok");
+      const bytes = readFileSync(backup);
+      expect(bytes.includes(Buffer.from("secret indexed body content"))).toBe(false);
+      expect(openRestoreCopy(backup, key)).toEqual({ chunks: 1, format: "encrypted" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("seals a plaintext pre-format backup before the sweep when encryption is enabled later", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-mig-later-"));
+    try {
+      const key: ResolvedKey = { kind: "raw", dek: randomBytes(32) };
+      createV1Store(dir, [keyedChunk()]);
+      const plain = new SqliteStore(dir, { journalMode: "DELETE" });
+      plain.init();
+      plain.close();
+      const plaintextBackups = readdirSync(dir).filter((name) =>
+        /^vector-store\.pre-format-\d+\.sqlite$/.test(name)
+      );
+      expect(plaintextBackups).toHaveLength(1);
+      const plaintextBackup = join(dir, plaintextBackups[0]!);
+
+      const encrypted = new SqliteStore(dir, {
+        secret: key,
+        encryptionEnabled: true,
+        journalMode: "DELETE",
+      });
+      encrypted.init();
+      try {
+        expect(encrypted.format()).toBe("encrypted");
+        expect(encrypted.chunkCount()).toBe(1);
+      } finally {
+        encrypted.close();
+      }
+      expect(existsSync(plaintextBackup)).toBe(false);
+      const sealed = `${plaintextBackup}.enc`;
+      expect(existsSync(sealed)).toBe(true);
+      expect(probeStoreFile(sealed).state).toBe("ok");
+      expect(statSync(sealed).mode & 0o777).toBe(0o600);
+      const bytes = readFileSync(sealed);
+      expect(bytes.includes(Buffer.from("secret indexed body content"))).toBe(false);
+      expect(openRestoreCopy(sealed, key)).toEqual({ chunks: 1, format: "encrypted" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+});
 
 describe("source-index encryption transitions (REQ-084, REQ-086)", () => {
   it("rekeys, disables, and re-enables a ready indexed store without losing summaries", () => {

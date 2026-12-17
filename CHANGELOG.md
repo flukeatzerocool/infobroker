@@ -2,6 +2,19 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- The knowledge-base store format is now version 2: search vectors live in a
+  compact binary sparse codec (6-byte header plus 10-byte float64 entries)
+  instead of decimal JSON in the row payload, and chunks gain keyed
+  collection/source-type/freshness columns with matching indexes. A v1→v2
+  upgrade first preserves a verified backup (`vector-store.pre-format-*`,
+  sealed when encryption applies), streams 200-row in-place batches inside one
+  transaction, recomputes keyed columns, holds one rebuild lock, and resumes a
+  post-VACUUM source-index rebuild after a crash. Encryption transitions
+  re-seal payload and vector columns together in streaming batches, and a
+  later encryption enable converts plaintext pre-format backups to sealed
+  `.sqlite.enc` copies before the sweep. Background warm-up consumes sparse
+  vector pages. (REQ-060a, REQ-084, REQ-085, REQ-086, REQ-108)
+
 - Knowledge-base writes now reuse prepared SQLite statements, derive replaced
   source summaries from the new rows instead of reading them back, and stage
   automatic indexing into bounded transaction groups (up to four results or

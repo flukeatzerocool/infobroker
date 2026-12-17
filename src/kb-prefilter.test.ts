@@ -148,12 +148,19 @@ describe("KB lexical prefilter (REQ-108, REQ-060a)", () => {
     expect(clearable.candidates(embedding([1], 8))?.has("a")).toBe(true);
   });
 
-  it("builds from multiple pages, yielding exactly between pages", async () => {
+  it("builds from multiple sparse pages, yielding exactly between pages", async () => {
     const chunks = Array.from({ length: 30 }, (_, i) => ({
       id: `paged-${i}`,
       embedding: embedding([(i % 5) + 1, 100 + (i % 7)]),
     }));
-    const pages = [chunks.slice(0, 10), chunks.slice(10, 20), chunks.slice(20)];
+    const sparseItems = chunks.map((chunk) => ({
+      id: chunk.id,
+      dims: DIMS,
+      indices: Uint16Array.from(
+        chunk.embedding.flatMap((value, index) => (value !== 0 ? [index] : []))
+      ),
+    }));
+    const pages = [sparseItems.slice(0, 10), sparseItems.slice(10, 20), sparseItems.slice(20)];
     let fetches = 0;
     let yields = 0;
     const built = await buildPrefilterInPages({
@@ -185,6 +192,34 @@ describe("KB lexical prefilter (REQ-108, REQ-060a)", () => {
     }
   });
 
+  it("validates sparse items and disables on malformed or mismatched dimensions", () => {
+    const prefilter = new KbPrefilter();
+    prefilter.addSparse({ id: "a", dims: 8, indices: Uint16Array.from([1, 4]) });
+    prefilter.addSparse({ id: "b", dims: 8, indices: Uint16Array.from([2]) });
+    expect(prefilter.isDisabled).toBe(false);
+    expect(prefilter.candidates(embedding([1], 8))?.has("a")).toBe(true);
+    prefilter.addSparse({ id: "a", dims: 8, indices: Uint16Array.from([2]) });
+    expect(prefilter.size).toBe(2);
+
+    const mismatch = new KbPrefilter();
+    mismatch.addSparse({ id: "a", dims: 8, indices: Uint16Array.from([1]) });
+    mismatch.addSparse({ id: "b", dims: 16, indices: Uint16Array.from([1]) });
+    expect(mismatch.isDisabled).toBe(true);
+
+    for (const bad of [
+      { id: "x", dims: 0, indices: Uint16Array.from([0]) },
+      { id: "x", dims: 8, indices: Uint16Array.from([]) },
+      { id: "x", dims: 8, indices: Uint16Array.from([8]) },
+      { id: "x", dims: 8, indices: Uint16Array.from([2, 2]) },
+      { id: "x", dims: 8, indices: Uint16Array.from([3, 1]) },
+    ]) {
+      const prefilter = new KbPrefilter();
+      prefilter.addSparse(bad);
+      expect(prefilter.isDisabled).toBe(true);
+      expect(prefilter.candidates(embedding([1], 8))).toBeNull();
+    }
+  });
+
   it("returns null with zero fetches when stale before the start", async () => {
     let fetches = 0;
     const built = await buildPrefilterInPages({
@@ -209,7 +244,7 @@ describe("KB lexical prefilter (REQ-108, REQ-060a)", () => {
       fetchPage: () => {
         fetches++;
         return {
-          items: [{ id: `c-${fetches}`, embedding: embedding([1]) }],
+          items: [{ id: `c-${fetches}`, dims: DIMS, indices: Uint16Array.from([1]) }],
           nextRowid: fetches,
         };
       },

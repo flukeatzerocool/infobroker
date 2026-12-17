@@ -2,6 +2,46 @@
 
 ## Active Decisions
 
+### D-175: Compact Binary Embeddings and Format v2 Migration (REQ-060a, REQ-084, REQ-085, REQ-086, REQ-108; 2026-12-16)
+
+Stored search vectors were 92.5% of the knowledge-base file as decimal JSON.
+Format v2 moves them to `src/embedding-codec.ts`: a 6-byte header
+(version=1, flags=0, dims uint16LE, count uint16LE) followed by count 10-byte
+entries (index uint16LE, value float64LE) in strictly ascending index order.
+Exact float64 values keep cosine scores and rankings bit-identical; decoding
+parity on the deployed-store corpus measured a maximum score difference of 0
+over the first eight fixture queries. Vectors are never stored as readable
+text at rest: plaintext stores keep the compact codec buffer and encrypted
+stores seal the same buffer with the row key, alongside the payload's
+`encrypted` flag. Metadata-only reads never select or decrypt the embedding
+column.
+
+Format v2 also adds keyed collection, source-type, and freshness-tier columns
+and their indexes to chunks. A v1→v2 upgrade acquires one rebuild lock, creates
+a verified `vector-store.pre-format-<ms>.sqlite` backup (sealed `.sqlite.enc`
+when encryption applies; plaintext stores enabling encryption transition the
+intact v1 rows first and then seal the v1 backup), and streams 200-row
+in-place updates inside one transaction that preserves rowids, backfills the
+keyed columns, bumps `user_version=2`, and appends an event naming the backup.
+VACUUM runs only when the freelist exceeds 1024 pages, followed by a source
+index rebuild so chunk order matches post-VACUUM rowids; a crash between the
+two resumes through the existing rebuild state. If encryption is enabled later
+on a v2 plaintext store, plaintext pre-format backups are converted to sealed
+`vector-store.pre-format-<ms>.sqlite.enc` copies before the archive sweep so
+restore still works without leaving plaintext content behind. Legacy v1
+JSON payloads in the deployed store contained 59 rows with `null` for NaN
+vector entries; JSON parsing and arithmetic treated those as zero, so
+migration sanitizes non-finite entries to zero and preserves every search
+score.
+
+Verification: `src/embedding-codec.test.ts`; `src/kb-sqlite.test.ts`;
+`src/kb-encryption-sqlite.test.ts`; `src/kb-prefilter.test.ts`;
+deployed-snapshot parity (`parity-v1.json`/`parity-v2.json`) and migration /
+restore rehearsal on plaintext (12.1 s) and encrypted (18.9 s) snapshots in
+the local increment record. Rollback restores a pre-format backup; an older
+build refuses the v2 marker untouched (REQ-085). Rollback is `git revert` of
+the increment's commit; the backup remains recoverable.
+
 ### D-174: Prefilter Headroom, Flat Signature Store, and 32-Row Warm-up Slices (REQ-108, REQ-060a; 2026-12-16)
 
 The deployed store reached 63,767 chunks, within about 1.8k chunks of the old

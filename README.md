@@ -406,7 +406,7 @@ corroboration run is cached; `manage_kb` checks the cache before external
 providers, falling back when stale or irrelevant, and ingests, reports, or
 removes content. Content is age-scored, expired, and deduplicated. Lexical
 search warms its prefilter in the background.
-Retrieval runs locally with a configurable embedding model; content stays on the machine. `manage_kb` list/get/stats read a versioned source index,
+Retrieval is local and configurable; vectors use exact binary encoding, keeping content local. `manage_kb` list/get/stats read a versioned source index,
 rebuilt behind a backup and resealed when encrypted; an empty search, list, or
 claims answer names `meta.no_results_reason` (empty store or no matches), and
 compact output keeps it. `manage_kb` archives reports: ingest with `source_type: "report"` and

@@ -9,6 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { KbStoreFormatError, SQLITE_FORMAT_VERSION, SqliteStore, probeStoreFile } from "./kb-sqlite.js";
 import { SOURCE_SUMMARY_VERSION } from "./kb-source-index.js";
 import { KbBackupError, KbIndexLockError } from "./kb-store.js";
+import { decodeEmbedding } from "./embedding-codec.js";
 import type { KbChunk } from "./types.js";
 import {
   initKb,
@@ -170,7 +171,11 @@ describe("KB paged prefilter access (REQ-108)", () => {
         for (const item of page.items) {
           expect(seen.has(item.id)).toBe(false);
           seen.add(item.id);
-          expect(item.embedding).toEqual(expected.get(item.id));
+          const dense = expected.get(item.id)!;
+          expect(item.dims).toBe(dense.length);
+          expect(Array.from(item.indices)).toEqual(
+            dense.flatMap((value, index) => (value !== 0 ? [index] : []))
+          );
           expect("text" in item).toBe(false);
         }
         if (page.nextRowid === null) break;
@@ -214,6 +219,17 @@ describe("KB paged prefilter access (REQ-108)", () => {
     }
   });
 });
+
+function readUserVersionAt(path: string): number {
+  const header = Buffer.alloc(100);
+  const fd = openSync(path, "r");
+  try {
+    readSync(fd, header, 0, 100, 0);
+  } finally {
+    closeSync(fd);
+  }
+  return header.readUInt32BE(60);
+}
 
 function fixtureChunk(id: string, text: string): KbChunk {
   return {
@@ -312,6 +328,184 @@ describe("SqliteStore nested write transactions (REQ-085, REQ-108)", () => {
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+function createV1Store(
+  target: string,
+  chunks: KbChunk[],
+  options: { userVersion?: number } = {}
+): void {
+  mkdirSync(target, { recursive: true, mode: 0o700 });
+  const path = join(target, "vector-store.sqlite");
+  if (existsSync(path)) rmSync(path);
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`
+      CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE chunks (
+        id TEXT PRIMARY KEY,
+        ingested_at INTEGER NOT NULL,
+        encrypted INTEGER NOT NULL DEFAULT 0,
+        payload BLOB NOT NULL
+      );
+      CREATE INDEX chunks_ingested ON chunks(ingested_at);
+    `);
+    db.prepare("INSERT INTO meta (key, value) VALUES ('generation', '0')").run();
+    db.prepare(
+      "INSERT INTO meta (key, value) VALUES ('model', 'signed-hash-tfidf')"
+    ).run();
+    const insert = db.prepare(
+      "INSERT INTO chunks (id, ingested_at, encrypted, payload) VALUES (?, ?, 0, ?)"
+    );
+    for (const chunk of chunks) {
+      insert.run(chunk.id, chunk.ingested_at, Buffer.from(JSON.stringify(chunk), "utf-8"));
+    }
+    db.exec(`PRAGMA user_version = ${options.userVersion ?? 1}`);
+  } finally {
+    db.close();
+  }
+}
+
+describe("format v2 migration (REQ-108, REQ-085)", () => {
+  it("migrates a plaintext v1 store with a pre-format backup and preserves exact vectors", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-migrate-plain-"));
+    try {
+      const chunks = [
+        { ...fixtureChunk("v1-a", "legacy alpha"), embedding: [1.5, 0, -2.25] },
+        { ...fixtureChunk("v1-b", "legacy beta"), embedding: [] },
+      ];
+      createV1Store(dir, chunks);
+      writeFileSync(join(dir, "vector-store.pre-format-1.sqlite"), "older plaintext backup");
+      writeFileSync(join(dir, "vector-store.pre-rollback-1.sqlite"), "older rollback");
+      const store = new SqliteStore(dir, { journalMode: "DELETE" });
+      store.init();
+      try {
+        expect(store.chunkCount()).toBe(2);
+        const restored = [...store.iterateChunks()];
+        const byId = new Map(restored.map((chunk) => [chunk.id, chunk]));
+        expect(byId.get("v1-a")?.embedding).toEqual([1.5, 0, -2.25]);
+        expect(byId.get("v1-b")?.embedding).toEqual([]);
+        expect(store.events().some((event) => event.startsWith("Store format migrated from v1 to 2"))).toBe(true);
+        expect(store.readSourceDocument("https://example.com/v1-a", "default", "web_search")?.chunk_count).toBe(1);
+      } finally {
+        store.close();
+      }
+      expect(readUserVersionAt(join(dir, "vector-store.sqlite"))).toBe(SQLITE_FORMAT_VERSION);
+      const names = readdirSync(dir);
+      const newBackups = names.filter(
+        (name) => /^vector-store\.pre-format-\d+\.sqlite$/.test(name) && name !== "vector-store.pre-format-1.sqlite"
+      );
+      expect(newBackups).toHaveLength(1);
+      expect(names).toContain("vector-store.pre-format-1.sqlite");
+      const backupPath = join(dir, newBackups[0]!);
+      expect(statSync(backupPath).mode & 0o777).toBe(0o600);
+      expect(probeStoreFile(backupPath).state).toBe("ok");
+      const check = new DatabaseSync(join(dir, "vector-store.sqlite"), { readOnly: true });
+      try {
+        const row = check.prepare("SELECT payload, embedding FROM chunks WHERE id = 'v1-a'").get() as {
+          payload: Uint8Array;
+          embedding: Uint8Array;
+        };
+        const payload = JSON.parse(Buffer.from(row.payload).toString("utf-8")) as Record<string, unknown>;
+        expect("embedding" in payload).toBe(false);
+        expect(decodeEmbedding(Buffer.from(row.embedding))).toEqual([1.5, 0, -2.25]);
+      } finally {
+        check.close();
+      }
+      // The pre-format backup itself migrates cleanly as a restore copy.
+      const restoreDir = mkdtempSync(join(tmpdir(), "infobroker-kb-migrate-restore-"));
+      try {
+        mkdirSync(restoreDir, { recursive: true });
+        writeFileSync(join(restoreDir, "vector-store.sqlite"), readFileSync(backupPath));
+        const restored = new SqliteStore(restoreDir, { journalMode: "DELETE" });
+        restored.init();
+        expect(restored.chunkCount()).toBe(2);
+        restored.close();
+      } finally {
+        rmSync(restoreDir, { recursive: true, force: true });
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("migrates an empty v1 store with a backup", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-migrate-empty-"));
+    try {
+      createV1Store(dir, []);
+      const store = new SqliteStore(dir, { journalMode: "DELETE" });
+      store.init();
+      try {
+        expect(store.chunkCount()).toBe(0);
+        expect(store.events().some((event) => event.startsWith("Store format migrated from v1 to 2"))).toBe(true);
+      } finally {
+        store.close();
+      }
+      expect(readUserVersionAt(join(dir, "vector-store.sqlite"))).toBe(SQLITE_FORMAT_VERSION);
+      expect(readdirSync(dir).some((name) => /^vector-store\.pre-format-\d+\.sqlite$/.test(name))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("rolls back a failed migration intact and keeps the v1 schema and backup", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-migrate-fail-"));
+    const path = join(dir, "vector-store.sqlite");
+    try {
+      createV1Store(dir, [{ ...fixtureChunk("good", "good content"), embedding: [1, 0, 0] }]);
+      const raw = new DatabaseSync(path);
+      raw.prepare("UPDATE chunks SET payload = ? WHERE id = 'good'").run(Buffer.from("not json", "utf-8"));
+      raw.close();
+      const store = new SqliteStore(dir, { journalMode: "DELETE" });
+      expect(() => store.init()).toThrow(/could not be decoded during format migration/);
+      const check = new DatabaseSync(path, { readOnly: true });
+      try {
+        const cols = (check.prepare("PRAGMA table_info(chunks)").all() as Array<{ name: string }>).map(
+          (row) => row.name
+        );
+        expect(cols).not.toContain("embedding");
+        const version = check.prepare("PRAGMA user_version").get() as { user_version: number };
+        expect(version.user_version).toBe(1);
+      } finally {
+        check.close();
+      }
+      expect(existsSync(join(dir, "vector-store.sqlite.index-lock"))).toBe(false);
+      const backups = readdirSync(dir).filter((name) => /^vector-store\.pre-format-\d+\.sqlite$/.test(name));
+      expect(backups).toHaveLength(1);
+      expect(probeStoreFile(join(dir, backups[0]!)).state).toBe("ok");
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("aborts migration on backup failure without changing the v1 store", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-migrate-backup-fail-"));
+    const path = join(dir, "vector-store.sqlite");
+    try {
+      createV1Store(dir, [fixtureChunk("v1", "v1 content")]);
+      const store = new SqliteStore(dir, {
+        journalMode: "DELETE",
+        backupWriter: () => {
+          throw new Error("disk full");
+        },
+      });
+      expect(() => store.init()).toThrow(KbBackupError);
+      const check = new DatabaseSync(path, { readOnly: true });
+      try {
+        const cols = (check.prepare("PRAGMA table_info(chunks)").all() as Array<{ name: string }>).map(
+          (row) => row.name
+        );
+        expect(cols).not.toContain("embedding");
+        const version = check.prepare("PRAGMA user_version").get() as { user_version: number };
+        expect(version.user_version).toBe(1);
+      } finally {
+        check.close();
+      }
+      expect(existsSync(join(dir, "vector-store.sqlite.index-lock"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 });
@@ -782,7 +976,7 @@ describe("store format marker and classification (REQ-085, REQ-108)", () => {
     }
   });
 
-  it("writes the marker on creation and leaves a pre-marker store at zero", () => {
+  it("writes the marker on creation and migrates a pre-marker store to the current format", () => {
     const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-marker-"));
     const path = join(dir, "vector-store.sqlite");
     try {
@@ -797,9 +991,14 @@ describe("store format marker and classification (REQ-085, REQ-108)", () => {
       raw.close();
       const reopened = new SqliteStore(dir, { journalMode: "DELETE" });
       reopened.init();
-      expect(reopened.events()).toEqual(["marked"]);
+      const events = reopened.events();
+      expect(events[0]).toBe("marked");
+      expect(events.some((event) => event.startsWith("Store format migrated from v1 to 2"))).toBe(true);
       reopened.close();
-      expect(readUserVersion(path)).toBe(0);
+      expect(readUserVersion(path)).toBe(SQLITE_FORMAT_VERSION);
+      expect(
+        readdirSync(dir).some((name) => /^vector-store\.pre-format-\d+\.sqlite$/.test(name))
+      ).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
