@@ -67,6 +67,7 @@ import { getConfig, getActiveProviders, getDispatchChain } from "../src/config.j
 import { throttle } from "../src/rate-limiter.js";
 import { checkQuota, increment } from "../src/quota.js";
 import { retryWithBackoff } from "../src/retry.js";
+import { resetCircuit } from "../src/cooldown.js";
 import { isKbConfigured, kbSearch } from "../src/kb.js";
 import { snapshotSource } from "../src/preservation.js";
 import {
@@ -115,6 +116,7 @@ function mockConfig(overrides: Record<string, unknown> = {}) {
 // an unstubbed fixture would reach web.archive.org without failing the run.
 // Every test starts offline; the archive tests stub their own response.
 beforeEach(() => {
+  resetCircuit();
   vi.mocked(snapshotSource).mockReset();
   vi.mocked(snapshotSource).mockReturnValue(null);
   vi.stubGlobal(
@@ -2224,6 +2226,9 @@ describe("batch claim verification (REQ-026g, REQ-026h)", () => {
         providers.map((slug, i) => [slug, { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: i + 1, timeout: 10000 }])
       ),
       corroboration: { max_iterations: 5, max_http_calls: 30, confidence_threshold: 0.8, first_pass_max_providers: 5 },
+      // Keep the providers out of cooldown so this test measures the shared
+      // HTTP-call budget itself rather than the circuit bench.
+      output: { max_chars: 50000, latency_window_size: 100, circuit: { server_after_failures: 100 } },
     });
     const claims = Array.from({ length: 10 }, (_, i) => `distinct claim number ${i}`);
     let attempts = 0;

@@ -51,13 +51,23 @@ describe("retryWithBackoff per-provider config (REQ-032)", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
-  // REQ-035: an exceeded timeout is a transient failure, so it advances the
-  // retry path before the chain falls through to the next provider.
-  it("retries a timeout up to the configured count", async () => {
+  // REQ-032/REQ-035: an exceeded timeout advances to hedge/fallback instead of
+  // consuming another full attempt; retrying a timeout is opt-in.
+  it("does not retry a timeout unless explicitly enabled", async () => {
     const fn = vi.fn(async () => {
       throw new TimeoutError("Provider timed out after 10ms");
     });
     await expect(retryWithBackoff(fn, { retry_count: 2, retry_backoff_ms: 1 })).rejects.toBeInstanceOf(TimeoutError);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a timeout when retry_on_timeout is enabled", async () => {
+    const fn = vi.fn(async () => {
+      throw new TimeoutError("Provider timed out after 10ms");
+    });
+    await expect(
+      retryWithBackoff(fn, { retry_count: 2, retry_backoff_ms: 1, retry_on_timeout: true }),
+    ).rejects.toBeInstanceOf(TimeoutError);
     expect(fn).toHaveBeenCalledTimes(3);
   });
 

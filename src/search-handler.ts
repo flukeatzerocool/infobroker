@@ -3,15 +3,15 @@ import { getConfig, getDispatchChain, providerUsable, providerUnusableReason } f
 import { throttle } from "./rate-limiter.js";
 import { increment, checkQuota } from "./quota.js";
 import { PROVIDERS, resolveProvider } from "./providers/index.js";
-import { retryWithBackoff, ParseError, RetryableError, BotChallengeError } from "./retry.js";
+import { retryWithBackoff, ParseError, RetryableError } from "./retry.js";
 import { snapshotSource } from "./preservation.js";
 import { ignoredParams, selectChain, demoteQuotaWarnings, crossTaskFallbackChain, preferLanguageCapable, languageUnsupportedProviders, rescueChain, orderByHealth, reserveTierFor } from "./chain.js";
 import { ignoredOperators, parseQuery } from "./query.js";
 import { compileQuery } from "./query-dialects.js";
 import { academicFanoutSlugs, mergeAcademicGroups } from "./academic-merge.js";
 import { snowballFromSeed } from "./snowball.js";
-import { markCooldown, inCooldown, circuitState, circuitOpenCount, markCircuitSuccess, panicPick } from "./cooldown.js";
-import { decideCircuit, DEFAULT_CIRCUIT_POLICY, type CircuitErrorClass, type CircuitPolicyConfig } from "./circuit-policy.js";
+import { inCooldown, circuitState, markCircuitSuccess, panicPick } from "./cooldown.js";
+import { recordProviderFailure } from "./provider-resilience.js";
 import { recordAttempt } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
 import { filterBlocked, isBlocked, qualityScore } from "./source-quality.js";
@@ -29,7 +29,7 @@ import type {
   ToolErrorResponse,
   SearchOptions,
 } from "./types.js";
-import { recordProviderSuccess, recordProviderError, recordSearchYield, bumpFailureStreak, providerSuccessRate } from "./provider-history.js";
+import { recordProviderSuccess, recordProviderError, recordSearchYield, providerSuccessRate } from "./provider-history.js";
 import { blendResponseMeta, capInputs, coerceStringArray, mergeItems, mergeKnowledgeBaseResults, type KbRecallState } from "./batch.js";
 import { settleBatch } from "./batch-run.js";
 import { err, chainExhaustion, providerRemediation } from "./error-envelope.js";
@@ -46,7 +46,6 @@ import {
   type ResearchGroup,
 } from "./research.js";
 import { planQuery } from "./query-plan.js";
-import { hasUsableKey } from "./key-pool.js";
 import { rankPassages } from "./rerank.js";
 import { rerankResults } from "./rerank-stage.js";
 import { deepRead } from "./deep-search.js";
@@ -657,7 +656,6 @@ export async function doWebSearch(
   // REQ-038: move a half-open provider behind healthy ones and an open
   // provider last, then append the configured reserve tier when the primary is
   // not healthy. The reserve is gated on primary health, not tried always.
-  const circuitPolicy: CircuitPolicyConfig = config.output.circuit ?? DEFAULT_CIRCUIT_POLICY;
   const healthOf = (slug: string) => {
     const state = circuitState(slug);
     return state === "closed" ? ("healthy" as const) : state;
@@ -921,32 +919,9 @@ export async function doWebSearch(
       }
       const msg = e instanceof Error ? e.message : String(e);
       recordProviderError(slug, msg);
-      // REQ-038: a rate-limit or bot-challenge failure puts the provider in
-      // cooldown so a burst of requests stops re-hammering it.
       // REQ-038/REQ-038a: classify the failure and bench it on the configured
-      // ladder; the open count escalates the bench on repeated failures.
-      const status = (e as { status?: unknown }).status;
-      const errorClass: CircuitErrorClass =
-        e instanceof RetryableError && e.status === 429
-          ? "rate_limit"
-          : status === 401 || status === 403
-            ? "auth"
-            : e instanceof BotChallengeError
-              ? "captcha"
-              : e instanceof ParseError
-                ? "parse"
-                : status === 408
-                  ? "timeout"
-                  : typeof status === "number" && status >= 500
-                    ? "server"
-                    : "timeout";
-      const decision = decideCircuit(errorClass, bumpFailureStreak(slug), circuitOpenCount(slug), circuitPolicy);
-      // A keyed provider with another usable key rotates credentials instead of
-      // benching the whole provider on one key's auth failure.
-      const rotateOnly = errorClass === "auth" && hasUsableKey(slug);
-      if (!rotateOnly && decision.action === "bench" && decision.bench_ms !== undefined) {
-        markCooldown(slug, decision.bench_ms);
-      }
+      // ladder through the shared resilience policy.
+      recordProviderFailure(slug, e, config);
       if (e instanceof RetryableError && e.status === 429) {
         rateLimited = true;
         lastError = err(slug, "rate_limited", msg, providerRemediation("Retry after the cooldown window"));

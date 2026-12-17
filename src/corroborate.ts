@@ -11,6 +11,9 @@ import {
 import { throttle } from "./rate-limiter.js";
 import { checkQuota, increment } from "./quota.js";
 import { retryWithBackoff } from "./retry.js";
+import { inCooldown, markCircuitSuccess } from "./cooldown.js";
+import { recordProviderFailure } from "./provider-resilience.js";
+import { recordProviderError } from "./provider-history.js";
 import { isKbConfigured, kbSearch } from "./kb.js";
 import { pairwiseSimilarity } from "./embed.js";
 import { assignSourceFamilies, familyCount } from "./source-family.js";
@@ -821,6 +824,7 @@ function pickGapProvider(
   for (let offset = 0; offset < availableProviders.length; offset++) {
     const idx = (startIndex + offset) % availableProviders.length;
     const slug = availableProviders[idx];
+    if (inCooldown(slug)) continue;
     const q = checkQuota(slug, config.providers[slug]?.rate_limit);
     if (q.exhausted) continue;
     const qIdx = availableProviders.indexOf(slug);
@@ -959,6 +963,10 @@ export async function corroborate(
   const pool = applyPriority(providerList, options.priority, options.latency);
   const availableProviders: string[] = [];
   for (const slug of pool) {
+    if (inCooldown(slug)) {
+      attemptSink.record(skipAttempt(slug, "cooldown"));
+      continue;
+    }
     if (resolveSearcher(slug, searchers)) {
       availableProviders.push(slug);
     } else {
@@ -1075,6 +1083,12 @@ export async function corroborate(
         for (let i = 0; i < firstPassSlugs.length; i += FIRST_PASS_CONCURRENCY) {
           const batch = firstPassSlugs.slice(i, i + FIRST_PASS_CONCURRENCY);
           const searchPromises = batch.map(async (slug) => {
+            if (inCooldown(slug)) {
+              attemptSink.record(
+                withScope(skipAttempt(slug, "cooldown"), passQuery, claimIndex),
+              );
+              return null;
+            }
             const q = checkQuota(slug, config.providers[slug]?.rate_limit);
             if (q.exhausted) {
               attemptSink.record(
@@ -1100,6 +1114,7 @@ export async function corroborate(
                 return timedSearch(searcher, passQuery, { max_results: firstPassMaxResults }, config.providers[slug]?.timeout)();
               };
               const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
+              markCircuitSuccess(slug);
               attemptSink.record(
                 withScope(
                   {
@@ -1113,6 +1128,8 @@ export async function corroborate(
               );
               return { slug, results };
             } catch (e) {
+              recordProviderError(slug, e instanceof Error ? e.message : String(e));
+              recordProviderFailure(slug, e, config);
               attemptSink.record(
                 withScope(
                   { ...classifyAttemptError(e, slug), ms: Date.now() - attemptStarted },
@@ -1163,6 +1180,10 @@ export async function corroborate(
 
       const settled = await Promise.allSettled(
         gapTasks.map(async ({ slug, refinedQuery }) => {
+          if (inCooldown(slug)) {
+            attemptSink.record(withScope(skipAttempt(slug, "cooldown"), refinedQuery));
+            return null;
+          }
           const searcher = resolveSearcher(slug, searchers);
           if (!searcher) {
             attemptSink.record(withScope(skipAttempt(slug, "unusable", "no_search"), refinedQuery));
@@ -1176,6 +1197,7 @@ export async function corroborate(
               return timedSearch(searcher, refinedQuery, { max_results: 3 }, config.providers[slug]?.timeout)();
             };
             const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
+            markCircuitSuccess(slug);
             attemptSink.record(
               withScope(
                 {
@@ -1188,6 +1210,8 @@ export async function corroborate(
             );
             return { slug, results };
           } catch (e) {
+            recordProviderError(slug, e instanceof Error ? e.message : String(e));
+            recordProviderFailure(slug, e, config);
             attemptSink.record(
               withScope(
                 { ...classifyAttemptError(e, slug), ms: Date.now() - attemptStarted },

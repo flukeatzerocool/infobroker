@@ -2,6 +2,14 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Search, `get_citations`, `verify_claims`, and `fetch_page` now share one
+  provider failure classifier and escalating circuit/cooldown policy;
+  corroboration skips cooling providers and records their failures, and
+  citations use the circuit ladder. Provider timeouts no longer retry a full
+  attempt by default and instead advance to hedge/fallback (opt-in
+  `retry_on_timeout` remains for measured budgets). (REQ-032, REQ-035,
+  REQ-038, REQ-038a)
+
 - The knowledge-base benchmark adds an internal keyword-profiling seam
   (`kbSearchProfile` and `--profile-keyword`) and repeatable internal pragma
   overrides (`--pragma`, cache_size/mmap_size only; synchronous is rejected

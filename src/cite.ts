@@ -12,9 +12,12 @@ import { citationFor } from "./bibtex.js";
 import { resolveProvider } from "./providers/index.js";
 import { retryWithBackoff } from "./retry.js";
 import { checkQuota, increment } from "./quota.js";
-import { inCooldown, markCooldown, shouldCooldown, cooldownDurationMs } from "./cooldown.js";
+import { inCooldown } from "./cooldown.js";
 import { throttle } from "./rate-limiter.js";
 import { providerOperational } from "./corroborate.js";
+import { recordProviderFailure } from "./provider-resilience.js";
+import { markCircuitSuccess } from "./cooldown.js";
+import { recordProviderError } from "./provider-history.js";
 import { sanitizeErrorMessage } from "./lib/sanitize-error.js";
 import { withTimeout } from "./lib/timeout.js";
 import {
@@ -246,6 +249,7 @@ export async function searchCitations(
       };
       const results = await retryWithBackoff(attemptSearch, providerConfig);
       increment(slug, providerConfig?.rate_limit);
+      markCircuitSuccess(slug);
       rawCount += results.length;
       for (const result of results) collected.push(toCitation(result));
       providers.push({
@@ -260,14 +264,14 @@ export async function searchCitations(
       });
     } catch (e) {
       const ms = Date.now() - attemptStarted;
-      if (shouldCooldown(e)) {
-        markCooldown(slug, cooldownDurationMs(config.output.rate_limit_cooldown_ms));
-      }
+      const message = sanitizeErrorMessage(e instanceof Error ? e.message : String(e));
+      recordProviderError(slug, message);
+      recordProviderFailure(slug, e, config);
       providers.push({
         slug,
         status: "error",
         references: 0,
-        reason: sanitizeErrorMessage(e instanceof Error ? e.message : String(e)),
+        reason: message,
       });
       sink.record({ ...classifyAttemptError(e, slug), ms });
     }

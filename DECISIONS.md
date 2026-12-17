@@ -2,6 +2,25 @@
 
 ## Active Decisions
 
+### D-178: One Provider Resilience Policy and No Full-Budget Timeout Retries (REQ-032, REQ-035, REQ-038, REQ-038a; 2026-12-17)
+
+Search, citations, corroboration, and fetch now share one failure classifier
+and circuit/cooldown policy. `recordProviderFailure()` maps an error to the
+`CircuitErrorClass`, bumps the provider failure streak, consults the configured
+escalating bench ladder, honors key rotation for auth failures, and marks the
+provider cooling down; `markCircuitSuccess()` clears the state on a successful
+attempt. `corroborate` now skips cooling providers and records failures instead
+of re-hammering them across claims, and `cite` uses the circuit ladder rather
+than a fixed cooldown.
+
+Separately, `retryWithBackoff()` no longer retries a `TimeoutError` with a
+fresh full attempt budget by default. A timeout is a transient failure that
+advances the request to hedge or fallback, so one dead 15–20 s provider cannot
+multiply into a 45–60 s wait; callers with a measured remaining budget may opt
+in with `retry_on_timeout: true`. REQ-032 now states the timeout-advance rule
+and keeps the configurable retry count/backoff for rate-limit and server
+errors.
+
 ### D-177: Measurement-Led Keyword and Pragma Tuning (REQ-060a, REQ-108; 2026-12-16)
 
 Keyword profiling is exposed as an internal benchmark seam only:

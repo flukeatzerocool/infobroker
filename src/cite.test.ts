@@ -33,6 +33,8 @@ vi.mock("./quota.js", () => ({
 vi.mock("./cooldown.js", () => ({
   inCooldown: () => h.cooldown,
   markCooldown: vi.fn(),
+  circuitOpenCount: () => 0,
+  markCircuitSuccess: vi.fn(),
   shouldCooldown: () => false,
   cooldownDurationMs: () => 0,
 }));

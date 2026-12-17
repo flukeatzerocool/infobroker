@@ -478,7 +478,7 @@ WHEN every provider in the serving task's dispatch chain is exhausted by errors 
 A hedged dispatch SHALL cancel the provider requests that lose the race once a provider returns a usable answer, so a losing provider stops consuming quota and stops recording attempt statistics. A cancelled provider SHALL NOT be recorded as a failure, SHALL NOT enter cooldown, and SHALL NOT be counted as an attempted link in the chain. Cancellation SHALL reach the request that is still in flight, and SHALL NOT alter a provider that had already answered. When the dispatch ends in exhaustion, no provider SHALL be cancelled before its own request settles, and the response SHALL be the exhaustion error defined by REQ-031. A cancelled attempt MAY be reported in response diagnostics without counting as a failure or an attempted link. _Check:_ G1.
 
 **REQ-032 — Retry Policy**
-Providers SHALL retry on transient errors before advancing to the next provider in the fallback chain. Retry backoff and maximum retry count SHALL be configurable per provider in `config.json`. _Check:_ G1.
+Providers SHALL retry rate-limit and server errors before advancing to the next provider in the fallback chain. A provider call that exceeds its timeout SHALL advance to hedge or fallback rather than retry a full attempt. Retry backoff and maximum retry count SHALL be configurable per provider in `config.json`. _Check:_ G1.
 
 **REQ-033 — Persistent Quota Tracking**
 Daily and monthly quota counters SHALL persist to the quota state file defined in §10.1. Counter state SHALL be durably written to disk such that quota enforcement survives server restarts. Counters reset on schedule (daily at midnight UTC, monthly at month boundary). _Check:_ G1.

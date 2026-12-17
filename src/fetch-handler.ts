@@ -4,7 +4,8 @@ import { throttle } from "./rate-limiter.js";
 import { increment, checkQuota } from "./quota.js";
 import { resolveProvider } from "./providers/index.js";
 import { retryWithBackoff, BotChallengeError } from "./retry.js";
-import { shouldCooldown, markCooldown, inCooldown, cooldownDurationMs } from "./cooldown.js";
+import { inCooldown, markCircuitSuccess } from "./cooldown.js";
+import { recordProviderFailure } from "./provider-resilience.js";
 import { recordAttempt } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
 import { assertPublicUrl, assertHttpUrlProtocol, assertPublicUrlResolved, fetchFollowRedirects, SsrRefusalError, UnresolvableHostError, UnsupportedProtocolError, type FetchLike } from "./lib/url-guard.js";
@@ -13,7 +14,7 @@ import { withGuardedTarget } from "./lib/fetch-target.js";
 import { isKbConfigured, kbGet, autoIndex } from "./kb.js";
 import { checkContent, disposition, policyMode, policyMeta } from "./content-policy.js";
 import { audit } from "./audit-log.js";
-import { recordProviderSuccess, recordProviderError, bumpFailureStreak } from "./provider-history.js";
+import { recordProviderSuccess, recordProviderError } from "./provider-history.js";
 import { maybeTruncate } from "./truncate.js";
 import { capInputs, coerceStringArray, mergeItems } from "./batch.js";
 import { settleBatch } from "./batch-run.js";
@@ -893,6 +894,7 @@ async function runFetchAttempts(
       increment(slug, config.providers[slug]?.rate_limit);
       latency.track(slug, elapsed);
       recordProviderSuccess(slug);
+      markCircuitSuccess(slug);
       sessionStats.recordAttempt(slug, "ok");
       recordAttempt(slug, "ok", elapsed);
       record?.({ provider: slug, outcome: "ok", ms: elapsed });
@@ -913,17 +915,9 @@ async function runFetchAttempts(
       onFailure?.(failure);
       record?.({ ...classifyAttemptError(e, slug), ...(start > 0 ? { ms: Date.now() - start } : {}) });
       recordProviderError(slug, e instanceof Error ? e.message : String(e));
-      // REQ-038: a persistent 5xx/timeout is cooled down like a 429, so a
-      // permanently broken provider is not re-hammered on every request.
-      const status = (e as { status?: unknown }).status;
-      if (typeof status !== "number" || status >= 500) {
-        if (bumpFailureStreak(slug) >= 3) {
-          markCooldown(slug, cooldownDurationMs(config.output.rate_limit_cooldown_ms));
-        }
-      }
-      if (shouldCooldown(e)) {
-        markCooldown(slug, cooldownDurationMs(config.output.rate_limit_cooldown_ms));
-      }
+      // REQ-038/REQ-038a: one shared circuit policy across fetch, search,
+      // citations and corroboration, with escalating benches.
+      recordProviderFailure(slug, e, config);
       sessionStats.recordAttempt(slug, "error", failure.kind);
       recordAttempt(slug, "error", start > 0 ? Date.now() - start : 0, failure.kind);
       return null;

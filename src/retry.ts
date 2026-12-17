@@ -1,4 +1,4 @@
-// @implements REQ-032
+// @implements REQ-032 REQ-035
 
 import { TimeoutError } from "./lib/timeout.js";
 
@@ -34,10 +34,11 @@ export class BotChallengeError extends ParseError {
 
 export async function retryWithBackoff<T>(
   fn: () => Promise<T>,
-  retryConfig?: { retry_count?: number; retry_backoff_ms?: number },
+  retryConfig?: { retry_count?: number; retry_backoff_ms?: number; retry_on_timeout?: boolean },
 ): Promise<T> {
   const baseDelay = retryConfig?.retry_backoff_ms ?? DEFAULT_BASE_DELAY;
   const maxRetries = retryConfig?.retry_count ?? DEFAULT_RETRY_COUNT;
+  const retryOnTimeout = retryConfig?.retry_on_timeout === true;
   const delays: number[] = [];
   for (let i = 0; i < maxRetries; i++) {
     delays.push(baseDelay * Math.pow(2, i));
@@ -50,7 +51,7 @@ export async function retryWithBackoff<T>(
       return await fn();
     } catch (e) {
       lastError = e instanceof Error ? e : new Error(String(e));
-      if (!isRetryable(lastError)) throw lastError;
+      if (!isRetryable(lastError, retryOnTimeout)) throw lastError;
       if (attempt < delays.length) {
         await sleep(delays[attempt] * (0.5 + Math.random() * 0.5));
       }
@@ -59,10 +60,11 @@ export async function retryWithBackoff<T>(
   throw lastError!;
 }
 
-function isRetryable(e: Error): boolean {
-  // REQ-035: an exceeded timeout is a transient failure, so the retry policy
-  // applies before the chain advances to the next provider.
-  if (e instanceof TimeoutError) return true;
+function isRetryable(e: Error, retryOnTimeout = false): boolean {
+  // REQ-032/REQ-035: a timeout is a transient failure that advances to
+  // hedge/fallback rather than consuming another full attempt; retrying a
+  // timeout is opt-in for callers that have a bounded remaining budget.
+  if (e instanceof TimeoutError) return retryOnTimeout;
   if (e instanceof RetryableError) {
     return e.status === 429 || (e.status >= 500 && e.status <= 599);
   }

@@ -9,10 +9,10 @@ export interface UnrefTimer {
 }
 
 /**
- * An exceeded provider-call timeout (REQ-035). It is a transient failure: the
- * retry policy (REQ-032) recognizes it, so a slow attempt is retried before the
- * chain advances. It remains an `Error`, so envelope construction and the
- * fallback classification are unchanged.
+ * An exceeded provider-call timeout (REQ-035). It is a transient failure that
+ * advances to hedge/fallback; retrying it with a fresh full budget is opt-in
+ * only where the caller has measured remaining budget. It remains an `Error`,
+ * so envelope construction and the fallback classification are unchanged.
  */
 export class TimeoutError extends Error {
   constructor(message: string) {
