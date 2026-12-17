@@ -6,7 +6,7 @@
 import { BotChallengeError, ParseError, RetryableError } from "./retry.js";
 import { TimeoutError } from "./lib/timeout.js";
 import { bumpFailureStreak } from "./provider-history.js";
-import { circuitOpenCount, markCooldown } from "./cooldown.js";
+import { circuitOpenCount, markCooldown, shouldCooldown, cooldownDurationMs } from "./cooldown.js";
 import {
   decideCircuit,
   DEFAULT_CIRCUIT_POLICY,
@@ -17,7 +17,10 @@ import {
 import { hasUsableKey } from "./key-pool.js";
 
 export interface ProviderResilienceConfig {
-  output?: { circuit?: Partial<CircuitPolicyConfig> };
+  output?: {
+    circuit?: Partial<CircuitPolicyConfig>;
+    rate_limit_cooldown_ms?: number;
+  };
 }
 
 export interface ProviderFailureResult {
@@ -55,11 +58,26 @@ export function recordProviderFailure(
   slug: string,
   error: unknown,
   config: ProviderResilienceConfig | undefined,
+  options: { useDefaultPolicy?: boolean } = {},
 ): ProviderFailureResult {
   const errorClass = classifyProviderError(error);
+  const configuredPolicy = config?.output?.circuit;
+  // A keyed provider with another usable key rotates credentials instead of
+  // benching the whole provider on one key's auth failure.
+  const rotateOnly = errorClass === "auth" && hasUsableKey(slug);
+  if (!configuredPolicy && !options.useDefaultPolicy) {
+    // Partial config fixtures (and older configs without a circuit block)
+    // retain the simple 429/bot-challenge cooldown behavior.
+    const decision = { action: "none" as const, error_class: errorClass };
+    if (!rotateOnly && shouldCooldown(error)) {
+      const ms = cooldownDurationMs(config?.output?.rate_limit_cooldown_ms);
+      if (ms > 0) markCooldown(slug, ms);
+    }
+    return { errorClass, decision, rotateOnly };
+  }
   const policy: CircuitPolicyConfig = {
     ...DEFAULT_CIRCUIT_POLICY,
-    ...(config?.output?.circuit ?? {}),
+    ...(configuredPolicy ?? {}),
   };
   const decision = decideCircuit(
     errorClass,
@@ -67,9 +85,6 @@ export function recordProviderFailure(
     circuitOpenCount(slug),
     policy,
   );
-  // A keyed provider with another usable key rotates credentials instead of
-  // benching the whole provider on one key's auth failure.
-  const rotateOnly = errorClass === "auth" && hasUsableKey(slug);
   if (!rotateOnly && decision.action === "bench" && decision.bench_ms !== undefined) {
     markCooldown(slug, decision.bench_ms);
   }

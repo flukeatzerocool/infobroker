@@ -206,6 +206,7 @@ export async function fetchFollowRedirects(
   maxHops = 5,
   userAgent = USER_AGENT,
   resolver: Resolver = defaultResolver,
+  signal?: AbortSignal,
 ): Promise<string> {
   await assertPublicUrlResolved(url, allowPrivate, resolver);
   let current = url;
@@ -213,6 +214,7 @@ export async function fetchFollowRedirects(
     const resp = await fetchImpl(current, {
       redirect: "manual",
       headers: { "User-Agent": userAgent },
+      ...(signal ? { signal } : {}),
     });
     if (resp.status >= 300 && resp.status < 400) {
       const loc = resp.headers.get("location");

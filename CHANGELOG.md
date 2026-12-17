@@ -2,6 +2,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- `fetch_page` date detection now runs its HEAD and metadata-follow redirect
+  walk under one shared five-second abortable budget, and `fetchFollowRedirects`
+  accepts an AbortSignal so a hanging target cannot stall a completed page
+  fetch for minutes. Target 4xx responses no longer count as renderer failures
+  for the shared circuit policy. (REQ-021c, REQ-038)
+
 - `get_citations` now fans out the eligible academic providers concurrently
   with a bounded in-flight count while preserving per-provider throttling,
   cooldown skips, deterministic provider/attempt order, and DOI/title

@@ -2,6 +2,20 @@
 
 ## Active Decisions
 
+### D-179: Date Detection Shares One Abortable Budget (REQ-021c, REQ-038; 2026-12-17)
+
+D-121 kept the plain-fetch date-evidence path as a HEAD followed by a
+redirect-walk metadata GET, but the walk used raw `fetch` with no timeout: a
+slow target could stall a completed page fetch for minutes (observed 237.7 s
+against renderer work of <=5.75 s). `fetchFollowRedirects()` now accepts an
+optional AbortSignal, and `detectPageDate()` creates one
+`AbortSignal.timeout(DATE_DETECTION_TIMEOUT_MS = 5000)` shared by the HEAD and
+the metadata GET, checking abort between steps while preserving per-hop SSRF
+resolution. The date fields and confidence/evidence rules are unchanged. Fetch
+target 4xx responses (404/403/401) do not contribute to the renderer circuit
+streak; rate-limit, anti-bot, network, and 5xx failures still use the shared
+policy.
+
 ### D-178: One Provider Resilience Policy and No Full-Budget Timeout Retries (REQ-032, REQ-035, REQ-038, REQ-038a; 2026-12-17)
 
 Search, citations, corroboration, and fetch now share one failure classifier

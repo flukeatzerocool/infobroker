@@ -732,12 +732,23 @@ export async function doFetchPage(
 // via a manual-redirect HEAD, then falls back to parsing HTML metadata via a
 // manual-redirect GET. Manual redirects avoid following a hop to a new host,
 // so the SSRF guard (already asserted for the requested URL) is not bypassed.
+// Both requests share one short abortable budget so an unresponsive target
+// cannot turn date evidence into a multi-minute response.
+export const DATE_DETECTION_TIMEOUT_MS = 5000;
+
 export async function detectPageDate(url: string, allowPrivate: boolean): Promise<{ date: string; source: string; confidence: string; kind: "modified" | "published" } | undefined> {
+  const signal = AbortSignal.timeout(DATE_DETECTION_TIMEOUT_MS);
   try {
     // REQ-021a: the date-detection requests also resolve the target so a
     // rebinding hostname cannot reach a private address via this path.
     await assertPublicUrlResolved(url, allowPrivate);
-    const head = await infobrokerFetch(url, { method: "HEAD", redirect: "manual", providerSlug: "native_fetch" });
+    if (signal.aborted) return undefined;
+    const head = await infobrokerFetch(url, {
+      method: "HEAD",
+      redirect: "manual",
+      providerSlug: "native_fetch",
+      signal,
+    });
     const headerData: Record<string, string | string[] | undefined> = {};
     head.headers.forEach((v, k) => {
       headerData[k] = v;
@@ -750,14 +761,23 @@ export async function detectPageDate(url: string, allowPrivate: boolean): Promis
     // re-applies the SSRF guard at each hop and is bounded by the configured
     // cap, so document metadata is reachable for redirected pages without
     // opening an unguarded hop.
+    if (signal.aborted) return undefined;
     const html = (
-      await fetchFollowRedirects(url, allowPrivate, fetch, getConfig().output.max_redirect_hops)
+      await fetchFollowRedirects(
+        url,
+        allowPrivate,
+        fetch,
+        getConfig().output.max_redirect_hops,
+        undefined,
+        undefined,
+        signal,
+      )
     ).slice(0, 200000);
     detected = detectDocumentDate(html);
     if (detected) return detected;
     return undefined;
   } catch {
-    // An unreachable, refused, or non-HTML target leaves the date undetermined.
+    // An unreachable, refused, aborted, or non-HTML target leaves the date undetermined.
     return undefined;
   }
 }
@@ -916,8 +936,14 @@ async function runFetchAttempts(
       record?.({ ...classifyAttemptError(e, slug), ...(start > 0 ? { ms: Date.now() - start } : {}) });
       recordProviderError(slug, e instanceof Error ? e.message : String(e));
       // REQ-038/REQ-038a: one shared circuit policy across fetch, search,
-      // citations and corroboration, with escalating benches.
-      recordProviderFailure(slug, e, config);
+      // citations and corroboration. A target 4xx (404/403/401) describes the
+      // page, not a broken renderer, so it does not bench the renderer.
+      const providerAttributable =
+        failure.kind === "rate_limited" ||
+        failure.kind === "anti_bot" ||
+        failure.status === undefined ||
+        failure.status >= 500;
+      if (providerAttributable) recordProviderFailure(slug, e, config);
       sessionStats.recordAttempt(slug, "error", failure.kind);
       recordAttempt(slug, "error", start > 0 ? Date.now() - start : 0, failure.kind);
       return null;

@@ -921,7 +921,7 @@ export async function doWebSearch(
       recordProviderError(slug, msg);
       // REQ-038/REQ-038a: classify the failure and bench it on the configured
       // ladder through the shared resilience policy.
-      recordProviderFailure(slug, e, config);
+      recordProviderFailure(slug, e, config, { useDefaultPolicy: true });
       if (e instanceof RetryableError && e.status === 429) {
         rateLimited = true;
         lastError = err(slug, "rate_limited", msg, providerRemediation("Retry after the cooldown window"));
