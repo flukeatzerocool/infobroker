@@ -2,6 +2,17 @@
 
 ## Active Decisions
 
+### D-192: Keep the Lexical Prefilter Warm Across Maintenance Removals (REQ-108, REQ-060a; 2026-12-17)
+
+Maintenance expiry cleanup used to invalidate and rebuild the whole prefilter
+even for a tiny removal. It now clears the filter only when the store becomes
+empty; otherwise the live filter stays assigned (stale removed ids are sound
+false positives), and the debounced background compaction runs only when the
+removed count reaches `max(64, floor(prefilter.size * 0.2))`. The background
+rebuild swaps in the replacement without nulling the live filter and resets
+`prefilterAddedSinceBuild`, preserving exact search result parity before and
+after compaction.
+
 ### D-191: Latch Prefilter Overflow Until Capacity Is Relieved (REQ-108, REQ-060a; 2026-12-17)
 
 Once the bounded lexical prefilter exceeds its 131,072-entry/32 MiB cap it

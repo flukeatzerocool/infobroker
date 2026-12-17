@@ -2090,18 +2090,34 @@ export function runMaintenance(): void {
   }
   flushBatch();
   if (removedTotal > 0) {
-    // A removal may bring the store back under the filter cap; allow one
-    // rebuild retry and let an over-cap result re-latch in warm-up.
-    prefilterOverflowed = false;
-    invalidatePrefilter();
     const remainingCount = Math.max(0, totalBefore - removedTotal);
     if (remainingCount === 0) {
+      prefilterOverflowed = false;
+      prefilter = null;
+      prefilterAddedSinceBuild = 0;
+      stopPrefilterWarmup(false);
       if (activeModel.requiresFit) {
         const nextMeta = cloneMeta(sqliteStore.meta());
         nextMeta.embed_state = undefined;
         sqliteStore.setMeta(nextMeta);
       }
       resetFittedBasis();
+    } else {
+      // A removal may bring the store back under the filter cap; allow one
+      // rebuild retry and let an over-cap result re-latch in warm-up.
+      const wasOverflowed = prefilterOverflowed;
+      prefilterOverflowed = false;
+      if (prefilter) {
+        const staleThreshold = Math.max(
+          PREFILTER_COMPACT_MIN_STALE,
+          Math.floor(prefilter.size * PREFILTER_COMPACT_RATIO),
+        );
+        if (removedTotal >= staleThreshold || wasOverflowed) {
+          schedulePrefilterWarmup();
+        }
+      } else {
+        schedulePrefilterWarmup();
+      }
     }
     sqliteStore.appendEvent(
       `Maintenance at ${new Date().toISOString()}: removed ${removedTotal} expired chunks`

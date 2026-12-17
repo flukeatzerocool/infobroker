@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Knowledge-base maintenance expiry cleanup now keeps the live lexical
+  prefilter assigned and schedules a background compaction only after a large
+  removal, preserving exact search parity while avoiding full rebuilds on small
+  expiries. (REQ-108, REQ-060a)
+
 - The lexical prefilter now latches overflow after hitting its capacity cap
   instead of rescheduling failing warm-ups on every write, and resets the latch
   on init, full delete, and maintenance removals so a below-cap store can

@@ -95,6 +95,50 @@ function seedCorpus(
   }
 }
 
+function seedMaintenanceCorpus(storage: string, total: number): void {
+  const model = createModel("signed-hash-tfidf")!;
+  const store = new SqliteStore(storage);
+  store.init();
+  try {
+    const now = Date.now();
+    const chunks: KbChunk[] = [];
+    for (let i = 0; i < total; i++) {
+      const text = `alpha beta shared maintenance document ${i} with extra terms ${i % 7}`;
+      chunks.push({
+        id: `maint-${i}`,
+        text,
+        embedding: model.embed(text),
+        source_url: `https://example.com/maint-${i}`,
+        chunk_index: 0,
+        title: `maint ${i}`,
+        provider: "test",
+        collection: "default",
+        source_type: "web_search",
+        freshness_tier: "stable",
+        ingested_at: now - 1_000 + i,
+      });
+    }
+    store.insertChunks(chunks);
+    const meta = store.meta();
+    meta.model = "signed-hash-tfidf";
+    store.setMeta(meta);
+    store.flush();
+  } finally {
+    store.close();
+  }
+}
+
+function ageChunks(storage: string, ids: string[]): void {
+  const raw = new DatabaseSync(join(storage, "vector-store.sqlite"));
+  try {
+    const update = raw.prepare("UPDATE chunks SET ingested_at = ? WHERE id = ?");
+    const old = Date.now() - 2 * 3_600_000;
+    for (const id of ids) update.run(old, id);
+  } finally {
+    raw.close();
+  }
+}
+
 function rank(rows: ReturnType<typeof kbSearch>): Array<{ url: string; score: number; title: string }> {
   return rows.map((row) => ({ url: row.source_url, score: row.score, title: row.title }));
 }
@@ -308,6 +352,53 @@ describe("KB background lexical prefilter warm-up (REQ-108, REQ-060a)", () => {
     await prefilterWarmupIdle();
     expect(prefilterWarmupStateForTests().ready).toBe(true);
     expect(prefilterWarmupStateForTests().size).toBe(1);
+  });
+
+  it("keeps a small expiry removal's filter warm without scheduling a rebuild", async () => {
+    const storage = join(root, "maintenance-small");
+    seedMaintenanceCorpus(storage, 32);
+    const cfg = makeConfig(storage);
+    cfg.freshness!.tiers.stable = { decay_hours: 720, expiry_hours: 1 };
+    initKb(cfg);
+    await prefilterWarmupIdle();
+    expect(prefilterWarmupStateForTests()).toMatchObject({ ready: true, size: 32, scheduled: false });
+    const pageSpy = vi.spyOn(SqliteStore.prototype, "chunkPrefilterPage");
+    ageChunks(storage, ["maint-0", "maint-1"]);
+    runMaintenance();
+    await prefilterWarmupIdle();
+    expect(pageSpy).not.toHaveBeenCalled();
+    expect(prefilterWarmupStateForTests()).toMatchObject({ ready: true, size: 32, scheduled: false });
+    const rows = kbSearch("alpha beta shared", 10);
+    expect(rows.map((row) => row.source_url)).not.toContain("https://example.com/maint-0");
+    expect(rows.map((row) => row.source_url)).not.toContain("https://example.com/maint-1");
+  });
+
+  it("compacts the prefilter in the background after a large removal while serving searches", async () => {
+    const storage = join(root, "maintenance-large");
+    seedMaintenanceCorpus(storage, 128);
+    const cfg = makeConfig(storage);
+    cfg.freshness!.tiers.stable = { decay_hours: 720, expiry_hours: 1 };
+    initKb(cfg);
+    await prefilterWarmupIdle();
+    expect(prefilterWarmupStateForTests()).toMatchObject({ ready: true, size: 128, scheduled: false });
+    ageChunks(
+      storage,
+      Array.from({ length: 80 }, (_, i) => `maint-${i}`)
+    );
+    const pageSpy = vi.spyOn(SqliteStore.prototype, "chunkPrefilterPage");
+    runMaintenance();
+    // The old filter stays live and the debounced compaction is scheduled.
+    expect(prefilterWarmupStateForTests().ready).toBe(true);
+    expect(prefilterWarmupStateForTests().scheduled).toBe(true);
+    expect(pageSpy).not.toHaveBeenCalled();
+    const before = rank(kbSearch("alpha beta shared", 10));
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.every((row) => !/maint-(?:[0-7]?\d)$/.test(row.url))).toBe(true);
+    await prefilterWarmupIdle();
+    expect(pageSpy).toHaveBeenCalled();
+    expect(prefilterWarmupStateForTests()).toMatchObject({ ready: true, size: 48, scheduled: false });
+    const after = rank(kbSearch("alpha beta shared", 10));
+    expect(after).toEqual(before);
   });
 
   it("does not schedule warm-up for the fitted lsa model", async () => {
