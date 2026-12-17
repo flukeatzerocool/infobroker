@@ -18,7 +18,7 @@ warm heavy queries on a fresh VACUUM INTO plaintext snapshot: cold search drift
 was 1,541.7 ms and the warm heavy phase drift 13,370.2 ms (warm p95 478.1 ms),
 both above the 250 ms trigger. `KbStore.searchChunksPage` now returns keyset
 pages in global `(ingested_at, rowid)` order, honoring the candidate-id and
-scope paths with a 2 MiB payload-byte budget so large chunks cannot break the
+scope paths with a 4 MiB payload-byte budget so large chunks cannot break the
 64 MiB heap ceiling; `kbSearchAsync` scans 256-row pages, yields with
 `setImmediate` between pages, and shares the exact scoring collector with sync
 `kbSearch` (same admission floor, freshness, prefilter candidates, and

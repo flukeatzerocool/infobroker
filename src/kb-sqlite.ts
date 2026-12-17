@@ -1999,7 +1999,7 @@ CREATE TABLE IF NOT EXISTS source_chunks (
     // Keep the heap bounded under the 64 MiB ceiling even when a few rows carry
     // large chunk payloads: typical small rows still fill a 256-row page, while
     // oversized rows stop the page at a ~2 MiB payload budget.
-    const SEARCH_PAGE_MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
+    const SEARCH_PAGE_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
     const rows: SearchChunkPage["rows"] = [];
     let lastIngested = 0;
     let lastRowid = 0;
