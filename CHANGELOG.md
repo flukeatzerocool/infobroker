@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Added the upgrade and restore guide (`docs/upgrade.md`), wired the protocol
+  pointer into `AGENTS.md` and README, added the `npm run test:upgrade` lane,
+  and added compatibility coverage for existing `config_version: 2` user
+  layers. (REQ-085, REQ-105)
+
 - Knowledge-base upgrades now keep one pre-format restore backup instead of a
   redundant post-migration copy (genuine v2 source-index rebuilds still take a
   pre-rollback backup), and preflight free disk space before the backup with a

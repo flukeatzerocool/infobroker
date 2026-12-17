@@ -76,6 +76,11 @@ default; `--split-commits` opts into the convention series. See
 `docs/push-pipeline.md` for shard rotation, bounded repair loops, resume and
 range modes, and publication rules.
 
+Any change to the knowledge-base format marker, schema, backup naming, or
+config layer migration follows the upgrade protocol in `docs/upgrade.md`
+(fixture coverage, backup/restore/downgrade tests, rehearsal, and user
+guidance) before push.
+
 ## Agent Operating Routine
 
 The maintainer's habits are fixed; the agent absorbs the routine so the

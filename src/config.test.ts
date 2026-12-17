@@ -566,6 +566,32 @@ describe("configuration overlay", () => {
     warn.mockRestore();
   });
 
+  it("loads an existing config_version 2 layer without newly added optional keys unchanged", async () => {
+    const dir = testTmpDir("ib-cfg-v2-compat-");
+    const basePath = join(dir, "config.json");
+    const overlayPath = join(dir, "config.local.json");
+    const overlay = JSON.stringify({ config_version: 2, output: { hedge_enabled: false } });
+    writeFileSync(basePath, JSON.stringify(BASE));
+    writeFileSync(overlayPath, overlay);
+    process.env["INFOBROKER_CONFIG"] = basePath;
+    process.env["INFOBROKER_CONFIG_LOCAL"] = overlayPath;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      vi.resetModules();
+      const mod = await import("./config.js");
+      const cfg = mod.loadConfig();
+      expect(cfg.config_version).toBe(2);
+      expect(cfg.output.hedge_enabled).toBe(false);
+      expect(cfg.output.hedge_min_delay_ms).toBeUndefined();
+      expect(cfg.providers.duckduckgo.rate_limit).toEqual({ per_second: 0.33 });
+      expect(readFileSync(overlayPath, "utf-8")).toBe(overlay);
+      expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("drift detected"));
+    } finally {
+      warn.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("loads old config_version 1 and 2 layers with legacy keys without rewriting the layer", async () => {
     for (const version of [1, 2]) {
       const dir = testTmpDir("ib-cfg-legacy-");

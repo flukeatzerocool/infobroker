@@ -771,7 +771,9 @@ provider and appending it to a dispatch chain; and the hedge window and
 per-provider rate-limit cooldowns. Content policy, source quality, and
 per-provider status stay on this page because they change what you see.
 Encryption is opt-in and protects the store from file-level exposure, not from
-a malicious client on the same machine.
+a malicious client on the same machine. Updating across releases and restoring
+a knowledge-base backup follow the [upgrade
+guide](https://git.gay/flukeatzerocool/Infobroker/src/branch/main/docs/upgrade.md).
 
 ## How It Compares
 

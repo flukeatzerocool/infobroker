@@ -41,6 +41,7 @@
     "lint:md": "markdownlint infobroker.md",
     "lint:sh": "npx tsx scripts/lint-shell.ts",
     "test": "vitest run",
+    "test:upgrade": "vitest run src/kb-upgrade.test.ts",
     "clean:tmp": "npx tsx scripts/clean-test-tmp.ts",
     "test-push-pipeline": "npx tsx scripts/test-push-pipeline.ts",
     "test-skills": "bash scripts/test-skills.sh",

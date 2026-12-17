@@ -1,0 +1,110 @@
+# Upgrading and restoring the knowledge base
+
+This guide covers the one-time store upgrade when Infobroker opens a knowledge
+base written by an older release, how to keep or restore a backup, and why an
+older build refuses a newer store.
+
+## For users
+
+### Before updating
+
+1. Close every running Infobroker instance that uses the knowledge base
+   (`~/.local/share/infobroker/knowledge-base` by default, or the directory in
+   `kb.storage_path`).
+2. Make sure the disk holding that directory has free space: the upgrade takes
+   a pre-format backup and needs roughly the store size plus half of it, with a
+   64 MiB minimum, free while migrating.
+3. Update Infobroker and start one instance. Do not start two instances against
+   the same store while the upgrade is running.
+
+### What happens on first open
+
+The first open of an older store performs a one-time, non-destructive format
+migration. On a large store this can take time and temporary disk space while
+chunks are rewritten and the derived source index is rebuilt. Chunks, claims,
+report receipts, event history, keys, reports, quota state, and audit/call logs
+are preserved. If the disk-space preflight fails, the store is left untouched
+and the error names the required and available bytes; free disk space or close
+other processes, then retry.
+
+Before migrating, the server writes one pre-format restore backup beside the
+live store:
+
+- `vector-store.pre-format-<timestamp>.sqlite` for a plaintext store
+- `vector-store.pre-format-<timestamp>.sqlite.enc` for an encrypted store
+
+Backups are mode `0600`. A genuine source-index rebuild of an already-current
+store writes a `vector-store.pre-rollback-<timestamp>.sqlite` (or `.enc`)
+backup, and repair of corrupt metadata writes a `vector-store.corrupt-...`
+backup. The legacy JSON migration keeps `vector-store.json.migrated-...`
+(sealed as `.enc` when encryption is enabled). Keep the pre-format backup until
+you have verified the upgraded store.
+
+### Restoring a backup
+
+1. Close all Infobroker instances using the store.
+2. Move the current `vector-store.sqlite` (and any `-wal`/`-shm` sidecars)
+   aside so it cannot be opened by mistake.
+3. Copy the chosen backup into place as `vector-store.sqlite`:
+   - plaintext backup: `vector-store.pre-format-*.sqlite` → `vector-store.sqlite`
+   - encrypted backup: `vector-store.pre-format-*.sqlite.enc` → `vector-store.sqlite`
+     (keep the same key file or `INFOBROKER_KB_KEY`/passphrase configured for
+     that store)
+4. Restart Infobroker. A pre-format v1 backup opens normally and migrates
+   again to the current format; a v2 backup opens directly.
+
+Encrypted backups remain sealed and open only under the matching key. Never
+share a backup or key file; the server does not delete backups automatically.
+
+### Downgrade refusal
+
+A newer store carries a format marker in its SQLite header. An older build
+checks that marker before writing and refuses a store written by a newer
+format with `kb_store_newer_format`, leaving every file untouched. To go back
+to an older release, restore the matching pre-format backup rather than editing
+the marker.
+
+## For maintainers
+
+### Upgrade checklist
+
+Before a release that changes any of the following, complete the checklist:
+
+- [ ] **Format marker or schema change:** bump `SQLITE_FORMAT_VERSION` in
+      `src/kb-sqlite.ts` (currently `2`) and/or `SOURCE_SUMMARY_VERSION` in
+      `src/kb-source-index.ts` (currently `2`), add an explicit migration path,
+      and keep the previous marker readable by the new build.
+- [ ] **Migration fixture coverage:** add or extend the previous-release
+      fixture suite in `src/kb-upgrade.test.ts`, including rich plaintext and
+      encrypted stores, legacy JSON, empty stores, stale summaries, and config
+      layers.
+- [ ] **Backup, restore, and downgrade tests:** assert the single pre-format
+      backup is mode `0600`, probes `ok`, opens under the key (or migrates
+      cleanly as a v1 restore copy), restore copies open with equal counts, a
+      newer-header copy is refused untouched, and state files stay byte-equal.
+- [ ] **Free-space preflight:** keep the injected `freeSpaceBytes` failure test
+      proving the store is not modified when space is insufficient.
+- [ ] **Rehearsal:** run a migration/restore rehearsal on fresh `VACUUM INTO`
+      temp snapshots (plaintext and encrypted) and record first-open time,
+      counts, backup probe/open, restore counts, and peak disk use in the local
+      increment record. Never open the live store writable.
+- [ ] **Config compatibility:** when adding optional config keys, verify an
+      existing `config_version: 2` user layer without the new keys loads
+      unchanged with defaults applied, and old removed/deprecated keys still
+      report drift without being rewritten until an explicit migration.
+- [ ] **User communication:** update `CHANGELOG.md` and any in-product notice,
+      and update this guide if the backup names, restore steps, or marker
+      constants change.
+
+### Upgrade test lane
+
+Run the dedicated previous-release upgrade suite with:
+
+```
+npm run test:upgrade
+```
+
+The suite also runs as part of `npm run test` and `npm run check`. Format marker
+constants live in `src/kb-sqlite.ts` (`SQLITE_FORMAT_VERSION`) and
+`src/kb-source-index.ts` (`SOURCE_SUMMARY_VERSION`); the backup and restore
+archive naming rules live in `src/kb-store.ts` and `src/kb-sqlite.ts`.
