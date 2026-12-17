@@ -248,6 +248,8 @@ export interface Config {
     call_log?: "off" | "stderr" | "file";
     call_log_path?: string;
     call_log_max_bytes?: number;
+    /** REQ-027a: max in-flight academic citation providers (1–16). */
+    citation_fanout_concurrency?: number;
     /** REQ-038a: escalating bench ladders, streak threshold, and jitter. */
     circuit?: {
       rate_limit_bench_ms: number[];

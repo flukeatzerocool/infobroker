@@ -804,6 +804,7 @@ const NUMERIC_BRANCHES = [
   "output.hedge_grace_ms",
   "output.rate_limit_cooldown_ms",
   "output.call_log_max_bytes",
+  "output.citation_fanout_concurrency",
   "content_policy.threshold",
   "fetch.passage_size",
   "fetch.max_passages",
@@ -1540,6 +1541,20 @@ describe("circuit, quality and reserve validation (REQ-037, REQ-040)", () => {
 
   it("rejects a server failure streak below one", () => {
     expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, server_after_failures: 0 }))).toContain("server_after_failures");
+  });
+
+  it("validates citation_fanout_concurrency as an integer from 1 to 16", () => {
+    for (const bad of [0, 17, 1.5, "7"]) {
+      expect(() =>
+        validateConfig(configWith("output.citation_fanout_concurrency", bad))
+      ).toThrow(/citation_fanout_concurrency/);
+    }
+    expect(() =>
+      validateConfig(configWith("output.citation_fanout_concurrency", 1))
+    ).not.toThrow();
+    expect(() =>
+      validateConfig(configWith("output.citation_fanout_concurrency", 16))
+    ).not.toThrow();
   });
 
   it("validates parse_after_failures as an optional integer of at least 1", () => {

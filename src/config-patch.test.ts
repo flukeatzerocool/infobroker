@@ -98,6 +98,14 @@ describe("patchUserConfigLayer (REQ-040)", () => {
     expect(mod.reloadConfig().providers.duckduckgo.retry_on_timeout).toBe(false);
   });
 
+  it("round-trips output.citation_fanout_concurrency patches", async () => {
+    const mod = await loadModule();
+    mod.loadConfig();
+    mod.patchUserConfigLayer({ output: { citation_fanout_concurrency: 4 } });
+    expect(JSON.parse(readFileSync(userPath, "utf-8")).output.citation_fanout_concurrency).toBe(4);
+    expect(mod.reloadConfig().output.citation_fanout_concurrency).toBe(4);
+  });
+
   it("validates the merged configuration before writing", async () => {
     const mod = await loadModule();
     mod.loadConfig();

@@ -566,6 +566,62 @@ describe("credential eligibility and per-attempt throttling (REQ-104, REQ-030)",
     expect(vi.mocked(markCooldown)).toHaveBeenCalledWith("a", 900_000);
   });
 
+  it("uses default fan-out 7 and honors a configured concurrency while preserving order, dedupe, and throttling", async () => {
+    const chain = Array.from({ length: 10 }, (_, i) => `fanout_${i}`);
+    const ran = async (configured?: number) => {
+      h.config.output = {
+        fallback_depth: 5,
+        rate_limit_cooldown_ms: 60000,
+        ...(configured === undefined ? {} : { citation_fanout_concurrency: configured }),
+      } as typeof h.config.output;
+      h.config.providers = Object.fromEntries(
+        chain.map((slug) => [slug, { enabled: true, rate_limit: {}, timeout: 1000 }])
+      );
+      vi.mocked(throttle).mockClear();
+      let active = 0;
+      let maxActive = 0;
+      const searchers = Object.fromEntries(
+        chain.map((slug) => [
+          slug,
+          async () => {
+            active++;
+            maxActive = Math.max(maxActive, active);
+            await new Promise<void>((resolve) => setImmediate(resolve));
+            active--;
+            return [
+              result({
+                title: `Title ${slug}`,
+                url: `https://example.com/${slug}`,
+                doi: "10.1/shared",
+              }),
+            ];
+          },
+        ])
+      );
+      const report = await searchCitations("q", 8, {
+        chain,
+        searchers,
+        eligibility: () => null,
+      });
+      return { report, maxActive };
+    };
+    const defaultRun = await ran();
+    expect(defaultRun.maxActive).toBe(7);
+    expect(defaultRun.report.providers.map((p) => p.slug)).toEqual(chain);
+    expect(defaultRun.report.attempts.map((a) => a.provider)).toEqual(chain);
+    expect(defaultRun.report.citations).toHaveLength(1);
+    expect(defaultRun.report.deduped).toBe(9);
+    expect(vi.mocked(throttle)).toHaveBeenCalledTimes(10);
+
+    const narrow = await ran(3);
+    expect(narrow.maxActive).toBe(3);
+    expect(narrow.report.providers.map((p) => p.slug)).toEqual(chain);
+    expect(narrow.report.attempts.map((a) => a.provider)).toEqual(chain);
+    expect(narrow.report.citations).toHaveLength(1);
+    expect(narrow.report.deduped).toBe(9);
+    h.config.output = { fallback_depth: 5, rate_limit_cooldown_ms: 60000 };
+  });
+
   it("records provider success history on citation success paths", async () => {
     resetProviderHistoryForTests();
     bumpFailureStreak("a");

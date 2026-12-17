@@ -565,6 +565,16 @@ export function validateOutput(config: Config, errors: string[]): void {
   ) {
     errors.push(`output.request_budget_ms must be a positive number no greater than ${MAX_TIMER_MS}`);
   }
+  if (config.output.citation_fanout_concurrency !== undefined) {
+    if (
+      !isFiniteNumber(config.output.citation_fanout_concurrency) ||
+      !Number.isInteger(config.output.citation_fanout_concurrency) ||
+      config.output.citation_fanout_concurrency < 1 ||
+      config.output.citation_fanout_concurrency > 16
+    ) {
+      errors.push("output.citation_fanout_concurrency must be an integer between 1 and 16");
+    }
+  }
   if (config.output.audit_log_path !== undefined && typeof config.output.audit_log_path !== "string") {
     errors.push("output.audit_log_path must be a string");
   }

@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Citation fan-out concurrency is now configurable via
+  `output.citation_fanout_concurrency` (shipped default 7, validated 1–16,
+  patchable via the output allow-list) while preserving deterministic provider
+  order, dedupe, throttling, and cooldown skips. (REQ-027a)
+
 - Measured event-loop drift above the 250 ms trigger (cold 1,542 ms; warm
   heavy 13,370 ms; p95 478 ms) and added paged yielding KB search
   (`kbSearchAsync`, 256-row keyset pages with a 2 MiB payload cap) used by

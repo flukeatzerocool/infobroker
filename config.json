@@ -603,6 +603,7 @@
     "call_log": "stderr",
     "call_log_path": "~/.local/share/infobroker/call-log.jsonl",
     "call_log_max_bytes": 2000000,
+    "citation_fanout_concurrency": 7,
     "circuit": {
       "rate_limit_bench_ms": [
         60000,

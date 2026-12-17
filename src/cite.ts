@@ -189,7 +189,8 @@ function dedupeCitations(citations: CitationResult[]): CitationResult[] {
   return unique;
 }
 
-const CITATION_FANOUT_CONCURRENCY = 7;
+const DEFAULT_CITATION_FANOUT_CONCURRENCY = 7;
+const MAX_CITATION_FANOUT_CONCURRENCY = 16;
 
 export async function searchCitations(
   query: string,
@@ -287,7 +288,15 @@ export async function searchCitations(
       }
     }
   };
-  const concurrency = Math.min(CITATION_FANOUT_CONCURRENCY, Math.max(1, tasks.length));
+  const configuredFanout = config.output.citation_fanout_concurrency;
+  const fanoutLimit =
+    configuredFanout === undefined
+      ? DEFAULT_CITATION_FANOUT_CONCURRENCY
+      : Math.min(
+          MAX_CITATION_FANOUT_CONCURRENCY,
+          Math.max(1, Math.trunc(configuredFanout)),
+        );
+  const concurrency = Math.min(fanoutLimit, Math.max(1, tasks.length));
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
   for (const [index] of chain.entries()) {

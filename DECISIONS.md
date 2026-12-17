@@ -2,6 +2,15 @@
 
 ## Active Decisions
 
+### D-196: Make Citation Fan-Out Concurrency Configurable (REQ-027a; 2026-12-17)
+
+`get_citations` previously hard-coded seven in-flight academic providers.
+`output.citation_fanout_concurrency` now defaults to 7, is validated as an
+integer from 1 to 16, is patchable through the output allow-list, and is used
+by `searchCitations` clamped to the chain length; absent in old user layers it
+falls back to the shipped default. Provider/attempt ordering, DOI/title
+deduplication, throttling, and cooldown skips remain deterministic.
+
 ### D-195: Yield During Knowledge-Base Search Scans (REQ-060a, REQ-108; 2026-12-17)
 
 The extended benchmark harness sampled event-loop drift around cold search and
