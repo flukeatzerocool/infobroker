@@ -185,6 +185,10 @@ async function withHeapBoundedKb<T>(fn: (call: (arguments_: Record<string, unkno
       env: { ...payload.iso.env, NODE_OPTIONS: `--max-old-space-size=${HEAP_MB}` },
       clientName: "kb-capacity-heap",
       killSignal: "SIGKILL",
+      // Yielding search lets startup health probes share the tick under the
+      // bounded heap; keep the wall-clock RPC budget generous while the 64 MiB
+      // heap ceiling remains the assertion under test.
+      timeoutMs: 120_000,
     },
     async (rpc) => {
       const call = async (arguments_: Record<string, unknown>): Promise<Record<string, unknown>> => {
