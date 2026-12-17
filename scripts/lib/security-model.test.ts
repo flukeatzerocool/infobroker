@@ -64,6 +64,7 @@ describe("security model (REQ-096)", () => {
     expect(securityReqsFromBody(LIVE)).toEqual([
       "REQ-096",
       "REQ-097",
+      "REQ-145",
       "REQ-098",
       "REQ-099",
       "REQ-100",

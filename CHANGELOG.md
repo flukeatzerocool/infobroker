@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.17 — Spec wording clarifications
+
+- Clarified the specification for provider error classification and
+  auto-indexing failure isolation, and removed a non-contract deferral note
+  from configuration drift reporting; behavior is unchanged. (REQ-038,
+  REQ-038a, REQ-064, REQ-143, REQ-145)
+
 ## Unreleased — Search responsiveness and fallback transparency
 
 - Documented configuration override, path resolution, migration preview,
