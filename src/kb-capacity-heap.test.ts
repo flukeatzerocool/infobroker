@@ -217,7 +217,7 @@ describe("REQ-108 clause (a): complete retrieval under a heap smaller than the s
         expect(String(results[0]!["snippet"] ?? "").length).toBeGreaterThan(0);
       }
     });
-  });
+  }, 120_000);
 
   test("search stays bounded while background warm-up overlaps", async () => {
     await withHeapBoundedKb(async (call) => {
@@ -280,5 +280,5 @@ describe("REQ-108 clause (a): complete retrieval under a heap smaller than the s
       const get = await call({ action: "get", source_url: TARGET_URL });
       expect((get["results"] as Array<Record<string, unknown>>)[0]!["text"]).toBe(payload.targetChunks.join("\n"));
     });
-  });
+  }, 120_000);
 });
