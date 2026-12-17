@@ -2,6 +2,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Added a previous-release upgrade fixture suite covering rich plaintext and
+  encrypted v1 stores, legacy JSON, empty stores, stale v2 source indexes, and
+  old config layers, asserting preserved chunks, search parity, claims,
+  receipts, events, keys, backups, restore copies, and untouched state files.
+  (REQ-084, REQ-085, REQ-060a, REQ-105, REQ-110)
+
 - Knowledge-base search now computes the query vector norm once and uses a
   pre-normed cosine helper for every candidate, preserving exact scores while
   removing redundant query-vector work; post-C5 measurements kept worker/thread

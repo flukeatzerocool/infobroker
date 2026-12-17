@@ -42,6 +42,34 @@ describe("config drift detection (REQ-105)", () => {
     expect((drift.removals.length > 0)).toBe(true);
   });
 
+  it("finds drift in config_version 1 and 2 layers with legacy keys and removed provider slugs without rewriting", () => {
+    for (const version of [1, 2]) {
+      const layer = {
+        config_version: version,
+        kb: { store_backend: "json", expiry: { stable: 720 }, chunk_size: 512 },
+        dispatch: { general_web: ["duckduckgo", "marginalia"] },
+        reserve: ["yep", "searxng"],
+      };
+      const snapshot = JSON.stringify(layer);
+      const drift = detectConfigDrift(layer, SHIPPED);
+      expect(drift.hasDrift).toBe(true);
+      expect(drift.outdatedVersion).toBe(version < CURRENT_CONFIG_VERSION);
+      expect(drift.deprecated.map((d) => d.path)).toContain("kb.expiry");
+      expect(drift.removals.map((r) => r.path)).toContain("kb.store_backend");
+      expect(JSON.stringify(layer)).toBe(snapshot);
+      const { layer: out, changes } = applyConfigMigrations(layer, drift);
+      expect(JSON.stringify(layer)).toBe(snapshot);
+      expect(out.config_version).toBe(CURRENT_CONFIG_VERSION);
+      expect((out.kb as Record<string, unknown>).store_backend).toBeUndefined();
+      expect((out.kb as Record<string, unknown>).expiry).toEqual({ stable: 720 });
+      expect((out.kb as Record<string, unknown>).chunk_size).toBe(512);
+      expect((out.dispatch as Record<string, string[]>).general_web).toEqual(["duckduckgo"]);
+      expect(out.reserve).toEqual(["searxng"]);
+      expect(changes.length).toBeGreaterThan(0);
+      expect(applyConfigMigrations(out, detectConfigDrift(out, SHIPPED)).changes).toEqual([]);
+    }
+  });
+
   it("reports top-level keys the shipped schema does not recognize", () => {
     const drift = detectConfigDrift({ frobnicate: true, kb: {} }, SHIPPED);
     expect(drift.unrecognized).toEqual(["frobnicate"]);

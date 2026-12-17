@@ -566,6 +566,32 @@ describe("configuration overlay", () => {
     warn.mockRestore();
   });
 
+  it("loads old config_version 1 and 2 layers with legacy keys without rewriting the layer", async () => {
+    for (const version of [1, 2]) {
+      const dir = testTmpDir("ib-cfg-legacy-");
+      const basePath = join(dir, "config.json");
+      const overlayPath = join(dir, "config.local.json");
+      const overlay = JSON.stringify({ config_version: version, kb: { store_backend: "json", expiry: { stable: 720 } } });
+      writeFileSync(basePath, JSON.stringify(BASE));
+      writeFileSync(overlayPath, overlay);
+      process.env["INFOBROKER_CONFIG"] = basePath;
+      process.env["INFOBROKER_CONFIG_LOCAL"] = overlayPath;
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        vi.resetModules();
+        const mod = await import("./config.js");
+        const cfg = mod.loadConfig();
+        expect(cfg.kb?.chunk_size).toBe(512);
+        expect(readFileSync(overlayPath, "utf-8")).toBe(overlay);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('obsolete key "kb.store_backend"'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('deprecated "kb.expiry"'));
+      } finally {
+        warn.mockRestore();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
   it("migrates an outdated user layer to the current schema with a recoverable backup", async () => {
     const dir = testTmpDir("ib-cfg-");
     const basePath = join(dir, "config.json");
