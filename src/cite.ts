@@ -17,7 +17,7 @@ import { throttle } from "./rate-limiter.js";
 import { providerOperational } from "./corroborate.js";
 import { recordProviderFailure } from "./provider-resilience.js";
 import { markCircuitSuccess } from "./cooldown.js";
-import { recordProviderError } from "./provider-history.js";
+import { recordProviderError, recordProviderSuccess } from "./provider-history.js";
 import { sanitizeErrorMessage } from "./lib/sanitize-error.js";
 import { withTimeout } from "./lib/timeout.js";
 import {
@@ -258,6 +258,8 @@ export async function searchCitations(
         };
         const results = await retryWithBackoff(attemptSearch, providerConfig);
         increment(slug, providerConfig?.rate_limit);
+        const elapsed = Date.now() - attemptStarted;
+        recordProviderSuccess(slug, Date.now(), elapsed);
         markCircuitSuccess(slug);
         resultsByIndex[index] = results;
         statuses[index] = {
@@ -268,7 +270,7 @@ export async function searchCitations(
         entries[index] = {
           provider: slug,
           outcome: results.length > 0 ? "ok" : "empty",
-          ms: Date.now() - attemptStarted,
+          ms: elapsed,
         };
       } catch (e) {
         const ms = Date.now() - attemptStarted;

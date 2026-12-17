@@ -67,7 +67,13 @@ import { getConfig, getActiveProviders, getDispatchChain } from "../src/config.j
 import { throttle } from "../src/rate-limiter.js";
 import { checkQuota, increment } from "../src/quota.js";
 import { retryWithBackoff } from "../src/retry.js";
-import { resetCircuit } from "../src/cooldown.js";
+import { circuitState, markCooldown, resetCircuit } from "../src/cooldown.js";
+import {
+  bumpFailureStreak,
+  providerHistory,
+  providerSuccessRate,
+  resetProviderHistoryForTests,
+} from "../src/provider-history.js";
 import { isKbConfigured, kbSearch } from "../src/kb.js";
 import { snapshotSource } from "../src/preservation.js";
 import {
@@ -3040,5 +3046,39 @@ describe("attempt trails and empty reasons (REQ-026, REQ-141)", () => {
     expect(result.attempts).toEqual([]);
     expect(result.no_results_reason).toBe("no_evidence");
     expect(result.batch).toBe(true);
+  });
+
+  it("records provider success history and closes a half-open circuit on corroboration success", async () => {
+    resetProviderHistoryForTests();
+    vi.mocked(throttle).mockResolvedValue(undefined);
+    vi.mocked(checkQuota).mockReturnValue(makeQuota());
+    vi.mocked(increment).mockReturnValue(makeQuota());
+    vi.mocked(retryWithBackoff).mockImplementation(async (fn) => (fn as () => Promise<any>)());
+    vi.mocked(isKbConfigured).mockReturnValue(false);
+    vi.mocked(kbSearch).mockReturnValue([]);
+    mockConfig({
+      providers: {
+        duckduckgo: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 10, timeout: 10000 },
+      },
+      corroboration: { max_iterations: 1, max_http_calls: 10, confidence_threshold: 0.8, first_pass_max_providers: 5 },
+    });
+    bumpFailureStreak("duckduckgo");
+    bumpFailureStreak("duckduckgo");
+    markCooldown("duckduckgo", 1, Date.now() - 100);
+    expect(circuitState("duckduckgo")).toBe("half-open");
+    await corroborate("bridge inspection found the structure sound", {
+      max_iterations: 1,
+      providers: ["duckduckgo"],
+      searchers: {
+        duckduckgo: async () => [
+          makeResult("Bridge", "https://a.example/x", "bridge inspection found the structure sound"),
+        ],
+      },
+    });
+    expect(circuitState("duckduckgo")).toBe("closed");
+    const history = providerHistory("duckduckgo");
+    expect(history?.consecutiveFailures).toBe(0);
+    expect(history?.outcomes?.at(-1)).toMatchObject({ ok: true });
+    expect(providerSuccessRate("duckduckgo")).toBeGreaterThan(0);
   });
 });

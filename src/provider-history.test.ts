@@ -10,6 +10,7 @@ import {
   recordSearchYield,
   resetProviderHistoryForTests,
   bumpFailureStreak,
+  providerSuccessRate,
 } from "./provider-history.js";
 
 describe("provider operational history (REQ-024b)", () => {
@@ -68,6 +69,25 @@ describe("provider operational history (REQ-024b)", () => {
 
     recordSearchYield("wiby", 1, 40);
     expect(providerHistory("wiby")).toMatchObject({ lastResultCount: 1, zeroResultStreak: 0 });
+  });
+});
+
+// REQ-038a: outcomes stay bounded and a success resets the failure streak.
+describe("outcome window and success rate (REQ-038a)", () => {
+  it("resets consecutive failures, appends success, bounds the window, and raises the success rate", () => {
+    for (let i = 0; i < 25; i++) recordProviderError("bounded", `fail ${i}`);
+    expect(providerHistory("bounded")?.outcomes).toHaveLength(20);
+    expect(providerSuccessRate("bounded")).toBe(0);
+    bumpFailureStreak("bounded");
+    bumpFailureStreak("bounded");
+    recordProviderSuccess("bounded", 123, 7);
+    const history = providerHistory("bounded");
+    expect(history?.consecutiveFailures).toBe(0);
+    expect(history?.outcomes).toHaveLength(20);
+    expect(history?.outcomes?.at(-1)).toEqual({ ok: true, ms: 7 });
+    expect(providerSuccessRate("bounded")).toBeCloseTo(1 / 20, 12);
+    recordProviderSuccess("bounded", 124, 2);
+    expect(providerSuccessRate("bounded")).toBeCloseTo(2 / 20, 12);
   });
 });
 

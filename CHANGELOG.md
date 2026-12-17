@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Citation and corroboration success paths now record provider success history
+  alongside circuit reset, clearing failure streaks, appending to the bounded
+  outcome window, raising success rate, and closing a half-open circuit.
+  (REQ-038, REQ-038a)
+
 - Added the upgrade and restore guide (`docs/upgrade.md`), wired the protocol
   pointer into `AGENTS.md` and README, added the `npm run test:upgrade` lane,
   and added compatibility coverage for existing `config_version: 2` user

@@ -7,6 +7,12 @@ import type { SearchResult } from "./types.js";
 import { ParseError, RetryableError } from "./retry.js";
 import { throttle } from "./rate-limiter.js";
 import { TimeoutError } from "./lib/timeout.js";
+import {
+  bumpFailureStreak,
+  providerHistory,
+  providerSuccessRate,
+  resetProviderHistoryForTests,
+} from "./provider-history.js";
 
 const h = vi.hoisted(() => ({
   config: {
@@ -544,5 +550,20 @@ describe("credential eligibility and per-attempt throttling (REQ-104, REQ-030)",
     ]);
     expect(report.citations.map((c) => c.title)).toEqual(["A", "B"]);
     expect(report.attempts.map((a) => a.provider)).toEqual(["a", "b"]);
+  });
+
+  it("records provider success history on citation success paths", async () => {
+    resetProviderHistoryForTests();
+    bumpFailureStreak("a");
+    bumpFailureStreak("a");
+    const report = await searchCitations("q", 8, {
+      chain: ["a"],
+      searchers: { a: async () => [result({ title: "A", url: "https://example.com/a" })] },
+    });
+    expect(report.providers[0]?.status).toBe("ok");
+    const history = providerHistory("a");
+    expect(history?.consecutiveFailures).toBe(0);
+    expect(history?.outcomes?.at(-1)).toMatchObject({ ok: true });
+    expect(providerSuccessRate("a")).toBeGreaterThan(0);
   });
 });

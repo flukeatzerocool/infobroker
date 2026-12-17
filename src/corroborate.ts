@@ -13,7 +13,7 @@ import { checkQuota, increment } from "./quota.js";
 import { retryWithBackoff } from "./retry.js";
 import { inCooldown, markCircuitSuccess } from "./cooldown.js";
 import { recordProviderFailure } from "./provider-resilience.js";
-import { recordProviderError } from "./provider-history.js";
+import { recordProviderError, recordProviderSuccess } from "./provider-history.js";
 import { isKbConfigured, kbSearch } from "./kb.js";
 import { pairwiseSimilarity } from "./embed.js";
 import { assignSourceFamilies, familyCount } from "./source-family.js";
@@ -1120,6 +1120,8 @@ export async function corroborate(
                     return timedSearch(searcher, passQuery, { max_results: firstPassMaxResults }, config.providers[slug]?.timeout)();
                   };
                   const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
+                  const elapsed = Date.now() - attemptStarted;
+                  recordProviderSuccess(slug, Date.now(), elapsed);
                   markCircuitSuccess(slug);
                   return {
                     slug,
@@ -1127,7 +1129,7 @@ export async function corroborate(
                     entry: {
                       provider: slug,
                       outcome: results.length > 0 ? "ok" : "empty",
-                      ms: Date.now() - attemptStarted,
+                      ms: elapsed,
                     },
                   };
                 } catch (e) {
@@ -1201,13 +1203,15 @@ export async function corroborate(
               return timedSearch(searcher, refinedQuery, { max_results: 3 }, config.providers[slug]?.timeout)();
             };
             const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
+            const elapsed = Date.now() - attemptStarted;
+            recordProviderSuccess(slug, Date.now(), elapsed);
             markCircuitSuccess(slug);
             attemptSink.record(
               withScope(
                 {
                   provider: slug,
                   outcome: results.length > 0 ? "ok" : "empty",
-                  ms: Date.now() - attemptStarted,
+                  ms: elapsed,
                 },
                 refinedQuery,
               ),
