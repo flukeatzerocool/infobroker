@@ -20,6 +20,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  statfsSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -214,6 +215,8 @@ export interface SqliteStoreOptions {
   lockSleep?: (ms: number) => void;
   /** Injectable backup writer for rebuild-backup failure tests. */
   backupWriter?: (db: DatabaseSync, sourcePath: string, destPath: string) => void;
+  /** Injectable available-bytes probe for the pre-migration disk check. */
+  freeSpaceBytes?: (dir: string) => number;
 }
 
 const defaultOpenDatabase = (path: string, options?: { readOnly?: boolean }): DatabaseSync =>
@@ -642,7 +645,9 @@ export class SqliteStore implements KbStore {
           }
           this.migrateVacuumIfNeeded();
           this.execSchema();
-          this.startup(true, false);
+          // The pre-format backup above already preserves the v1 store; the
+          // derived source-index rebuild must not take a second full copy.
+          this.startup(true, true);
         } finally {
           release();
         }
@@ -769,7 +774,28 @@ CREATE TABLE IF NOT EXISTS source_chunks (
     }
   }
 
+  private availableFreeSpaceBytes(dir: string): number {
+    if (this.opts.freeSpaceBytes) return this.opts.freeSpaceBytes(dir);
+    try {
+      const fsInfo = statfsSync(dir);
+      return Number(fsInfo.bavail) * Number(fsInfo.bsize);
+    } catch {
+      // A filesystem that cannot report free space must not block upgrades;
+      // the backup writer still surfaces a real disk-full failure.
+      return Number.MAX_SAFE_INTEGER;
+    }
+  }
+
   private backupStoreForFormatMigration(destPath: string): void {
+    const storeSize = existsSync(this.path) ? statSync(this.path).size : 0;
+    const required = storeSize + Math.max(64 * 1024 * 1024, Math.floor(storeSize * 0.5));
+    const free = this.availableFreeSpaceBytes(dirname(this.path));
+    if (free < required) {
+      throw new KbBackupError(
+        `insufficient disk space for knowledge-base upgrade backup: required ${required} bytes, free ${free} bytes. Close other processes using the knowledge base, free disk space, and retry startup; the store has not been modified`,
+        "pre_schema"
+      );
+    }
     this.writeVerifiedBackup(destPath, "pre_schema");
   }
 

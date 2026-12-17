@@ -2,6 +2,22 @@
 
 ## Active Decisions
 
+### D-188: One Pre-Format Restore Backup and a Disk-Space Preflight (REQ-085; 2026-12-17)
+
+A v1-to-v2 migration took a pre-format backup and then let `startup` take a
+second `pre-rollback` copy for the derived source-index rebuild, doubling the
+space cost on large stores. The post-migration startup now receives the
+already-taken-backup flag so it skips the redundant copy; genuine v2
+source-index rebuilds keep their pre-rollback backup and legacy metadata repair
+keeps its corrupt-metadata backup. Before a format-migration backup, startup
+requires `storeSize + max(64 MiB, floor(storeSize * 0.5))` free bytes through an
+injectable probe (default `statfsSync` available bytes); insufficient space
+aborts with `KbBackupError(pre_schema)` naming required/free bytes and
+remediation without modifying the store. Rehearsal on fresh VACUUM INTO
+snapshots of the prior 64,035-chunk store passed plaintext (first open 21.3 s,
+one 0600 backup, probe ok, restore 64,035 chunks) and encrypted (29.5 s, sealed
+backup open under the key, restore 64,035 chunks, peak temp disk ~1.46 GB).
+
 ### D-187: Flush the Migrated Format Marker for Downgrade Refusal (REQ-085; 2026-12-17)
 
 A v1-to-v2 migration committed `PRAGMA user_version = 2` inside the SQLite

@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Knowledge-base upgrades now keep one pre-format restore backup instead of a
+  redundant post-migration copy (genuine v2 source-index rebuilds still take a
+  pre-rollback backup), and preflight free disk space before the backup with a
+  clear remediation when space is insufficient. (REQ-085)
+
 - Format v2 migration now checkpoints the WAL after committing the marker so
   the main file header carries `user_version = 2` while the connection is
   still open, with bounded retries and a recorded event when checkpointing is

@@ -703,7 +703,7 @@ export function initKb(config: KbConfig, overrides: KbInitOverrides = {}): void 
               message: e.message,
               remediation:
                 e.phase === "pre_schema"
-                  ? "Close other processes using the knowledge base and retry startup; no knowledge-base content or index rows were modified"
+                  ? "Close other processes using the knowledge base, free disk space, and retry startup; no knowledge-base content or index rows were modified"
                   : "Retry startup to finish the index rebuild",
             };
           } else if (e instanceof KbIndexLockError) {

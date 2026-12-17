@@ -471,6 +471,80 @@ describe("format v2 migration (REQ-108, REQ-085)", () => {
     }
   });
 
+  it("aborts before backup and store changes when free disk space is insufficient", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-migrate-space-fail-"));
+    const path = join(dir, "vector-store.sqlite");
+    try {
+      createV1Store(dir, [{ ...fixtureChunk("space-v1", "space v1 content"), embedding: [1, 0, 0] }]);
+      const store = new SqliteStore(dir, {
+        journalMode: "DELETE",
+        freeSpaceBytes: () => 1024,
+      });
+      let caught: unknown;
+      try {
+        store.init();
+      } catch (e) {
+        caught = e;
+      }
+      expect(caught).toBeInstanceOf(KbBackupError);
+      expect((caught as KbBackupError).phase).toBe("pre_schema");
+      expect((caught as Error).message).toMatch(/required \d+ bytes, free 1024 bytes/);
+      expect(readdirSync(dir).filter((name) => /^vector-store\.pre-format-/.test(name))).toHaveLength(0);
+      const check = new DatabaseSync(path, { readOnly: true });
+      try {
+        const cols = (check.prepare("PRAGMA table_info(chunks)").all() as Array<{ name: string }>).map(
+          (row) => row.name
+        );
+        expect(cols).not.toContain("embedding");
+        const version = check.prepare("PRAGMA user_version").get() as { user_version: number };
+        expect(version.user_version).toBe(1);
+        const rows = check.prepare("SELECT id, payload FROM chunks").all() as Array<{
+          id: string;
+          payload: Uint8Array;
+        }>;
+        expect(rows).toHaveLength(1);
+        const payload = JSON.parse(Buffer.from(rows[0]!.payload).toString("utf-8")) as {
+          text: string;
+        };
+        expect(payload.text).toBe("space v1 content");
+      } finally {
+        check.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("proceeds with migration when injected free space is sufficient and leaves one pre-format backup", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-migrate-space-ok-"));
+    try {
+      createV1Store(dir, [
+        { ...fixtureChunk("space-ok-a", "space ok alpha"), embedding: [1, 0, 0] },
+        { ...fixtureChunk("space-ok-b", "space ok beta"), embedding: [0, 1, 0] },
+      ]);
+      let seenDir: string | null = null;
+      const store = new SqliteStore(dir, {
+        journalMode: "WAL",
+        freeSpaceBytes: (target) => {
+          seenDir = target;
+          return 1024 * 1024 * 1024;
+        },
+      });
+      store.init();
+      try {
+        expect(seenDir).toBe(dir);
+        expect(store.chunkCount()).toBe(2);
+      } finally {
+        store.close();
+      }
+      const names = readdirSync(dir);
+      expect(names.filter((name) => /^vector-store\.pre-format-\d+\.sqlite$/.test(name))).toHaveLength(1);
+      expect(names.filter((name) => /^vector-store\.pre-rollback-\d+\.sqlite$/.test(name))).toHaveLength(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
   it("migrates an empty v1 store with a backup", () => {
     const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-migrate-empty-"));
     try {

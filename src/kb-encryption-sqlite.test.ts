@@ -292,6 +292,36 @@ describe("format v2 migration with encryption (REQ-084, REQ-085, REQ-086)", () =
         expect(bytes.includes(Buffer.from("https://example.com/keyed-doc"))).toBe(false);
       }
       expect(openRestoreCopy(backup, key)).toEqual({ chunks: 1, format: "encrypted" });
+      expect(
+        readdirSync(dir).filter((name) => /^vector-store\.pre-rollback-/.test(name))
+      ).toHaveLength(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("aborts an encrypted v1 upgrade before backup when free space is insufficient", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-mig-enc-space-"));
+    try {
+      const key: ResolvedKey = { kind: "raw", dek: randomBytes(32) };
+      createV1Store(dir, [keyedChunk()], key);
+      const store = new SqliteStore(dir, {
+        secret: key,
+        journalMode: "DELETE",
+        freeSpaceBytes: () => 1,
+      });
+      expect(() => store.init()).toThrow(/insufficient disk space/);
+      expect(readdirSync(dir).filter((name) => /^vector-store\.pre-format-/.test(name))).toHaveLength(0);
+      const check = new DatabaseSync(join(dir, "vector-store.sqlite"), { readOnly: true });
+      try {
+        expect((check.prepare("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(1);
+        const cols = (check.prepare("PRAGMA table_info(chunks)").all() as Array<{ name: string }>).map(
+          (row) => row.name
+        );
+        expect(cols).not.toContain("embedding");
+      } finally {
+        check.close();
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
