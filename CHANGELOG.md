@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Added shared configuration path resolution with user-layer/shipped base
+  directories, install/repository containment checks, read-only permission and
+  parent-writability notices, and routed KB, audit, call-log, report, and spec
+  consumers through the resolver. (REQ-144)
+
 - Added static nested configuration drift reporting with full dot paths and a
   generated `config.schema.json` artifact checked by a new `check-config-schema`
   gate; enforcement of nested unknown keys is deferred to a future schema

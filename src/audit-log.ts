@@ -5,15 +5,14 @@
 // append-only, and never a dependency of the triggering operation.
 import { appendFileSync, chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { homedir } from "node:os";
-import { getConfig } from "./config.js";
+import { getConfig, resolveConfiguredPath } from "./config.js";
 
 function auditPath(): string {
   const configured = getConfig().output?.audit_log_path;
-  if (configured) {
-    return configured.startsWith("~/") ? `${homedir()}${configured.slice(1)}` : configured;
-  }
-  return `${homedir()}/.local/share/infobroker/audit.log`;
+  return resolveConfiguredPath(
+    "output.audit_log_path",
+    configured ?? "~/.local/share/infobroker/audit.log"
+  );
 }
 
 /**

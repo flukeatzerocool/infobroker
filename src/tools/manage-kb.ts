@@ -3,9 +3,8 @@
 // description, annotations, handler, and the report disk writer.
 import { writeFileSync, mkdirSync, existsSync, chmodSync } from "node:fs";
 import { join } from "node:path";
-import { homedir } from "node:os";
 import { z } from "zod";
-import { getConfig } from "../config.js";
+import { getConfig, resolveConfiguredPath } from "../config.js";
 import { json, slugify } from "../tool-responses.js";
 import { err } from "../error-envelope.js";
 import { fetchPageForIngest } from "../fetch-handler.js";
@@ -93,8 +92,10 @@ function kbStoreEmptyReason(): "empty_store" | "no_matches" {
 }
 
 function saveReportToDisk(title: string, text: string, format: string): string {
-  const base = getConfig().kb?.reports_dir || join(homedir(), ".local", "share", "infobroker", "reports");
-  const dir = base.startsWith("~/") ? join(homedir(), base.slice(2)) : base;
+  const dir = resolveConfiguredPath(
+    "kb.reports_dir",
+    getConfig().kb?.reports_dir || "~/.local/share/infobroker/reports"
+  );
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
   const ext = format === "json" ? "json" : "md";
   const date = new Date().toISOString().slice(0, 10);

@@ -2,6 +2,21 @@
 
 ## Active Decisions
 
+### D-201: Resolve Relative Configuration Paths Against Their Owning File (REQ-144; 2026-12-17)
+
+`INFOBROKER_CONFIG` and the user-layer path are absolutized once so a relative
+environment value cannot depend on the process working directory. Each
+configured path expands `~/` and resolves a relative value against the
+directory of the file that sets it (the user layer for a user-supplied value,
+the shipped config directory otherwise). Storage, keys, reports, and key-file
+paths must stay outside both the install root and the repository root (found by
+walking up to `.git`, falling back to the install root); a containment violation
+throws through startup recovery, whose safe fallback is revalidated before use.
+Validation is read-only and never creates directories: relative values, existing
+group/world permission bits, and unwritable parents are reported as bounded
+state-health notices, while consumers create sensitive directories with mode
+0700 at first write. State health reports scrubbed resolved paths.
+
 ### D-200: Share One Static Schema Table for Drift Reporting and JSON Schema (REQ-143; 2026-12-17)
 
 Nested unknown keys under static configuration sections are reported as drift

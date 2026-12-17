@@ -1,8 +1,8 @@
 // @implements REQ-024 REQ-024a REQ-024b REQ-024c REQ-036 REQ-081 REQ-104 REQ-105 REQ-111 REQ-111a REQ-111b REQ-113 REQ-142a
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { join } from "node:path";
-import { tmpdir, homedir } from "node:os";
-import { getConfig, providerUsable, isOperational, classifyCredential, getEffectiveOverrideReport } from "./config.js";
+import { tmpdir } from "node:os";
+import { getConfig, providerUsable, isOperational, classifyCredential, getEffectiveOverrideReport, getConfigPath, getConfiguredPathsReport } from "./config.js";
 import { checkQuota, getQuotaStatePath } from "./quota.js";
 import { resolveProvider } from "./providers/index.js";
 import { inCooldown, cooldownRemainingMs, activeCooldowns, circuitState, resetCircuit } from "./cooldown.js";
@@ -272,11 +272,9 @@ export function doSpecHealth(ctx: SpecHealthContext): string {
       },
       last_spec_review: new Date(ctx.specReviewTime).toISOString(),
       quota_state_path: getQuotaStatePath(),
-      config_path: process.env["INFOBROKER_CONFIG"] || "./config.json",
+      config_path: getConfigPath(),
       kb_storage_path: config.kb
-        ? (config.kb.storage_path.startsWith("~/")
-            ? join(homedir(), config.kb.storage_path.slice(2))
-            : config.kb.storage_path)
+        ? (getConfiguredPathsReport().paths["kb.storage_path"] ?? config.kb.storage_path)
         : undefined,
       truncation_dir: join(tmpdir(), "infobroker"),
       config_effective: effective.overrides.slice(0, 50),

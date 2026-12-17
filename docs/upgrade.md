@@ -119,3 +119,14 @@ maps (provider slugs, dispatch task types, field mappings, authority weights
 and overrides, pattern categories, and freshness tiers) remain open. Nested
 unknown-key enforcement is deferred to a future `config_version` bump with
 advance notice.
+
+## Configuration paths
+
+Relative paths in `config.local.json` resolve against the directory containing
+that layer; relative shipped paths resolve against the shipped `config.json`
+directory, and a leading `~/` expands to the home directory. Knowledge-base
+storage, keys, reports, and key files must resolve outside the install and
+repository trees; a containment violation fails validation and startup falls
+back safely. Validation never creates directories, and state health reports
+relative paths, loose existing permissions, and unwritable parents as bounded
+notices. Run `chmod 700` on sensitive directories and `chmod 600` on key files.

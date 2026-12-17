@@ -1,4 +1,4 @@
-// @implements REQ-010 REQ-011 REQ-013 REQ-014 REQ-015 REQ-026a REQ-037 REQ-040 REQ-042 REQ-043 REQ-067 REQ-074 REQ-084 REQ-105 REQ-113 REQ-142 REQ-142a REQ-146
+// @implements REQ-010 REQ-011 REQ-013 REQ-014 REQ-015 REQ-026a REQ-037 REQ-040 REQ-042 REQ-043 REQ-067 REQ-074 REQ-084 REQ-105 REQ-113 REQ-142 REQ-142a REQ-144 REQ-146
 import { readFileSync, existsSync, copyFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
@@ -20,6 +20,12 @@ import {
   type ShippedConfigChanges,
   type EffectiveOverrideReport,
 } from "./config-diagnostics.js";
+import {
+  resolveConfiguredPaths,
+  resolveConfiguredSettingPath,
+  validateConfiguredPaths,
+  type ConfiguredPathsReport,
+} from "./config-paths.js";
 
 export { validateConfig };
 
@@ -50,6 +56,7 @@ let shippedConfigChanges: ShippedConfigChanges = { changedPaths: [], maskedChang
 let configArrayReplacements: string[] = [];
 let retainedShippedConfig: Config | null = null;
 let retainedUserConfigLayer: Record<string, unknown> | null = null;
+let configuredPathsReport: ConfiguredPathsReport = { paths: {}, issues: [] };
 
 export function getStartupConfigIssue(): StartupConfigIssue | null {
   return startupConfigIssue;
@@ -78,6 +85,21 @@ export function getEffectiveOverrideReport(): EffectiveOverrideReport {
     retainedUserConfigLayer,
     shippedConfigChanges.changedPaths
   );
+}
+
+/** REQ-144: resolved configured paths and read-only path issues from the last load. */
+export function getConfiguredPathsReport(): ConfiguredPathsReport {
+  return configuredPathsReport;
+}
+
+/** REQ-144: resolve one configured setting using its owning file's directory. */
+export function resolveConfiguredPath(settingPath: string, value: string): string {
+  return resolveConfiguredSettingPath(settingPath, value, {
+    configPath: getConfigPath(),
+    userConfigPath: getUserConfigPath(),
+    installRoot: packageRoot(),
+    userLayer: userConfigLayer,
+  });
 }
 
 function packageRoot(): string {
@@ -221,6 +243,12 @@ function loadConfigFromDisk(recoverUserLayer = false): Config {
       const candidate = applyDefaults(mergeLayer(base, applied.layer));
       try {
         validateConfig(candidate);
+        validateConfiguredPaths(candidate, {
+          configPath: getConfigPath(),
+          userConfigPath: userPath,
+          installRoot: packageRoot(),
+          userLayer: applied.layer,
+        });
         try {
           const backup = backupBytes(rawUserBytes!, userPath);
           atomicWriteFile(userPath, Buffer.from(`${JSON.stringify(applied.layer, null, 2)}\n`, "utf-8"));
@@ -402,6 +430,12 @@ function buildUserLayerPlan(options: {
   }
   const merged = applyDefaults(mergeLayer(base, layer));
   validateConfig(merged);
+  validateConfiguredPaths(merged, {
+    configPath: getConfigPath(),
+    userConfigPath: userPath,
+    installRoot: packageRoot(),
+    userLayer: layer,
+  });
   const diff = diffLayers(previousLayer ?? {}, layer);
   const changes = [...migrationChanges];
   if (patchChanges.length > 0 && diff.length > 0) changes.push(`patched "${patchChanges.join(", ")}"`);
@@ -478,6 +512,12 @@ export function commitUserLayerUpdate(prepared: PreparedUserLayerUpdate): {
     backup = prepared.previousBytes ? backupBytes(prepared.previousBytes, prepared.path) : null;
     atomicWriteFile(prepared.path, Buffer.from(`${JSON.stringify(prepared.layer, null, 2)}\n`, "utf-8"));
     userConfigLayer = prepared.layer;
+    configuredPathsReport = resolveConfiguredPaths(prepared.merged, {
+      configPath: getConfigPath(),
+      userConfigPath: prepared.path,
+      installRoot: packageRoot(),
+      userLayer: prepared.layer,
+    });
   } catch (e) {
     if (cachedConfig) {
       try {
@@ -699,6 +739,12 @@ export function loadConfig(): Config {
   try {
     const config = loadConfigFromDisk(true);
     validateConfig(config);
+    configuredPathsReport = validateConfiguredPaths(config, {
+      configPath: getConfigPath(),
+      userConfigPath: getUserConfigPath(),
+      installRoot: packageRoot(),
+      userLayer: userConfigLayer,
+    });
     cachedConfig = config;
     applyCircuitPolicy(config);
     return config;
@@ -709,6 +755,12 @@ export function loadConfig(): Config {
     const base = readJson(getConfigPath()) as Config;
     const baseOnly = applyDefaults(structuredClone(base));
     validateConfig(baseOnly);
+    configuredPathsReport = validateConfiguredPaths(baseOnly, {
+      configPath: getConfigPath(),
+      userConfigPath: getUserConfigPath(),
+      installRoot: packageRoot(),
+      userLayer: null,
+    });
     if (!startupConfigIssue) {
       startupConfigIssue = {
         code: "invalid_merged_user_layer",
@@ -728,6 +780,12 @@ export function loadConfig(): Config {
 export function reloadConfig(): Config {
   const newConfig = loadConfigFromDisk();
   validateConfig(newConfig);
+  configuredPathsReport = validateConfiguredPaths(newConfig, {
+    configPath: getConfigPath(),
+    userConfigPath: getUserConfigPath(),
+    installRoot: packageRoot(),
+    userLayer: userConfigLayer,
+  });
   cachedConfig = newConfig;
   applyCircuitPolicy(newConfig);
   return newConfig;

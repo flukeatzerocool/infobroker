@@ -204,7 +204,7 @@ route to Infobroker first, falling back to built-ins only on error.
 
 ---
 
-REQ IDs use block reservations: 001–004, 073, 079, 133, 141 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026k`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113, 142, `142a`, 143, 146 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
+REQ IDs use block reservations: 001–004, 073, 079, 133, 141 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026k`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113, 142, `142a`, 143, 144, 146 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
 
 **Out of scope.** §4 defines functional requirements and tool contracts. Output format catalogs, file format specifications, and code-level interfaces are defined in `src/types.ts`. Worked examples and tutorials belong in the README.
 
@@ -518,6 +518,9 @@ Provider circuits SHALL have open, half-open, and closed states. A failure SHALL
 
 **REQ-040 — Configuration Reload**
 The `reload_config` tool SHALL re-read the config file without restarting and preserve active connections. If the new configuration is invalid or cannot activate, the previous configuration SHALL remain active and an error SHALL be returned. WHEN a configuration patch is supplied, it SHALL merge into the user layer as it exists on disk, accept only an allow-listed set of operational keys, reject a transport, credential, safety, or resource-bound key with the file-edit path named, preserve a recoverable backup of the exact bytes read, and validate and activate the merged result before committing. A `null` value SHALL remove that key from the layer. _Check:_ G1.
+
+**REQ-144 — Configuration Path Resolution and Containment**
+Configured filesystem paths SHALL resolve leading `~/` through the home directory and relative values against the directory of the configuration file that sets them. Storage, keys, reports, and key-file paths SHALL remain outside the install and repository trees; a containment violation SHALL fail configuration validation and startup recovery SHALL revalidate its fallback. Validation SHALL be read-only and SHALL report relative paths, existing group/world permission bits, and unwritable parents through bounded state-health notices without failing startup, and state health SHALL report resolved paths. _Check:_ G1.
 
 **REQ-143 — Static Configuration Schema Drift and Schema Artifact**
 The server SHALL report unknown nested configuration keys under static sections as drift with full dot paths while leaving dynamic maps open and never rewriting the user layer; deprecated and removed paths SHALL be reported once by their own drift categories. The build SHALL generate a published JSON Schema artifact for the partial user-layer file from the shared static schema tables, closing static objects and keeping dynamic maps open, and a gate SHALL fail when the committed artifact is stale. Enforcement of nested unknown keys is deferred to a future configuration version bump with advance notice. _Check:_ G1, G3.
@@ -1350,6 +1353,7 @@ verdict is preserved (REQ-026f).
 - Override shadow diagnostics: simulate an update that changes a scalar and an array shipped default while the user layer overrides both → verify masked changes and a bounded `config_override_shadowed` notice are reported, the baseline stores hashes only at owner-only permissions, and the next unchanged load is quiet; a clean layer adopts the new default with no shadow notice (REQ-142)
 - Effective override provenance: override a nested shipped array and scalar in the user layer → verify the array-replacement notice and effective report name the full dot path, redact credential-like segments, cap the list at 50 with a truncated count, and expose the bounded report only from `inspect_providers` spec with counts and at most 20 paths in state health (REQ-142a)
 - Nested schema drift and schema artifact: write a misspelled nested key under a static section and a key inside a dynamic map → verify the static path is reported as drift without rewriting the layer while the dynamic key is accepted, deprecated/removed paths report once, and the committed `config.schema.json` matches the shared tables under the schema gate (REQ-143)
+- Configuration path resolution and containment: set a relative user-layer path, a symlink escaping into the repository tree, and a loosely permissioned key directory → verify relative resolution uses the owning file directory and reports a bounded notice, containment fails validation and startup recovery revalidates its fallback, permissions and unwritable parents report without failing startup, and state health reports scrubbed resolved paths (REQ-144)
 
 ### 9.3 G2 — Live Smoke Tests (Optional)
 
@@ -1505,6 +1509,7 @@ verdict is preserved (REQ-026f).
 | REQ-140 | Provider query dialects | 4.3 | G1 |
 | REQ-040 | Configuration Reload | 4.5 | G1 |
 | REQ-143 | Static Configuration Schema Drift and Schema Artifact | 4.5 | G1, G3 |
+| REQ-144 | Configuration Path Resolution and Containment | 4.5 | G1 |
 | REQ-070 | Provider Registration | 4.6 | G1 |
 | REQ-071 | Outbound HTTP Identification | 4.6 | G1 |
 | REQ-137 | Outbound Response Bounds | 4.6 | G1 |
@@ -1574,7 +1579,6 @@ verdict is preserved (REQ-026f).
 | REQ-146 | User-Configuration Migration Preview and Ordering | 4.10 | G1 |
 | REQ-142 | User Override Shadow Diagnostics | 4.10 | G1 |
 | REQ-142a | Effective Configuration Provenance | 4.10 | G1 |
-| REQ-143 | Static Configuration Schema Drift and Schema Artifact | 4.5 | G1, G3 |
 | REQ-091 | Registry-Published Distribution | 4.10 | G1, G3 |
 | REQ-096 | Security Model Completeness | 4.11 | G3 |
 | REQ-097 | Content Policy | 4.11 | G0, G1 |
@@ -2088,7 +2092,7 @@ the table.
 | 2 | Provider Intelligence | `inspect_providers` | REQ-010, REQ-011, REQ-013, REQ-014, REQ-015, REQ-129, REQ-024, REQ-024a, REQ-024b, REQ-024c, REQ-070, REQ-071, REQ-104, REQ-111b | G0, G1, G3 |
 | 3 | Corroboration & Analysis | `verify_claims` | REQ-026, REQ-026a, REQ-026b, REQ-026c, REQ-026d, REQ-026e, REQ-026f, REQ-026g, REQ-026h, REQ-026i, REQ-026j, REQ-026k, REQ-123, REQ-020f, REQ-127, REQ-088, REQ-132 | G0, G1, G3 |
 | 4 | Knowledge Base | `manage_kb` | REQ-060, REQ-060a, REQ-060b, REQ-060c, REQ-060d, REQ-060e, REQ-060f, REQ-060g, REQ-060h, REQ-060i, REQ-064, REQ-065, REQ-066, REQ-067, REQ-072, REQ-074, REQ-075, REQ-076, REQ-076a, REQ-076b, REQ-082, REQ-083, REQ-084, REQ-085, REQ-086, REQ-087, REQ-103, REQ-108, REQ-109, REQ-110 | G0, G1 |
-| 5 | State, Resilience & Operations | `reload_config` | REQ-030, REQ-031, REQ-031a, REQ-031b, REQ-032, REQ-033, REQ-034, REQ-035, REQ-036, REQ-037, REQ-040, REQ-042, REQ-043, REQ-081, REQ-091, REQ-105, REQ-111, REQ-111a, REQ-112, REQ-113, REQ-142, REQ-142a, REQ-143, REQ-146 | G1, G3 |
+| 5 | State, Resilience & Operations | `reload_config` | REQ-030, REQ-031, REQ-031a, REQ-031b, REQ-032, REQ-033, REQ-034, REQ-035, REQ-036, REQ-037, REQ-040, REQ-042, REQ-043, REQ-081, REQ-091, REQ-105, REQ-111, REQ-111a, REQ-112, REQ-113, REQ-142, REQ-142a, REQ-143, REQ-144, REQ-146 | G1, G3 |
 | 6 | Tool Surface & Contracts | (all 7 tools) | REQ-001, REQ-002, REQ-079, REQ-141, REQ-089, REQ-090, REQ-092, REQ-106 | G0, G1, G3 |
 | 7 | Dissemination & Report Contract | (no tools) | REQ-114, REQ-115, REQ-116, REQ-117, REQ-118, REQ-119, REQ-120, REQ-120a, REQ-125, REQ-126, REQ-134 | G1, G3 |
 | 8 | Spec Governance | (no tools) | REQ-055, REQ-077, REQ-078, REQ-080 | G3 |

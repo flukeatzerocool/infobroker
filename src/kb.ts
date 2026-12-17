@@ -17,6 +17,8 @@ import {
 import { join, dirname, basename, relative, isAbsolute } from "node:path";
 // path helpers above are used by key-file and report storage routines
 import { homedir, tmpdir } from "node:os";
+import { getConfigPath, resolveConfiguredPath } from "./config.js";
+import { expandConfiguredPath } from "./lib/path-config.js";
 import type {
   KbConfig,
   KbChunk,
@@ -158,8 +160,7 @@ const CONFIG_ERROR_CODE = "config_error";
 const TRUNC_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function resolvePath(p: string): string {
-  if (p.startsWith("~/")) return join(homedir(), p.slice(2));
-  return p;
+  return expandConfiguredPath(p, dirname(getConfigPath()));
 }
 
 // Resolve a configured key source without throwing: a missing or malformed key
@@ -167,7 +168,8 @@ function resolvePath(p: string): string {
 // crash the server at startup.
 function safeResolveKeySource(keyFile?: string): { key: ResolvedKey | null; error: string | null } {
   try {
-    return { key: resolveKeySource(keyFile), error: null };
+    const resolved = keyFile ? resolveConfiguredPath("kb.encryption.key_file", keyFile) : undefined;
+    return { key: resolveKeySource(resolved), error: null };
   } catch (e) {
     return { key: null, error: e instanceof Error ? e.message : String(e) };
   }
@@ -614,7 +616,7 @@ export function initKb(config: KbConfig, overrides: KbInitOverrides = {}): void 
   prefilterAddedSinceBuild = 0;
   prefilterOverflowed = false;
   resetAutoIndexQueue();
-  const raw = resolvePath(config.storage_path);
+  const raw = resolveConfiguredPath("kb.storage_path", config.storage_path);
   const previousPath = storagePath;
 
   sqliteStore?.close();
@@ -640,7 +642,7 @@ export function initKb(config: KbConfig, overrides: KbInitOverrides = {}): void 
     let secret = keyResult.key;
     if (!secret && config.encryption?.enabled) {
       try {
-        secret = resolveKeySource(config.encryption.key_file);
+        secret = resolveKeySource(resolveConfiguredPath("kb.encryption.key_file", config.encryption.key_file!));
       } catch {
         secret = null;
       }
@@ -2096,7 +2098,7 @@ export function autoIndex(
  */
 function resolveKeysDir(): string {
   const configured = kbConfig?.keys_dir;
-  if (configured) return resolvePath(configured);
+  if (configured) return resolveConfiguredPath("kb.keys_dir", configured);
   if (storagePath) return join(resolvePath(storagePath), "..", "keys");
   return join(homedir(), ".local", "share", "infobroker", "keys");
 }
@@ -2300,7 +2302,7 @@ export function backupKeyFile(backupPath: string): string | null {
   const keyFile = kbConfig?.encryption?.key_file;
   const resolved = safeResolveKeySource(keyFile).key;
   if (!keyFile || !resolved || resolved.kind !== "raw") return null;
-  const src = resolvePath(keyFile);
+  const src = resolveConfiguredPath("kb.encryption.key_file", keyFile);
   if (!existsSync(src)) return null;
   const dst = resolveKeyFile(backupPath);
   const dir = dirname(dst);

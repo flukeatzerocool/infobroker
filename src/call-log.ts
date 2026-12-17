@@ -5,9 +5,8 @@
 // log is safe to leave on by default and safe to share when diagnosing a
 // session. A write failure never fails the triggering operation.
 import { appendFileSync, chmodSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { getConfig } from "./config.js";
+import { dirname } from "node:path";
+import { getConfig, resolveConfiguredPath } from "./config.js";
 
 export type CallLogMode = "off" | "stderr" | "file";
 
@@ -23,9 +22,7 @@ type Outcome = "ok" | "empty" | "error" | "cooldown" | "quota" | "parse_error" |
 // with a loose mode is fixed on the next write without a chmod per record.
 const permissionsChecked = new Set<string>();
 
-function expandHome(path: string): string {
-  return path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
-}
+
 
 /** The configured sink. A partial config object disables logging. */
 export function callLogTarget(): CallLogTarget {
@@ -33,7 +30,10 @@ export function callLogTarget(): CallLogTarget {
     const output = getConfig().output;
     const mode = output?.call_log ?? "off";
     if (mode === "off") return { mode: "off" };
-    const path = expandHome(output?.call_log_path ?? "~/.local/share/infobroker/call-log.jsonl");
+    const path = resolveConfiguredPath(
+      "output.call_log_path",
+      output?.call_log_path ?? "~/.local/share/infobroker/call-log.jsonl"
+    );
     return { mode, path };
   } catch {
     // A broken configuration must not break logging or the caller.

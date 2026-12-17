@@ -10,6 +10,7 @@ import {
   getShippedConfigChanges,
   getConfigArrayReplacements,
   getEffectiveOverrideReport,
+  getConfiguredPathsReport,
   type StartupConfigIssue,
 } from "./config.js";
 import type { ConfigDrift } from "./config-migrations.js";
@@ -35,6 +36,8 @@ export interface StateHealth {
     effective_override_count: number;
     effective_override_paths: string[];
     effective_override_truncated: boolean;
+    paths: Record<string, string>;
+    path_issues: Array<{ code: string; setting: string; path: string; message: string }>;
   };
   kb: {
     configured: boolean;
@@ -122,6 +125,23 @@ function collect(bound: number): ToolNotice[] {
     }
   }
 
+  const pathsReport = getConfiguredPathsReport();
+  const pathNotices: ToolNotice[] = [];
+  const issueGroups = new Map<string, typeof pathsReport.issues>();
+  for (const issue of pathsReport.issues) {
+    const existing = issueGroups.get(issue.code) ?? [];
+    existing.push(issue);
+    issueGroups.set(issue.code, existing);
+  }
+  for (const [code, issues] of [...issueGroups.entries()].slice(0, 3)) {
+    pathNotices.push({
+      code,
+      severity: "action_required",
+      message: `${issues[0]!.message} Affected setting(s): ${summarize([...new Set(issues.map((i) => i.setting))], 3)}.`,
+      remediation: scrub(issues[0]!.remediation),
+    });
+  }
+
   const shipped = getShippedConfigChanges();
   const shadowNotice: ToolNotice | null =
     shipped.maskedChanges.length > 0
@@ -148,8 +168,13 @@ function collect(bound: number): ToolNotice[] {
   // REQ-111/REQ-142: keep slots for the override notices. When config notices
   // would fill the cap, merge the existing drift notices into one summary.
   const reservedExtra = (shadowNotice ? 1 : 0) + (arrayNotice ? 1 : 0);
-  if (reservedExtra > 0 && actionNotices.length + driftNotices.length + reservedExtra > MAX_NOTICES && driftNotices.length > 1) {
+  if (
+    reservedExtra > 0 &&
+    actionNotices.length + driftNotices.length + pathNotices.length + reservedExtra > MAX_NOTICES &&
+    driftNotices.length + pathNotices.length > 1
+  ) {
     driftNotices.length = 0;
+    pathNotices.length = 0;
     const pieces: string[] = [];
     if (drift?.outdatedVersion) pieces.push(`schema v${drift.declaredVersion} → v${drift.currentVersion}`);
     if (drift && drift.renames.length > 0) pieces.push(summarize(drift.renames.map((r) => `${r.from} → ${r.to}`)));
@@ -157,6 +182,9 @@ function collect(bound: number): ToolNotice[] {
     if (drift && drift.removals.length > 0) pieces.push(summarize(drift.removals.map((r) => r.path)));
     if (drift && drift.unrecognized.length > 0) pieces.push(summarize(drift.unrecognized, 5));
     if (drift && drift.nestedUnrecognized.length > 0) pieces.push(summarize(drift.nestedUnrecognized, 5));
+    for (const [code, issues] of issueGroups) {
+      pieces.push(`${code} (${summarize([...new Set(issues.map((i) => i.setting))], 3)})`);
+    }
     driftNotices.push({
       code: "config_drift_summary",
       severity: "action_required",
@@ -196,6 +224,7 @@ function collect(bound: number): ToolNotice[] {
   const notices: ToolNotice[] = [
     ...actionNotices,
     ...driftNotices,
+    ...pathNotices,
     ...(shadowNotice ? [shadowNotice] : []),
     ...(arrayNotice ? [arrayNotice] : []),
     ...infoNotices,
@@ -232,6 +261,15 @@ export function computeStateHealth(): StateHealth {
       effective_override_count: effectiveReport.total,
       effective_override_paths: effectiveReport.overrides.slice(0, 20).map((override) => scrub(override.path)),
       effective_override_truncated: effectiveReport.total > 20,
+      paths: Object.fromEntries(
+        Object.entries(getConfiguredPathsReport().paths).map(([key, value]) => [key, scrub(value)])
+      ),
+      path_issues: getConfiguredPathsReport().issues.slice(0, 10).map((issue) => ({
+        code: issue.code,
+        setting: issue.setting,
+        path: scrub(issue.path),
+        message: scrub(issue.message),
+      })),
     },
     kb: {
       configured,
