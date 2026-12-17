@@ -7,7 +7,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfig, reloadConfig, getConfig, getStartupConfigIssue, getStartupMigration } from "./config.js";
+import { loadConfig, reloadConfig, getConfig, isSameKbConfig, getStartupConfigIssue, getStartupMigration } from "./config.js";
 import { configureAllProviders } from "./rate-limiter.js";
 import { loadQuotaState } from "./quota.js";
 import { resolveProvider } from "./providers/index.js";
@@ -86,10 +86,11 @@ export function bootstrap(): { buildVersion: string } {
 export function installSignalHandlers(buildVersion: string): void {
   process.on("SIGHUP", () => {
     try {
+      const previousKb = getConfig().kb;
       const newConfig = reloadConfig();
       configureAllProviders(newConfig);
       configureUpdateCheck(newConfig.state?.update_check === true, buildVersion);
-      if (newConfig.kb) {
+      if (newConfig.kb && !isSameKbConfig(previousKb, newConfig.kb)) {
         flushKbWrites();
         initKb(newConfig.kb);
       }

@@ -7,7 +7,7 @@ import { err } from "../error-envelope.js";
 import { json } from "../tool-responses.js";
 import { audit } from "../audit-log.js";
 import { configureAllProviders } from "../rate-limiter.js";
-import { reloadConfig, getUserConfigDrift, migrateUserConfigLayer, patchUserConfigLayer, rollbackUserConfigLayer } from "../config.js";
+import { getConfig, reloadConfig, isSameKbConfig, getUserConfigDrift, migrateUserConfigLayer, patchUserConfigLayer, rollbackUserConfigLayer } from "../config.js";
 import { configureUpdateCheck } from "../update-check.js";
 import { resetGenericProviderCache } from "../providers/index.js";
 import { initKb, flushKbWrites, getKbLockError, getKbEncryptionState } from "../kb.js";
@@ -54,6 +54,7 @@ export function registerReloadConfig(ctx: ToolContext): void {
           const result = migrateUserConfigLayer();
           if (result) migration = { changes: result.changes, backup: result.backup };
         }
+        const previousKb = getConfig().kb;
         const newConfig = reloadConfig();
         try {
           configureAllProviders(newConfig);
@@ -91,7 +92,7 @@ export function registerReloadConfig(ctx: ToolContext): void {
         configureUpdateCheck(newConfig.state?.update_check === true, ctx.buildVersion);
         // REQ-040: rebuild generic providers so reload applies endpoint/mapping changes.
         resetGenericProviderCache();
-        if (newConfig.kb) {
+        if (newConfig.kb && !isSameKbConfig(previousKb, newConfig.kb)) {
           flushKbWrites();
           initKb(newConfig.kb);
           console.error("[infobroker] Knowledge base re-initialized");

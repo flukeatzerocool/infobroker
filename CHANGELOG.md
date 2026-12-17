@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Provider-only `reload_config`/SIGHUP reloads now skip knowledge-base
+  reinitialization when the effective `kb` configuration is unchanged, keeping
+  the open store and warm prefilter intact while KB changes still reload
+  normally. (REQ-040)
+
 - `verify_claims` batch claims now overlap within each provider wave under the
   same atomic shared `max_http_calls` reservation, reconciling in caller order
   so findings and attempt metadata stay deterministic. (REQ-026g)

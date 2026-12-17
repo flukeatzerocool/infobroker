@@ -502,6 +502,30 @@ export function reloadConfig(): Config {
   return newConfig;
 }
 
+function stableConfigStringify(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((entry) => stableConfigStringify(entry)).join(",")}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableConfigStringify(record[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "undefined";
+}
+
+/** REQ-040: provider-only reloads must not reopen the KB when its effective config is unchanged. */
+export function isSameKbConfig(
+  previous: Config["kb"] | undefined,
+  next: Config["kb"] | undefined,
+): boolean {
+  if (previous === next) return true;
+  if (previous === undefined || next === undefined) return false;
+  return stableConfigStringify(previous) === stableConfigStringify(next);
+}
+
 export function getConfig(): Config {
   if (!cachedConfig) {
     return loadConfig();

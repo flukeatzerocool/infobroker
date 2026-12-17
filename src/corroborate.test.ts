@@ -2285,7 +2285,7 @@ describe("batch claim verification (REQ-026g, REQ-026h)", () => {
     });
     expect(result.batch).toBe(true);
     expect(result.findings.map((f) => f.claim)).toEqual(["claim alpha", "claim beta"]);
-    expect(result.attempts.map((a) => a.query)).toEqual(["claim alpha", "claim beta"]);
+    expect((result.attempts ?? []).map((a) => a.query)).toEqual(["claim alpha", "claim beta"]);
     expect(started).toBe(2);
   });
 

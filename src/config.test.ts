@@ -1580,3 +1580,15 @@ describe("providerUnusableReason (REQ-020a)", () => {
     }
   });
 });
+
+describe("isSameKbConfig (REQ-040)", () => {
+  it("compares KB config structurally regardless of key order", async () => {
+    const mod = await import("./config.js");
+    const a = { storage_path: "~/kb", default_collection: "c", embedding_model: "signed-hash-tfidf" };
+    const b = { embedding_model: "signed-hash-tfidf", default_collection: "c", storage_path: "~/kb" };
+    expect(mod.isSameKbConfig(a as any, b as any)).toBe(true);
+    expect(mod.isSameKbConfig(a as any, { ...b, default_collection: "other" } as any)).toBe(false);
+    expect(mod.isSameKbConfig(undefined, undefined)).toBe(true);
+    expect(mod.isSameKbConfig(a as any, undefined)).toBe(false);
+  });
+});

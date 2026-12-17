@@ -2,6 +2,14 @@
 
 ## Active Decisions
 
+### D-183: Provider-Only Reloads Do Not Reopen the KB (REQ-040; 2026-12-17)
+
+`reload_config` and SIGHUP now compare the effective resolved `kb` configuration
+before and after reload with a stable structural serializer and call
+`flushKbWrites()`/`initKb()` only when it changed. Provider-only patches avoid
+closing the store, rerunning maintenance, and restarting prefilter warm-up;
+KB changes still reinitialize exactly as before.
+
 ### D-182: Verify-Claims Batch Claims Overlap Under One Budget (REQ-026g; 2026-12-17)
 
 `verify_claims` batch mode now runs each provider wave across all pending
