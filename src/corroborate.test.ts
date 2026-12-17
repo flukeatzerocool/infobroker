@@ -2248,6 +2248,47 @@ describe("batch claim verification (REQ-026g, REQ-026h)", () => {
     expect(result.corroboration).toBe("partial");
   });
 
+  it("overlaps claims within a provider wave while preserving order", async () => {
+    mockConfig({
+      providers: {
+        wikipedia: { enabled: true, capabilities: ["web_search"], rate_limit: {}, priority: 20, timeout: 10000 },
+      },
+      corroboration: { max_iterations: 1, max_http_calls: 30, confidence_threshold: 0.8, first_pass_max_providers: 5 },
+    });
+    let started = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const result = await corroborate(["claim alpha", "claim beta"], {
+      max_iterations: 1,
+      providers: ["wikipedia"],
+      searchers: {
+        wikipedia: async (query: string) => {
+          started++;
+          if (started === 2) release();
+          await Promise.race([
+            barrier,
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error("batch claims did not overlap")), 200),
+            ),
+          ]);
+          return [
+            makeResult(
+              `Source ${query}`,
+              `https://wiki.example/${encodeURIComponent(query)}`,
+              `${query} is supported by independent evidence.`,
+            ),
+          ];
+        },
+      },
+    });
+    expect(result.batch).toBe(true);
+    expect(result.findings.map((f) => f.claim)).toEqual(["claim alpha", "claim beta"]);
+    expect(result.attempts.map((a) => a.query)).toEqual(["claim alpha", "claim beta"]);
+    expect(started).toBe(2);
+  });
+
   it("shares one HTTP-call budget across the batch", async () => {
     mockConfig({ corroboration: { max_iterations: 1, max_http_calls: 1, confidence_threshold: 0.8, first_pass_max_providers: 5 } });
     let calls = 0;

@@ -2,6 +2,16 @@
 
 ## Active Decisions
 
+### D-182: Verify-Claims Batch Claims Overlap Under One Budget (REQ-026g; 2026-12-17)
+
+`verify_claims` batch mode now runs each provider wave across all pending
+claims concurrently, with every attempt still reserving its shared
+`max_http_calls` slot synchronously before dispatch. Attempts are recorded and
+reconciled in caller claim order after the wave settles, preserving finding and
+attempt metadata determinism; a claim whose confidence bar is met stops taking
+part in later waves. The D-122 preservation wave and synchronous ledger write
+remain unchanged.
+
 ### D-181: Keep the Lexical Prefilter Warm Across Writes (REQ-108, REQ-060a; 2026-12-17)
 
 Normal KB writes now add new chunk signatures to the live lexical prefilter

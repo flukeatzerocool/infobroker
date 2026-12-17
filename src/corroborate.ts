@@ -1076,84 +1076,88 @@ export async function corroborate(
       // shared HTTP-call budget. A late claim may end up unverified rather
       // than starving a sibling that was searched first.
       const firstPassQueries = isBatch ? distinctClaims : [query as string];
-
-      for (const passQuery of firstPassQueries) {
+      const claimDone = new Array<boolean>(firstPassQueries.length).fill(false);
+      for (let i = 0; i < firstPassSlugs.length; i += FIRST_PASS_CONCURRENCY) {
         if (totalCalls >= maxCalls) break;
-        const claimIndex = isBatch ? callerClaims.indexOf(passQuery) : undefined;
-        for (let i = 0; i < firstPassSlugs.length; i += FIRST_PASS_CONCURRENCY) {
-          const batch = firstPassSlugs.slice(i, i + FIRST_PASS_CONCURRENCY);
-          const searchPromises = batch.map(async (slug) => {
-            if (inCooldown(slug)) {
-              attemptSink.record(
-                withScope(skipAttempt(slug, "cooldown"), passQuery, claimIndex),
-              );
-              return null;
-            }
-            const q = checkQuota(slug, config.providers[slug]?.rate_limit);
-            if (q.exhausted) {
-              attemptSink.record(
-                withScope(skipAttempt(slug, "quota_exhausted"), passQuery, claimIndex),
-              );
-              return null;
-            }
-            const searcher = resolveSearcher(slug, searchers);
-            if (!searcher) {
-              attemptSink.record(
-                withScope(skipAttempt(slug, "unusable", "no_search"), passQuery, claimIndex),
-              );
-              return null;
-            }
-            // Reserve before dispatch: the slot is spent even when the attempt
-            // throws, and the reservation is synchronous.
-            if (!tryReserveCall()) return null;
-            const attemptStarted = Date.now();
-            try {
-              // REQ-030: each attempt is throttled, retries included.
-              const attemptSearch = async () => {
-                await throttle(slug);
-                return timedSearch(searcher, passQuery, { max_results: firstPassMaxResults }, config.providers[slug]?.timeout)();
-              };
-              const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
-              markCircuitSuccess(slug);
-              attemptSink.record(
-                withScope(
-                  {
-                    provider: slug,
-                    outcome: results.length > 0 ? "ok" : "empty",
-                    ms: Date.now() - attemptStarted,
-                  },
-                  passQuery,
-                  claimIndex,
-                ),
-              );
-              return { slug, results };
-            } catch (e) {
-              recordProviderError(slug, e instanceof Error ? e.message : String(e));
-              recordProviderFailure(slug, e, config);
-              attemptSink.record(
-                withScope(
-                  { ...classifyAttemptError(e, slug), ms: Date.now() - attemptStarted },
-                  passQuery,
-                  claimIndex,
-                ),
-              );
-              return null;
-            }
-          });
+        const batch = firstPassSlugs.slice(i, i + FIRST_PASS_CONCURRENCY);
+        const pendingClaims = firstPassQueries
+          .map((_, index) => index)
+          .filter((index) => !claimDone[index]);
+        if (pendingClaims.length === 0) break;
 
-          const settled = await Promise.allSettled(searchPromises);
-          for (const result of settled) {
-            if (result.status === "fulfilled" && result.value) {
-              providersUsed.add(result.value.slug);
-              increment(result.value.slug, config.providers[result.value.slug]?.rate_limit);
-              reconcileClaims(findings, result.value.results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions);
+        // REQ-026g: claims within one provider wave run concurrently under the
+        // shared atomic HTTP-call budget, then reconcile in caller order so
+        // finding/attempt metadata stays deterministic.
+        const wave = await Promise.all(
+          pendingClaims.map(async (index) => {
+            const passQuery = firstPassQueries[index]!;
+            const claimIndex = isBatch ? callerClaims.indexOf(passQuery) : undefined;
+            const outcomes = await Promise.all(
+              batch.map(async (slug): Promise<{
+                slug: string;
+                results: SearchResult[] | null;
+                entry: AttemptEntry | null;
+              }> => {
+                if (inCooldown(slug)) {
+                  return { slug, results: null, entry: skipAttempt(slug, "cooldown") };
+                }
+                const q = checkQuota(slug, config.providers[slug]?.rate_limit);
+                if (q.exhausted) {
+                  return { slug, results: null, entry: skipAttempt(slug, "quota_exhausted") };
+                }
+                const searcher = resolveSearcher(slug, searchers);
+                if (!searcher) {
+                  return { slug, results: null, entry: skipAttempt(slug, "unusable", "no_search") };
+                }
+                // Reserve before dispatch: the slot is spent even when the
+                // attempt throws, and the reservation is synchronous.
+                if (!tryReserveCall()) return { slug, results: null, entry: null };
+                const attemptStarted = Date.now();
+                try {
+                  // REQ-030: each attempt is throttled, retries included.
+                  const attemptSearch = async () => {
+                    await throttle(slug);
+                    return timedSearch(searcher, passQuery, { max_results: firstPassMaxResults }, config.providers[slug]?.timeout)();
+                  };
+                  const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
+                  markCircuitSuccess(slug);
+                  return {
+                    slug,
+                    results,
+                    entry: {
+                      provider: slug,
+                      outcome: results.length > 0 ? "ok" : "empty",
+                      ms: Date.now() - attemptStarted,
+                    },
+                  };
+                } catch (e) {
+                  recordProviderError(slug, e instanceof Error ? e.message : String(e));
+                  recordProviderFailure(slug, e, config);
+                  return {
+                    slug,
+                    results: null,
+                    entry: { ...classifyAttemptError(e, slug), ms: Date.now() - attemptStarted },
+                  };
+                }
+              }),
+            );
+            return { index, passQuery, claimIndex, outcomes };
+          }),
+        );
+
+        for (const { index, passQuery, claimIndex, outcomes } of [...wave].sort((a, b) => a.index - b.index)) {
+          for (const outcome of outcomes) {
+            if (outcome.entry) attemptSink.record(withScope(outcome.entry, passQuery, claimIndex));
+            if (outcome.results) {
+              providersUsed.add(outcome.slug);
+              increment(outcome.slug, config.providers[outcome.slug]?.rate_limit);
+              reconcileClaims(findings, outcome.results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions);
             }
           }
-
           const barMet =
             findings.size > 0 &&
             [...findings.values()].every((f) => f.confidence >= confidenceThreshold);
-          if (barMet) break;
+          if (barMet) claimDone[index] = true;
         }
       }
     } else {

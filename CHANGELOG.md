@@ -2,6 +2,10 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- `verify_claims` batch claims now overlap within each provider wave under the
+  same atomic shared `max_http_calls` reservation, reconciling in caller order
+  so findings and attempt metadata stay deterministic. (REQ-026g)
+
 - The lexical prefilter now stays warm across ordinary KB writes: new chunk
   signatures are added incrementally, stale removed ids are tolerated as
   harmless false positives, and a debounced background rebuild compacts them
