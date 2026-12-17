@@ -60,7 +60,13 @@ import {
   KNOWN_MODELS,
   type EmbeddingModel,
 } from "./embed.js";
-import { KbStoreCorruptError, KbStoreFormatError, SqliteStore, sqliteStoreFormat } from "./kb-sqlite.js";
+import {
+  KbStoreCorruptError,
+  KbStoreFormatError,
+  SqliteStore,
+  sqliteStoreFormat,
+  type StorePragmas,
+} from "./kb-sqlite.js";
 import { migrateLegacyJson } from "./kb-migrate.js";
 import {
   KbBackupError,
@@ -540,7 +546,11 @@ function computeFreshnessScore(tier: string, ingestedAt: number, now: number): n
   return factor;
 }
 
-export function initKb(config: KbConfig): void {
+export interface KbInitOverrides {
+  storePragmas?: StorePragmas;
+}
+
+export function initKb(config: KbConfig, overrides: KbInitOverrides = {}): void {
   stopPrefilterWarmup(true);
   prefilter = null;
   resetAutoIndexQueue();
@@ -606,6 +616,7 @@ export function initKb(config: KbConfig): void {
             secret,
             encryptionEnabled: config.encryption?.enabled ?? false,
             allowRecovery: true,
+            ...(overrides.storePragmas ? { pragmas: overrides.storePragmas } : {}),
           });
           sqliteStore.init();
           if (migration.event) sqliteStore.appendEvent(migration.event);
@@ -795,7 +806,8 @@ function sqliteSearch(
   maxResults: number,
   collection?: string,
   sourceType?: string,
-  admissionFloor = 0
+  admissionFloor = 0,
+  profile?: { keywordMs: number }
 ): KbSearchResult[] {
   if (!sqliteStore) return [];
   syncModelState();
@@ -825,7 +837,9 @@ function sqliteSearch(
     // REQ-076b: evidence counts distinct query tokens present in the stored
     // chunk. The snippet below is truncated at 200 characters, so it cannot
     // stand in for the chunk when the admission floor asks what was matched.
+    const keywordStarted = profile ? performance.now() : 0;
     const evidence = keywordEvidence(kwRegexes, chunk.text);
+    if (profile) profile.keywordMs += performance.now() - keywordStarted;
     const combinedScore = vecSimilarity * 0.7 + evidence.score * 0.3;
     if (combinedScore <= 0 || combinedScore < admissionFloor) return;
     ranker.offer({
@@ -1348,6 +1362,26 @@ export function kbSearch(
   if (!kbConfig) throw new Error(CONFIG_ERROR_CODE);
   if (!sqliteStore) return [];
   return sqliteSearch(query, maxResults, collection, sourceType, options.admissionFloor ?? 0);
+}
+
+/**
+ * Internal benchmark seam: one search plus the time accumulated around
+ * keywordEvidence calls, so the keyword scorer's share can be measured.
+ */
+export function kbSearchProfile(
+  query: string,
+  maxResults: number = 10
+): { results: KbSearchResult[]; totalMs: number; keywordMs: number } {
+  if (!kbConfig) throw new Error(CONFIG_ERROR_CODE);
+  if (!sqliteStore) return { results: [], totalMs: 0, keywordMs: 0 };
+  const profile = { keywordMs: 0 };
+  const started = performance.now();
+  const results = sqliteSearch(query, maxResults, undefined, undefined, 0, profile);
+  return {
+    results,
+    totalMs: performance.now() - started,
+    keywordMs: profile.keywordMs,
+  };
 }
 
 /**

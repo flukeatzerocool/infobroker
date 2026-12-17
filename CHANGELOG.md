@@ -2,6 +2,15 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- The knowledge-base benchmark adds an internal keyword-profiling seam
+  (`kbSearchProfile` and `--profile-keyword`) and repeatable internal pragma
+  overrides (`--pragma`, cache_size/mmap_size only; synchronous is rejected
+  without separate authorization). Measured keyword share was 0.1022 so the
+  regex-to-indexOf rewrite was deferred; no pragma combination met both the
+  >10% warm improvement and ≤64 MiB peak-RSS bounds, so storage defaults are
+  unchanged. The shipped roadmap section for this remediation was removed on
+  close. (REQ-060a, REQ-108)
+
 - Knowledge-base metadata writes now persist an incremental sealed IDF delta
   (absolute overrides plus null tombstones) instead of rewriting the full word
   map on every save; deltas fold into the full map atomically at 4,096 merged

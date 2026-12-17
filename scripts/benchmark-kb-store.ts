@@ -16,6 +16,12 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+
+interface BaselineWarmQuery {
+  id?: unknown;
+  query?: unknown;
+  p50_ms?: unknown;
+}
 import { createHash, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,12 +39,17 @@ import {
   kbIngest,
   kbList,
   kbSearch,
+  kbSearchProfile,
   kbStats,
   prefilterWarmupIdle,
   runMaintenance,
 } from "../src/kb.js";
 import { LEGACY_JSON_STORE } from "../src/kb-store.js";
-import { probeStoreFile, sqliteStoreFormat } from "../src/kb-sqlite.js";
+import {
+  probeStoreFile,
+  sqliteStoreFormat,
+  type StorePragmas,
+} from "../src/kb-sqlite.js";
 import { selectLegacySeed } from "./lib/kb-seed.js";
 import type { KbConfig } from "../src/types.js";
 
@@ -56,6 +67,13 @@ SQLite snapshot mode:
   --queries-subset first8|all  Fixture queries to run (default: all).
   --iterations <n>           Timed searches per query after one warmup (default 10).
   --max-results <n>          Search result cap (default 10).
+  --pragma <name>=<value>    Repeatable internal pragma override for SQLite
+                             benchmark runs (cache_size, mmap_size). Other
+                             pragmas, including synchronous, are rejected.
+  --profile-keyword          Measure keywordEvidence timing on the heavy set
+                             and add phases.keyword_profile.
+  --baseline <file>          Baseline report JSON for keyword heavy-query
+                             selection (defaults to current warm p50 ranking).
   --json                     Print the full report as JSON.
   --help, -h                 Show this message (exit 0).
 
@@ -179,6 +197,7 @@ function average(values: readonly number[]): number {
 interface ParsedArgs {
   values: Map<string, string>;
   flags: Set<string>;
+  pragmas: string[];
 }
 
 const VALUE_FLAGS = new Set([
@@ -192,16 +211,31 @@ const VALUE_FLAGS = new Set([
   "--max-results",
   "--child-phase",
   "--snapshot",
+  "--baseline",
 ]);
-const BOOLEAN_FLAGS = new Set(["--no-encrypt", "--json", "--help", "-h"]);
+const BOOLEAN_FLAGS = new Set([
+  "--no-encrypt",
+  "--json",
+  "--help",
+  "-h",
+  "--profile-keyword",
+]);
 
 function parseArgs(argv: string[]): ParsedArgs {
   const values = new Map<string, string>();
   const flags = new Set<string>();
+  const pragmas: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (BOOLEAN_FLAGS.has(arg)) {
       flags.add(arg);
+      continue;
+    }
+    if (arg === "--pragma") {
+      const value = argv[i + 1];
+      if (!value || value.startsWith("--")) fatal("--pragma requires <name>=<value>");
+      pragmas.push(value);
+      i++;
       continue;
     }
     if (!VALUE_FLAGS.has(arg)) fatal(`unknown flag: ${arg}`);
@@ -210,7 +244,43 @@ function parseArgs(argv: string[]): ParsedArgs {
     values.set(arg, value);
     i++;
   }
-  return { values, flags };
+  return { values, flags, pragmas };
+}
+
+function parsePragmas(rawPragmas: readonly string[]): StorePragmas | undefined {
+  if (rawPragmas.length === 0) return undefined;
+  const out: StorePragmas = {};
+  for (const raw of rawPragmas) {
+    const separator = raw.indexOf("=");
+    if (separator <= 0 || separator === raw.length - 1) {
+      fatal(`--pragma must be <name>=<value> (got "${raw}")`);
+    }
+    const name = raw.slice(0, separator);
+    const valueRaw = raw.slice(separator + 1);
+    if (name === "synchronous") {
+      fatal(
+        "--pragma synchronous=... is rejected: adopting a less durable sync mode requires separate user authorization"
+      );
+    }
+    const value = Number(valueRaw);
+    if (!Number.isFinite(value)) {
+      fatal(`--pragma ${name} requires a finite number (got "${valueRaw}")`);
+    }
+    if (name === "cache_size") {
+      if (!Number.isInteger(value)) fatal("--pragma cache_size must be an integer");
+      out.cacheSizeKib = value;
+      continue;
+    }
+    if (name === "mmap_size") {
+      if (!Number.isInteger(value) || value < 0) {
+        fatal("--pragma mmap_size must be a non-negative integer");
+      }
+      out.mmapSizeBytes = value;
+      continue;
+    }
+    fatal(`unsupported --pragma name: ${name}`);
+  }
+  return out;
 }
 
 function parseIntegerFlag(
@@ -368,6 +438,7 @@ async function runChildPhase(options: {
   iterations: number;
   maxResults: number;
   keyFile?: string;
+  pragmas?: StorePragmas;
 }): Promise<ChildMeasurement> {
   const format = checkKeyMode(options.snapshotDir, options.keyFile);
   const fixture = loadQueries(options.queriesPath, options.subset);
@@ -382,9 +453,10 @@ async function runChildPhase(options: {
     fatal("--key-file is required for an encrypted snapshot");
   }
 
+  const overrides = options.pragmas ? { storePragmas: options.pragmas } : {};
   if (options.phase === "open") {
     const started = performance.now();
-    initKb(config);
+    initKb(config, overrides);
     const elapsed = performance.now() - started;
     const lock = getKbLockError();
     if (lock) fail(`snapshot store locked: ${lock.message}`);
@@ -413,7 +485,7 @@ async function runChildPhase(options: {
   }
 
   if (options.phase === "search") {
-    initKb(config);
+    initKb(config, overrides);
     const lock = getKbLockError();
     if (lock) fail(`snapshot store locked: ${lock.message}`);
     const query = fixture.queries[0]?.query;
@@ -434,7 +506,7 @@ async function runChildPhase(options: {
   }
 
   if (options.phase === "warmup") {
-    initKb(config);
+    initKb(config, overrides);
     const lock = getKbLockError();
     if (lock) fail(`snapshot store locked: ${lock.message}`);
     const started = performance.now();
@@ -494,6 +566,7 @@ function spawnChildPhase(args: {
   iterations: number;
   maxResults: number;
   keyFile?: string;
+  rawPragmas?: readonly string[];
 }): ChildMeasurement {
   const scriptPath = join(import.meta.dirname, "benchmark-kb-store.ts");
   const tsx = join(import.meta.dirname, "..", "node_modules", ".bin", "tsx");
@@ -512,6 +585,7 @@ function spawnChildPhase(args: {
     "--max-results",
     String(args.maxResults),
     ...(args.keyFile ? ["--key-file", args.keyFile] : []),
+    ...(args.rawPragmas ?? []).flatMap((raw) => ["--pragma", raw]),
     "--json",
   ];
   const proc = spawnSync(tsx, childArgs, {
@@ -546,11 +620,20 @@ async function runSqliteBenchmark(options: {
   subset: "first8" | "all";
   iterations: number;
   maxResults: number;
+  pragmas?: StorePragmas;
+  rawPragmas: string[];
+  profileKeyword: boolean;
+  baselinePath?: string;
 }): Promise<Record<string, unknown>> {
   const encryption = checkKeyMode(options.sourceDir, options.keyFile);
   const fixture = loadQueries(options.queriesPath, options.subset);
   const root = mkdtempSync(join(tmpdir(), "infobroker-kb-bench-"));
   const sample: MemorySample = { peakRss: 0, peakHeap: 0, maxRssKb: 0 };
+  const initOverrides = options.pragmas
+    ? { storePragmas: options.pragmas }
+    : {};
+  const childPragmaArgs =
+    options.rawPragmas.length > 0 ? { rawPragmas: options.rawPragmas } : {};
   const keepTemp = process.env["INFOBROKER_KB_BENCH_KEEP_TEMP"] === "1";
   try {
     sampleMemory(sample);
@@ -566,6 +649,7 @@ async function runSqliteBenchmark(options: {
       iterations: options.iterations,
       maxResults: options.maxResults,
       ...(options.keyFile ? { keyFile: options.keyFile } : {}),
+      ...childPragmaArgs,
     });
     mergeMemory(sample, prior.memory);
     const steady = spawnChildPhase({
@@ -576,6 +660,7 @@ async function runSqliteBenchmark(options: {
       iterations: options.iterations,
       maxResults: options.maxResults,
       ...(options.keyFile ? { keyFile: options.keyFile } : {}),
+      ...childPragmaArgs,
     });
     mergeMemory(sample, steady.memory);
     const openPhase: Record<string, unknown> = {
@@ -594,6 +679,7 @@ async function runSqliteBenchmark(options: {
       iterations: options.iterations,
       maxResults: options.maxResults,
       ...(options.keyFile ? { keyFile: options.keyFile } : {}),
+      ...childPragmaArgs,
     });
     mergeMemory(sample, cold.memory);
 
@@ -608,6 +694,7 @@ async function runSqliteBenchmark(options: {
       iterations: options.iterations,
       maxResults: options.maxResults,
       ...(options.keyFile ? { keyFile: options.keyFile } : {}),
+      ...childPragmaArgs,
     });
     mergeMemory(sample, warmup.memory);
 
@@ -620,7 +707,7 @@ async function runSqliteBenchmark(options: {
       }),
       storage_path: phasesSnapshot.dir,
     };
-    initKb(tempConfig);
+    initKb(tempConfig, initOverrides);
     const lock = getKbLockError();
     if (lock) fail(`snapshot store locked: ${lock.message}`);
     // Warm search measures steady-state search with the background prefilter
@@ -659,6 +746,104 @@ async function runSqliteBenchmark(options: {
         results: lastResults.length,
         signature: signature(lastResults),
       });
+    }
+
+    let keywordProfile:
+      | {
+          queries: Array<{
+            id: string;
+            query: string;
+            p50_ms: number;
+            keyword_ms: number;
+            keyword_share: number;
+          }>;
+          mean_share: number;
+        }
+      | undefined;
+    if (options.profileKeyword) {
+      const heavy: Array<{ id: string; query: string }> = [
+        {
+          id: "sec-10k-risk-factors",
+          query: "SEC 10-K risk factors disclosure",
+        },
+      ];
+      let baselineWarm: BaselineWarmQuery[] = [];
+      if (options.baselinePath && existsSync(options.baselinePath)) {
+        try {
+          const baseline = JSON.parse(
+            readFileSync(options.baselinePath, "utf-8")
+          ) as {
+            phases?: { warm?: { queries?: BaselineWarmQuery[] } };
+          };
+          baselineWarm = baseline.phases?.warm?.queries ?? [];
+        } catch {
+          baselineWarm = [];
+        }
+      }
+      const ranked = (
+        baselineWarm.length > 0
+          ? baselineWarm
+          : warmQueries.map((q) => ({
+              id: q.id,
+              query: q.query,
+              p50_ms: q.p50_ms,
+            }))
+      )
+        .map((q) => ({
+          id:
+            typeof q.id === "string" && q.id.length > 0
+              ? q.id
+              : typeof q.query === "string"
+                ? q.query
+                : "",
+          query: typeof q.query === "string" ? q.query : "",
+          p50: typeof q.p50_ms === "number" ? q.p50_ms : 0,
+        }))
+        .filter((q) => q.query.length > 0)
+        .sort((a, b) => b.p50 - a.p50)
+        .slice(0, 3);
+      for (const q of ranked) {
+        heavy.push({ id: q.id, query: q.query });
+      }
+      const profileQueries: Array<{
+        id: string;
+        query: string;
+        p50_ms: number;
+        keyword_ms: number;
+        keyword_share: number;
+      }> = [];
+      for (const q of heavy) {
+        kbSearchProfile(q.query, options.maxResults);
+        const totalSamples: number[] = [];
+        const keywordSamples: number[] = [];
+        for (let i = 0; i < options.iterations; i++) {
+          const measured = kbSearchProfile(q.query, options.maxResults);
+          totalSamples.push(measured.totalMs);
+          keywordSamples.push(measured.keywordMs);
+        }
+        totalSamples.sort((a, b) => a - b);
+        keywordSamples.sort((a, b) => a - b);
+        const p50 = percentile(totalSamples, 50);
+        const keywordMs = percentile(keywordSamples, 50);
+        const share = p50 > 0 ? keywordMs / p50 : 0;
+        profileQueries.push({
+          id: q.id,
+          query: q.query,
+          p50_ms: round3(p50),
+          keyword_ms: round3(keywordMs),
+          keyword_share: Math.round(share * 10000) / 10000,
+        });
+      }
+      keywordProfile = {
+        queries: profileQueries,
+        mean_share:
+          Math.round(
+            (profileQueries.reduce((sum, q) => sum + q.keyword_share, 0) /
+              Math.max(1, profileQueries.length)) *
+              10000
+          ) / 10000,
+      };
+      sampleMemory(sample);
     }
 
     const listStarted = performance.now();
@@ -743,7 +928,7 @@ async function runSqliteBenchmark(options: {
       }),
       storage_path: autoDir,
     };
-    initKb(autoConfig);
+    initKb(autoConfig, initOverrides);
     const autoLock = getKbLockError();
     if (autoLock) fail(`snapshot store locked: ${autoLock.message}`);
     const autoBefore = kbStats().chunk_count;
@@ -811,6 +996,7 @@ async function runSqliteBenchmark(options: {
           freelist_pages: freelistPages,
         },
         memory: memoryReport(sample),
+        ...(keywordProfile ? { keyword_profile: keywordProfile } : {}),
       },
     };
   } finally {
@@ -977,8 +1163,14 @@ async function main(): Promise<number> {
     return 0;
   }
   const parsed = parseArgs(argv);
-  const { values, flags } = parsed;
+  const { values, flags, pragmas: rawPragmas } = parsed;
   const asJson = flags.has("--json");
+  const profileKeyword = flags.has("--profile-keyword");
+  const baselinePath = values.get("--baseline");
+  if (baselinePath && !profileKeyword) {
+    fatal("--baseline requires --profile-keyword");
+  }
+  const pragmas = parsePragmas(rawPragmas);
   const repoRoot = join(import.meta.dirname, "..");
   const queriesPath =
     values.get("--queries") ??
@@ -1015,6 +1207,7 @@ async function main(): Promise<number> {
       iterations,
       maxResults,
       ...(keyFile ? { keyFile } : {}),
+      ...(pragmas ? { pragmas } : {}),
     });
     return 0;
   }
@@ -1034,12 +1227,17 @@ async function main(): Promise<number> {
       subset,
       iterations,
       maxResults,
+      ...(pragmas ? { pragmas } : {}),
+      rawPragmas,
+      profileKeyword,
+      ...(baselinePath ? { baselinePath } : {}),
     });
     if (asJson) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     else printSqliteSummary(report);
     return 0;
   }
 
+  if (pragmas) fatal("--pragma requires --sqlite-store");
   if (keyFile) fatal("--key-file requires --sqlite-store");
   if (!seed && !legacyStore) {
     fatal("provide --sqlite-store <dir>, --store <dir>, or --seed <file>");

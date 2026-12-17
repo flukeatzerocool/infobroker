@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testTmpDir } from "./lib/test-tmp.js";
-import { initKb, kbIngest, kbSearch, kbStats, kbList, kbGet, kbDelete, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, flushKbWrites } from "./kb.js";
+import { initKb, kbIngest, kbSearch, kbSearchProfile, kbStats, kbList, kbGet, kbDelete, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, flushKbWrites } from "./kb.js";
 import { NEUTRAL_FILLER } from "./kb-sufficiency-benchmark.js";
 import type { KbConfig } from "./types.js";
 
@@ -629,5 +629,35 @@ describe("binary content in the knowledge base (REQ-060b)", () => {
 
     const rows = kbSearch("quantum computing", 10);
     expect(rows.map((r) => r.source_url)).not.toContain("https://example.com/quantum-seed");
+  });
+});
+
+describe("keyword profiling seam (REQ-060a, REQ-108)", () => {
+  it("profiles keyword time while returning the same search results", () => {
+    const profileDir = join(dir, "profile-guard");
+    initKb(makeConfig({ storage_path: profileDir }));
+    try {
+      kbIngest(
+        "profiled keyword evidence document with unique terms",
+        "profile seed",
+        "https://example.com/profile-seed",
+        "test",
+      );
+      const rank = (rows: ReturnType<typeof kbSearch>) =>
+        rows.map((row) => ({
+          source_url: row.source_url,
+          title: row.title,
+          score: row.score,
+          matched_tokens: row.matched_tokens,
+        }));
+      const expected = kbSearch("profiled keyword evidence", 10);
+      const profile = kbSearchProfile("profiled keyword evidence", 10);
+      expect(rank(profile.results)).toEqual(rank(expected));
+      expect(profile.totalMs).toBeGreaterThanOrEqual(0);
+      expect(profile.keywordMs).toBeGreaterThanOrEqual(0);
+      expect(profile.keywordMs).toBeLessThanOrEqual(profile.totalMs + 1e-6);
+    } finally {
+      rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   });
 });

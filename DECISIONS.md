@@ -2,6 +2,52 @@
 
 ## Active Decisions
 
+### D-177: Measurement-Led Keyword and Pragma Tuning (REQ-060a, REQ-108; 2026-12-16)
+
+Keyword profiling is exposed as an internal benchmark seam only:
+`kbSearchProfile()` returns the normal results plus accumulated time around
+`keywordEvidence()` calls, and `scripts/benchmark-kb-store.ts
+--profile-keyword` measures the heavy set (the explicit query `SEC 10-K risk
+factors disclosure` plus the three fixture queries with the highest baseline
+per-query p50: the same SEC query, `半導体 供給不足`, and the RAG evaluation
+query). On the migrated plaintext copy with 10 iterations per query the
+per-query p50s were 567.2 / 565.1 / 191.6 / 185.2 ms with keyword shares
+0.1069 / 0.1073 / 0.0708 / 0.1237 and `mean_share = 0.1022`. Because this is
+below the 0.15 threshold, the regex-to-`indexOf` rewrite was deferred rather
+than landed; keyword scoring remains unchanged.
+
+The benchmark `--pragma <name>=<value>` flag feeds internal
+`initKb(config, { storePragmas })` / `SqliteStoreOptions.pragmas` overrides
+(cache_size, mmap_size; `synchronous=NORMAL` is rejected with exit 2 because
+adopting a less durable sync mode requires separate authorization). On the
+plaintext benchmark copy on a real filesystem (10 iterations, first 8 fixture
+queries) the metric `phases.warm.mean_p50_ms` and peak RSS were:
+
+- baseline: 166.716 ms warm, 499,220,480 B peak RSS;
+- `cache_size=-16384`: 156.097 ms (6.4% faster), RSS 457,048,064 B;
+- `cache_size=-32768`: 155.140 ms (6.9% faster), RSS 473,731,072 B;
+- `mmap_size=268435456`: 160.645 ms (3.6% faster), RSS 656,502,784 B (+150 MiB, over budget);
+- `cache_size=-16384 + mmap_size=268435456`: 148.716 ms (10.8% faster), RSS 675,356,672 B (+168 MiB, over the 64 MiB budget).
+
+No combination met both the >10% warm improvement and ≤64 MiB peak-RSS
+increase criteria (the only >10% candidate exceeded the RSS bound), so no
+pragma is adopted and the shipped `openWritable` defaults stay UNCHANGED
+(`journal_mode=WAL`, `busy_timeout=5000`, `secure_delete=ON`); the matrix
+overrides remain benchmark/internal only with no config or REQ surface.
+Full-sync commits stay the default per the decision brief's durability
+ruling; a future durability tradeoff needs separate user authorization.
+
+Approximate nearest-neighbor indexes and vector quantization remain rejected
+for the local exact-search KB (exact sparse vectors are compact enough and
+the deferred report keeps exact rankings); revisit only if the store reaches
+hundreds of thousands of dense vectors or the warm latency target is unmet
+after maintaining the exact path. The stored-word-lookup-list and plain-text
+FTS rejections (D-068) also stand. Verification: final benchmark summary in
+the local increment record (`final-benchmark.json`), `src/kb.test.ts`
+(`kbSearchProfile` parity), and `src/kb-capacity-heap.test.ts` at 64 MB.
+Rollback is `git revert` of the increment's commit; no stored or default
+behavior depends on it.
+
 ### D-176: Incremental IDF Delta, Indexed Expiry, and Scoped Global Ordering (REQ-060a, REQ-066, REQ-072, REQ-085, REQ-108; 2026-12-16)
 
 Full-IDF writes rewrote the 2.57 MB term map on every save. Saves, replaces,
@@ -33,6 +79,12 @@ candidate or full-scan rows under one `WHERE id IN (SELECT value FROM
 json_each(?)) [AND scope] ORDER BY ingested_at, rowid` query so more than 400
 ids retain the full scan's global tie order; a temp-table fallback provides
 the same query and order if JSON1 is unavailable.
+
+The deployed v1 IDE map carried a legacy prototype-pollution artifact: a
+`constructor` term with a string value produced by inherited `Object`
+properties and `NaN` JSON serialization. The new strict validation flags that
+base map once, `rebuildIdf()` repairs it with own-property counting, and later
+opens use the repaired finite count without re-repairing.
 
 Verification: `src/kb-sqlite.test.ts` (cumulative delta/tombstone/compaction,
 corruption, cache rollback, manual save delta, scoped ordering over 450 ids

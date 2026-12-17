@@ -184,11 +184,19 @@ CREATE INDEX IF NOT EXISTS source_chunks_scope ON source_chunks(collection_key, 
 CREATE INDEX IF NOT EXISTS source_chunks_source_scope ON source_chunks(source_key, collection_key, source_type_key);
 `;
 
+export interface StorePragmas {
+  /** Cache size in KiB; negative values are passed through as SQLite's KiB form. */
+  cacheSizeKib?: number;
+  mmapSizeBytes?: number;
+}
+
 export interface SqliteStoreOptions {
   secret?: ResolvedKey | null;
   encryptionEnabled?: boolean;
   fileName?: string;
   journalMode?: "WAL" | "DELETE";
+  /** Internal benchmark override applied in openWritable after default pragmas. */
+  pragmas?: StorePragmas;
   /**
    * REQ-108: recover a corrupt store instead of refusing it. The live store
    * passes `true`; scratch and migrated stores keep the default so a corrupt
@@ -393,6 +401,15 @@ export class SqliteStore implements KbStore {
     this.db.exec(`PRAGMA journal_mode = ${this.opts.journalMode ?? "WAL"}`);
     this.db.exec("PRAGMA busy_timeout = 5000");
     this.db.exec("PRAGMA secure_delete = ON");
+    const pragmas = this.opts.pragmas;
+    if (pragmas?.cacheSizeKib !== undefined && Number.isFinite(pragmas.cacheSizeKib)) {
+      const raw = Math.trunc(pragmas.cacheSizeKib);
+      const value = raw > 0 ? -raw : raw;
+      this.db.exec(`PRAGMA cache_size = ${value}`);
+    }
+    if (pragmas?.mmapSizeBytes !== undefined && Number.isFinite(pragmas.mmapSizeBytes)) {
+      this.db.exec(`PRAGMA mmap_size = ${Math.max(0, Math.trunc(pragmas.mmapSizeBytes))}`);
+    }
   }
 
   /** Prepare-once wrapper for statements on the cached hot paths. */
