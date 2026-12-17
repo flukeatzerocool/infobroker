@@ -2,6 +2,17 @@
 
 ## Active Decisions
 
+### D-185: Search Tail Overlaps and the Batch Rate-Limit Floor (REQ-020f, REQ-076a, REQ-030; 2026-12-17)
+
+Academic search now starts `snowballFromSeed()` concurrently with the provider
+fanout instead of awaiting it after the fanout settles. Blend searches start KB
+recall on the next event-loop turn and await it at merge/failure time, so KB
+scoring overlaps external provider dispatch while default KB-first searches
+remain sequential per REQ-076. Multi-query batches still share one dispatch
+chain per provider; per-provider throttling remains the intentional floor, and
+provider-hopping across a batch is left as a future decision rather than
+silently changing serving providers.
+
 ### D-184: URL Ingest Fetches Once and Receipts Memoize Source Reads (REQ-060b, REQ-110; 2026-12-17)
 
 `manage_kb` URL ingest now calls an internal fetch-for-ingest seam that reuses

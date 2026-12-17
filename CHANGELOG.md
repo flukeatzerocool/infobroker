@@ -2,6 +2,10 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Academic `search_web` now starts citation/reference snowballing concurrently
+  with provider fanout, and `fresh: "blend"` overlaps KB recall with external
+  dispatch while default KB-first ordering is unchanged. (REQ-020f, REQ-076a)
+
 - URL ingest through `manage_kb` now reuses the fetch renderer chain with
   auto-index suppressed, so one fetch produces one explicit write instead of a
   duplicate background job; report receipt build/verify memoize duplicate

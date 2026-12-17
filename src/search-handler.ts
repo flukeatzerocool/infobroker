@@ -233,6 +233,7 @@ export async function doWebSearch(
   // REQ-076a: blend keeps the KB rows as a seed for the external response
   // instead of replacing it. `kbRecall` reports which path the request took.
   let kbCached: SearchResult[] = [];
+  let blendKbPromise: Promise<SearchResult[]> | null = null;
   let kbRecall: KbRecallState = deep ? "not_applicable" : "unavailable";
   let chain: string[] = [];
   let primarySlug = "";
@@ -304,9 +305,10 @@ export async function doWebSearch(
 
       // REQ-076a: blend appends the cached KB rows the external tier did not
       // return. An external row wins a URL duplicate because it is fresher.
+      const cachedForBlend = blendKbPromise ? await blendKbPromise : kbCached;
       const blended = options.blend === false
         ? { results: filtered, duplicates: 0 }
-        : mergeKnowledgeBaseResults(filtered, kbCached);
+        : mergeKnowledgeBaseResults(filtered, cachedForBlend);
       // REQ-020g: collapse consumes the provider headroom before the caller's
       // maximum is applied, and the blend is ordered without collapsing across
       // tiers. REQ-020h: the quality weights apply to cached rows too.
@@ -555,12 +557,33 @@ export async function doWebSearch(
       kbRecall = "not_applicable";
     } else if (fresh === true) {
       kbRecall = "skipped";
+    } else if (fresh === "blend") {
+      // REQ-076a: blend needs both tiers; start KB recall on the next turn so
+      // it overlaps the external provider dispatch instead of preceding it.
+      kbRecall = "blended";
+      blendKbPromise = new Promise<SearchResult[]>((resolve) => {
+        setImmediate(() => {
+          try {
+            const kbResults = kbSearch(query, maxResults, collection);
+            const kbMapped = kbResults.map((r) => ({
+              title: r.title,
+              url: r.source_url,
+              snippet: r.snippet,
+              source_type: r.source_type,
+              provider: "knowledge_base",
+            }));
+            kbCached = kbMapped.filter((r) => !isBlocked(r.url, config.source_quality));
+          } catch {
+            kbRecall = "unavailable";
+            kbCached = [];
+          }
+          resolve(kbCached);
+        });
+      });
     } else {
       try {
         const kbResults = kbSearch(query, maxResults, collection);
-        // REQ-076a: a blend reports "blended" even when the cache contributed no
-        // row; the count is reported as zero rather than omitted.
-        kbRecall = fresh === "blend" ? "blended" : "miss";
+        kbRecall = "miss";
         if (kbResults.length > 0) {
           // REQ-076: the admission predicate lives in src/kb-sufficiency.ts so the
           // sufficiency benchmark measures the same code the server runs.
@@ -571,7 +594,7 @@ export async function doWebSearch(
           // REQ-076a: a blend returns both result sets, so the sufficiency
           // thresholds gate KB-first mode only and never drop cached rows a
           // caller explicitly asked to keep.
-          const cachedRows = fresh === "blend" ? kbResults : sufficientResults;
+          const cachedRows = sufficientResults;
           // REQ-028: a deep or research request must still read pages. The KB
           // shortcut returns stored snippets and would otherwise silently skip
           // enrichment, so it applies only to plain searches.
@@ -586,7 +609,7 @@ export async function doWebSearch(
           // page from an excluded domain cannot bypass the policy.
           const kbKept = kbMapped.filter((r) => !isBlocked(r.url, config.source_quality));
           if (kbKept.length > 0) {
-            kbRecall = fresh === "blend" ? "blended" : "hit";
+            kbRecall = "hit";
             if (fresh === false) {
               const kbProvider = "knowledge_base";
               // REQ-020h: stored hits take the same source-quality ordering as
@@ -1211,11 +1234,12 @@ export async function doWebSearch(
     const fanout = academicFanoutSlugs(chain).filter((slug) => providerUsable(slug, config));
     if (fanout.length > 1) {
       const started = Date.now();
+      const snowballPromise = snowballFromSeed(String(query)).catch(() => null);
       const settled = await Promise.all(fanout.map((slug) => attempt(slug)));
       const groups = settled
         .filter((entry): entry is { slug: string; filtered: SearchResult[]; elapsed: number } => entry !== null)
         .map((entry) => ({ provider: entry.slug, results: entry.filtered }));
-      const snowball = await snowballFromSeed(String(query)).catch(() => null);
+      const snowball = await snowballPromise;
       if (snowball && snowball.results.length > 0) {
         groups.push({ provider: "semantic_scholar_snowball", results: snowball.results });
       }
@@ -1335,10 +1359,11 @@ export async function doWebSearch(
   if (lastError !== null) {
     // REQ-076a: a blend whose external tier failed still returns the cached
     // work instead of degrading a useful answer into an error.
-    if (kbCached.length > 0) {
+    const cachedForFailure = blendKbPromise ? await blendKbPromise : kbCached;
+    if (cachedForFailure.length > 0) {
       // REQ-020h: the failure path serves the same cached rows, so it takes the
       // same source-quality ordering before the response bound applies.
-      const finalized = await finalizeResults("knowledge_base", kbCached, { policy: false, blend: false, kb: false });
+      const finalized = await finalizeResults("knowledge_base", cachedForFailure, { policy: false, blend: false, kb: false });
       const processing = buildProcessing(
         finalized.results.map((result) => processingEntry({ url: result.url, served: "cache", freshness: "stable" })),
         finalized.collapsedCount,
