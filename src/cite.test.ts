@@ -516,4 +516,33 @@ describe("credential eligibility and per-attempt throttling (REQ-104, REQ-030)",
     expect(attempts).toBe(2);
     expect(vi.mocked(throttle)).toHaveBeenCalledTimes(2);
   });
+
+  it("fans eligible providers out concurrently while keeping chain order", async () => {
+    let started = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const waiting = (name: string) => async () => {
+      started++;
+      if (started === 2) release();
+      await Promise.race([
+        barrier,
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("providers did not overlap")), 100),
+        ),
+      ]);
+      return [result({ title: name, url: `https://example.com/${name}` })];
+    };
+    const report = await searchCitations("q", 8, {
+      chain: ["a", "b"],
+      searchers: { a: waiting("A"), b: waiting("B") },
+    });
+    expect(report.providers.map((p) => [p.slug, p.status])).toEqual([
+      ["a", "ok"],
+      ["b", "ok"],
+    ]);
+    expect(report.citations.map((c) => c.title)).toEqual(["A", "B"]);
+    expect(report.attempts.map((a) => a.provider)).toEqual(["a", "b"]);
+  });
 });

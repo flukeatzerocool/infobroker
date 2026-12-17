@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- `get_citations` now fans out the eligible academic providers concurrently
+  with a bounded in-flight count while preserving per-provider throttling,
+  cooldown skips, deterministic provider/attempt order, and DOI/title
+  deduplication. (REQ-027a)
+
 - Search, `get_citations`, `verify_claims`, and `fetch_page` now share one
   provider failure classifier and escalating circuit/cooldown policy;
   corroboration skips cooling providers and records their failures, and

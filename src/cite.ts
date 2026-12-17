@@ -21,7 +21,6 @@ import { recordProviderError } from "./provider-history.js";
 import { sanitizeErrorMessage } from "./lib/sanitize-error.js";
 import { withTimeout } from "./lib/timeout.js";
 import {
-  AttemptSink,
   boundAttemptTrail,
   classifyAttemptError,
   skipAttempt,
@@ -190,6 +189,8 @@ function dedupeCitations(citations: CitationResult[]): CitationResult[] {
   return unique;
 }
 
+const CITATION_FANOUT_CONCURRENCY = 7;
+
 export async function searchCitations(
   query: string,
   limit = 8,
@@ -201,79 +202,99 @@ export async function searchCitations(
   const isEligible = options.eligibility ?? defaultEligibility;
   const providers: CitationProviderStatus[] = [];
   const collected: CitationResult[] = [];
-  const sink = new AttemptSink();
+  const statuses = new Array<CitationProviderStatus | undefined>(chain.length);
+  const entries = new Array<AttemptEntry | undefined>(chain.length);
+  const resultsByIndex = new Array<SearchResult[] | null>(chain.length).fill(null);
   let rawCount = 0;
 
-  for (const slug of chain) {
+  const skipEntry = (slug: string, skipReason: string): AttemptEntry => {
+    switch (skipReason) {
+      case "cooldown":
+        return skipAttempt(slug, "cooldown");
+      case "quota_exhausted":
+        return skipAttempt(slug, "quota_exhausted");
+      case "disabled":
+        return skipAttempt(slug, "unusable", "disabled");
+      case "unconfigured":
+        return skipAttempt(slug, "unusable", "unconfigured");
+      case "no_auth":
+        return skipAttempt(slug, "unusable", "unauthenticated");
+      case "no_search":
+        return skipAttempt(slug, "unusable", "no_search");
+      default:
+        return { provider: slug, outcome: "unusable", detail: skipReason };
+    }
+  };
+
+  const tasks: Array<{ index: number; slug: string; searcher: Searcher }> = [];
+  for (const [index, slug] of chain.entries()) {
     const skipReason = isEligible(slug);
     if (skipReason) {
-      providers.push({ slug, status: "skipped", references: 0, reason: skipReason });
-      switch (skipReason) {
-        case "cooldown":
-          sink.record(skipAttempt(slug, "cooldown"));
-          break;
-        case "quota_exhausted":
-          sink.record(skipAttempt(slug, "quota_exhausted"));
-          break;
-        case "disabled":
-          sink.record(skipAttempt(slug, "unusable", "disabled"));
-          break;
-        case "unconfigured":
-          sink.record(skipAttempt(slug, "unusable", "unconfigured"));
-          break;
-        case "no_auth":
-          sink.record(skipAttempt(slug, "unusable", "unauthenticated"));
-          break;
-        case "no_search":
-          sink.record(skipAttempt(slug, "unusable", "no_search"));
-          break;
-        default:
-          sink.record({ provider: slug, outcome: "unusable", detail: skipReason });
-          break;
-      }
+      statuses[index] = { slug, status: "skipped", references: 0, reason: skipReason };
+      entries[index] = skipEntry(slug, skipReason);
       continue;
     }
     const searcher = options.searchers?.[slug] ?? (resolveProvider(slug)?.search as Searcher | undefined);
     if (!searcher) {
-      providers.push({ slug, status: "skipped", references: 0, reason: "no_search" });
-      sink.record(skipAttempt(slug, "unusable", "no_search"));
+      statuses[index] = { slug, status: "skipped", references: 0, reason: "no_search" };
+      entries[index] = skipEntry(slug, "no_search");
       continue;
     }
-    const attemptStarted = Date.now();
-    try {
-      const providerConfig = config.providers[slug];
-      // REQ-030: each attempt is throttled, retries included.
-      const attemptSearch = async () => {
-        await throttle(slug);
-        return timedSearch(searcher, query, { max_results: limit }, providerConfig?.timeout)();
-      };
-      const results = await retryWithBackoff(attemptSearch, providerConfig);
-      increment(slug, providerConfig?.rate_limit);
-      markCircuitSuccess(slug);
-      rawCount += results.length;
-      for (const result of results) collected.push(toCitation(result));
-      providers.push({
-        slug,
-        status: results.length > 0 ? "ok" : "empty",
-        references: results.length,
-      });
-      sink.record({
-        provider: slug,
-        outcome: results.length > 0 ? "ok" : "empty",
-        ms: Date.now() - attemptStarted,
-      });
-    } catch (e) {
-      const ms = Date.now() - attemptStarted;
-      const message = sanitizeErrorMessage(e instanceof Error ? e.message : String(e));
-      recordProviderError(slug, message);
-      recordProviderFailure(slug, e, config);
-      providers.push({
-        slug,
-        status: "error",
-        references: 0,
-        reason: message,
-      });
-      sink.record({ ...classifyAttemptError(e, slug), ms });
+    tasks.push({ index, slug, searcher });
+  }
+
+  let nextTask = 0;
+  const worker = async (): Promise<void> => {
+    while (nextTask < tasks.length) {
+      const task = tasks[nextTask++]!;
+      const { index, slug, searcher } = task;
+      const attemptStarted = Date.now();
+      try {
+        const providerConfig = config.providers[slug];
+        // REQ-030: each attempt is throttled, retries included.
+        const attemptSearch = async () => {
+          await throttle(slug);
+          return timedSearch(searcher, query, { max_results: limit }, providerConfig?.timeout)();
+        };
+        const results = await retryWithBackoff(attemptSearch, providerConfig);
+        increment(slug, providerConfig?.rate_limit);
+        markCircuitSuccess(slug);
+        resultsByIndex[index] = results;
+        statuses[index] = {
+          slug,
+          status: results.length > 0 ? "ok" : "empty",
+          references: results.length,
+        };
+        entries[index] = {
+          provider: slug,
+          outcome: results.length > 0 ? "ok" : "empty",
+          ms: Date.now() - attemptStarted,
+        };
+      } catch (e) {
+        const ms = Date.now() - attemptStarted;
+        const message = sanitizeErrorMessage(e instanceof Error ? e.message : String(e));
+        recordProviderError(slug, message);
+        recordProviderFailure(slug, e, config);
+        statuses[index] = {
+          slug,
+          status: "error",
+          references: 0,
+          reason: message,
+        };
+        entries[index] = { ...classifyAttemptError(e, slug), ms };
+      }
+    }
+  };
+  const concurrency = Math.min(CITATION_FANOUT_CONCURRENCY, Math.max(1, tasks.length));
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  for (const [index] of chain.entries()) {
+    const status = statuses[index];
+    if (status) providers.push(status);
+    const resultSet = resultsByIndex[index];
+    if (resultSet) {
+      rawCount += resultSet.length;
+      for (const result of resultSet) collected.push(toCitation(result));
     }
   }
 
@@ -284,7 +305,7 @@ export async function searchCitations(
   return {
     citations: unique.slice(0, limit),
     providers,
-    attempts: boundAttemptTrail(sink.entries()),
+    attempts: boundAttemptTrail(entries.filter((entry): entry is AttemptEntry => entry !== undefined)),
     deduped: rawCount - unique.length,
     allFailed,
     elapsedMs: Date.now() - started,
