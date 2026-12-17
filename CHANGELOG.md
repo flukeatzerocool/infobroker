@@ -2,6 +2,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Added a deterministic cross-tool latency regression lane covering citation
+  fan-out concurrency, batch claim verification under the shared call budget,
+  fetch date-detection overlap/cancellation/shared budget, and search snowball
+  and blend overlap while KB-first ordering stays sequential. (REQ-027a,
+  REQ-026g, REQ-021c, REQ-020f, REQ-076a)
+
 - Citation fan-out concurrency is now configurable via
   `output.citation_fanout_concurrency` (shipped default 7, validated 1–16,
   patchable via the output allow-list) while preserving deterministic provider
