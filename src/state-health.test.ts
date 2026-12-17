@@ -360,3 +360,48 @@ describe("startup safe fallback notice (REQ-145)", () => {
     expect(health.computeStateHealth().config.startup_error?.preserved_safety_keys).toContain("content_policy.mode");
   });
 });
+
+describe("backup inventory in state health (REQ-148)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "ib-backup-health-"));
+    process.env["INFOBROKER_STATE_DIR"] = join(dir, "state");
+    const base = JSON.parse(JSON.stringify(BASE));
+    base.kb.storage_path = join(dir, "kb");
+    writeFileSync(join(dir, "config.json"), JSON.stringify(base));
+    process.env["INFOBROKER_CONFIG"] = join(dir, "config.json");
+    process.env["INFOBROKER_CONFIG_LOCAL"] = join(dir, "config.local.json");
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    delete process.env["INFOBROKER_CONFIG"];
+    delete process.env["INFOBROKER_CONFIG_LOCAL"];
+    delete process.env["INFOBROKER_STATE_DIR"];
+    vi.resetModules();
+  });
+
+  it("reports empty backups without failing and summarizes populated backups", async () => {
+    vi.resetModules();
+    let config = await import("./config.js");
+    config.loadConfig();
+    let health = await import("./state-health.js");
+    let state = health.computeStateHealth();
+    expect(state.backups.config.count).toBe(0);
+    expect(state.backups.kb.count).toBe(0);
+
+    writeFileSync(join(dir, "config.local.json.bak-2026-12-17T00-00-00-000Z-abc"), "backup layer");
+    const kbDir = join(dir, "kb");
+    const { mkdirSync, readdirSync } = await import("node:fs");
+    mkdirSync(kbDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(kbDir, "vector-store.pre-format-1.sqlite"), "kb backup");
+    vi.resetModules();
+    config = await import("./config.js");
+    config.loadConfig();
+    health = await import("./state-health.js");
+    state = health.computeStateHealth();
+    expect(state.backups.config.count).toBe(1);
+    expect(state.backups.config.total_bytes).toBeGreaterThan(0);
+    expect(state.backups.kb.count).toBe(1);
+    expect(readdirSync(dir).some((name) => name.includes(".bak-"))).toBe(true);
+  });
+});

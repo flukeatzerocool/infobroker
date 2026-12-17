@@ -2,6 +2,9 @@
 // Atomic, owner-only file writes and timestamped backup copies for the
 // user-config migration path (REQ-105). A failed write leaves the original file
 // intact; a backup is an independent copy so a migration is always recoverable.
+
+/** Suffix marker of a config/user-layer backup created by backupFile/backupBytes. */
+export const CONFIG_BACKUP_MARKER = ".bak-";
 import {
   writeSync,
   openSync,
@@ -61,7 +64,7 @@ export function atomicWriteFile(fpath: string, bytes: Buffer, mode = 0o600): voi
 export function backupFile(fpath: string): string | null {
   if (!existsSync(fpath)) return null;
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const dst = `${fpath}.bak-${stamp}-${randomBytes(3).toString("hex")}`;
+  const dst = `${fpath}${CONFIG_BACKUP_MARKER}${stamp}-${randomBytes(3).toString("hex")}`;
   copyFileSync(fpath, dst);
   chmodSync(dst, 0o600);
   return dst;
@@ -75,7 +78,7 @@ export function backupFile(fpath: string): string | null {
  */
 export function backupBytes(bytes: Buffer, fpath: string): string {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const dst = `${fpath}.bak-${stamp}-${randomBytes(3).toString("hex")}`;
+  const dst = `${fpath}${CONFIG_BACKUP_MARKER}${stamp}-${randomBytes(3).toString("hex")}`;
   atomicWriteFile(dst, bytes, 0o600);
   return dst;
 }

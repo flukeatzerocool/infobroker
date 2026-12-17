@@ -161,3 +161,20 @@ removed keys before a schema version bump, and run `npm run check-config-compat`
 when preparing a release that changes defaults. Backups are never deleted
 automatically; see the backup inventory metadata in state health before manual
 cleanup.
+
+## Backup inventory and manual cleanup
+
+State health reports configuration-layer backups (`<user-layer>.bak-*`) and
+knowledge-base backups (`vector-store.pre-format-*`, `pre-rollback-*`,
+`corrupt-*`, `json.migrated-*`) with count, total bytes, location, oldest and
+newest timestamps, and at most ten names per location. Nothing is pruned
+automatically; review the inventory and remove old backups manually when you
+have confirmed a successful upgrade, for example:
+
+```
+ls -lt ~/.config/infobroker/config.local.json.bak-* ~/.local/share/infobroker/knowledge-base/vector-store.*
+# after verifying the store and configuration, remove the specific old backup files you no longer need
+```
+
+Symlinked entries are skipped by the inventory and missing directories report
+zeros. Keep at least one verified backup until the updated server runs cleanly.

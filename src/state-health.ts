@@ -1,8 +1,7 @@
-// @implements REQ-111 REQ-142 REQ-142a REQ-144 REQ-145
+// @implements REQ-111 REQ-142 REQ-142a REQ-144 REQ-145 REQ-148
 // Local state-health assessment and response notices. Everything here is
 // computed from already-loaded local state; the only network-dependent input is
 // the cached update-check result, which never blocks a response.
-import { homedir } from "node:os";
 import {
   getConfig,
   getStartupConfigIssue,
@@ -23,6 +22,10 @@ import {
 import { getUpdateState, type UpdateState } from "./update-check.js";
 import { activeCooldowns } from "./cooldown.js";
 import type { ToolNotice } from "./types.js";
+import { scrub } from "./lib/scrub.js";
+import { summarizeBackups, configBackupPatterns, kbBackupPatterns, type BackupSummary } from "./backup-inventory.js";
+import { getUserConfigPath } from "./config.js";
+import { dirname } from "node:path";
 
 const MAX_NOTICES = 5;
 
@@ -47,19 +50,11 @@ export interface StateHealth {
     supports_report_receipts: boolean;
   };
   update: UpdateState;
+  backups: {
+    config: BackupSummary;
+    kb: BackupSummary;
+  };
   notices: ToolNotice[];
-}
-
-function scrub(value: string): string {
-  let out = value.replace(/[\r\n]+/g, " ").trim();
-  const paths = [
-    homedir(),
-    process.cwd(),
-    process.env["INFOBROKER_CONFIG"],
-    process.env["INFOBROKER_CONFIG_LOCAL"],
-  ].filter((p): p is string => typeof p === "string" && p.length > 1);
-  for (const path of paths) out = out.split(path).join("<path>");
-  return out;
 }
 
 function summarize(items: string[], limit = 3): string {
@@ -247,6 +242,44 @@ export function collectNotices(): ToolNotice[] {
   }
 }
 
+function summarizeStateBackups(): { config: BackupSummary; kb: BackupSummary } {
+  const config = getConfig();
+  const userConfigPath = getUserConfigPath();
+  const configuredPaths = getConfiguredPathsReport().paths;
+  const storagePath =
+    configuredPaths["kb.storage_path"] ??
+    (config.kb ? config.kb.storage_path : undefined);
+  const locations = [];
+  if (userConfigPath) {
+    locations.push({
+      kind: "config" as const,
+      dir: dirname(userConfigPath),
+      patterns: configBackupPatterns(userConfigPath),
+    });
+  }
+  if (storagePath) {
+    locations.push({
+      kind: "kb" as const,
+      dir: storagePath,
+      patterns: kbBackupPatterns(),
+    });
+  }
+  const summaries = summarizeBackups(locations);
+  const empty = (kind: "config" | "kb"): BackupSummary => ({
+    kind,
+    dir: "",
+    count: 0,
+    total_bytes: 0,
+    oldest: null,
+    newest: null,
+    names: [],
+  });
+  return {
+    config: summaries.find((entry) => entry.kind === "config") ?? empty("config"),
+    kb: summaries.find((entry) => entry.kind === "kb") ?? empty("kb"),
+  };
+}
+
 export function computeStateHealth(): StateHealth {
   const config = getConfig();
   const configured = isKbConfigured();
@@ -283,6 +316,7 @@ export function computeStateHealth(): StateHealth {
       supports_report_receipts: kbSupportsReportReceipts(),
     },
     update: getUpdateState(),
+    backups: summarizeStateBackups(),
     notices: collect(MAX_NOTICES),
   };
 }

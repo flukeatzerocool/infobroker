@@ -2,6 +2,18 @@
 
 ## Active Decisions
 
+### D-204: Keep Backups Manual and Report a Read-Only Inventory (REQ-148; 2026-12-17)
+
+Configuration-layer backups are timestamped siblings of the resolved user
+layer (`<user-layer>.bak-*`); knowledge-base migration and recovery backups use
+the confirmed `vector-store.pre-format-*`, `pre-rollback-*`, `corrupt-*`, and
+`json.migrated-*` prefixes. State health now reports count, total bytes,
+location, oldest/newest mtime timestamps, and up to ten names per location by
+scanning directories with `lstat` and skipping symlinks; missing or unreadable
+directories yield zeros without failing a response. No backup is ever deleted,
+read for contents, or pruned automatically; operators clean up manually with
+the documented commands.
+
 ### D-203: Gate Shipped-Configuration Compatibility Against the Previous Release (REQ-147; 2026-12-17)
 
 `check-config-compat` compares `config.json` with the latest `v*` tag (or

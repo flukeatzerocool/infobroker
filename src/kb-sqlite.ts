@@ -78,6 +78,14 @@ export const CLAIM_SCAN_LIMIT = 5000;
  * existed reports 0 and is read as version 1. Only a marker *above* this value
  * means "written by a newer build".
  */
+/** File-name prefixes of knowledge-base migration/corruption backups. */
+export const KB_BACKUP_FILE_PREFIXES: readonly string[] = [
+  "vector-store.pre-format-",
+  "vector-store.pre-rollback-",
+  "vector-store.corrupt-",
+  "vector-store.json.migrated-",
+];
+
 export const SQLITE_FORMAT_VERSION = 2;
 const SQLITE_HEADER_MAGIC = Buffer.from("SQLite format 3\0", "binary");
 const HEADER_READ_BYTES = 100;

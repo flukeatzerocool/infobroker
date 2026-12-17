@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Added a read-only backup inventory in state health reporting config and
+  knowledge-base backup counts, total bytes, locations, oldest/newest
+  timestamps, and bounded names without deleting backups or following symlinks.
+  (REQ-148)
+
 - Added simulated-update compatibility fixtures covering override shadow and
   array-replacement notices, clean-layer default adoption, removed-provider
   migration, nested drift without rewriting, and baseline survival across
