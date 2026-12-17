@@ -134,6 +134,7 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | `output.call_log` | `stderr` | Developer | `stderr` keeps the call log off disk; switch to `file` to retain it. |
 | `output.call_log_path` | `~/.local/share/infobroker/call-log.jsonl` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `output.call_log_max_bytes` | `2000000` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
+| `defaults.retry_on_timeout` | `false` | Operator | Leave off so a timed-out provider attempt advances to hedge/fallback; enable per provider only for a measured budget where a full retry is affordable. |
 | `reserve` | `["searxng"]` | Operator | Ordered backstop tried when the primary provider is unhealthy; remove an entry to drop that tier. |
 | `output.circuit` | ladder object | Operator | Escalating benches for rate-limit, auth, timeout, and parse failures; raise on a metered provider, lower to recover faster. |
 | `quality.enabled` | `true` | Operator | `false` disables the opt-in quality fusion path without changing fast search. |

@@ -90,6 +90,8 @@ export interface ProviderConfig {
   timeout?: number;
   retry_count?: number;
   retry_backoff_ms?: number;
+  /** REQ-032: opt-in retry of a timed-out attempt instead of hedge/fallback. */
+  retry_on_timeout?: boolean;
   degraded_latency_ms?: number;
   resells?: boolean;
   /** ISO 639-1 tags this provider can serve, or "*" for any language (REQ-128). */
@@ -182,6 +184,7 @@ export interface Config {
     timeout?: number;
     retry_count?: number;
     retry_backoff_ms?: number;
+    retry_on_timeout?: boolean;
   };
   corroboration: {
     max_iterations: number;

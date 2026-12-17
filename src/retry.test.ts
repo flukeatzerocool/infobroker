@@ -61,6 +61,16 @@ describe("retryWithBackoff per-provider config (REQ-032)", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
+  it("does not retry a timeout when retry_on_timeout is explicitly false", async () => {
+    const fn = vi.fn(async () => {
+      throw new TimeoutError("Provider timed out after 10ms");
+    });
+    await expect(
+      retryWithBackoff(fn, { retry_count: 2, retry_backoff_ms: 1, retry_on_timeout: false }),
+    ).rejects.toBeInstanceOf(TimeoutError);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
   it("retries a timeout when retry_on_timeout is enabled", async () => {
     const fn = vi.fn(async () => {
       throw new TimeoutError("Provider timed out after 10ms");

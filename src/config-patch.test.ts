@@ -87,6 +87,17 @@ describe("patchUserConfigLayer (REQ-040)", () => {
     expect(existsSync(userPath)).toBe(false);
   });
 
+  it("round-trips providers.<slug>.retry_on_timeout patches", async () => {
+    const mod = await loadModule();
+    mod.loadConfig();
+    mod.patchUserConfigLayer({ providers: { duckduckgo: { retry_on_timeout: true } } });
+    expect(JSON.parse(readFileSync(userPath, "utf-8")).providers.duckduckgo.retry_on_timeout).toBe(true);
+    expect(mod.reloadConfig().providers.duckduckgo.retry_on_timeout).toBe(true);
+    mod.patchUserConfigLayer({ providers: { duckduckgo: { retry_on_timeout: false } } });
+    expect(JSON.parse(readFileSync(userPath, "utf-8")).providers.duckduckgo.retry_on_timeout).toBe(false);
+    expect(mod.reloadConfig().providers.duckduckgo.retry_on_timeout).toBe(false);
+  });
+
   it("validates the merged configuration before writing", async () => {
     const mod = await loadModule();
     mod.loadConfig();

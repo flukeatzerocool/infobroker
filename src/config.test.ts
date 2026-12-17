@@ -90,6 +90,19 @@ describe("configuration overlay", () => {
     expect(cfg.providers.searxng.priority).toBe(50);
   });
 
+  it("applies defaults.retry_on_timeout to providers that omit it", async () => {
+    const base = {
+      ...BASE,
+      defaults: { timeout: 1000, retry_count: 2, retry_backoff_ms: 10, retry_on_timeout: false },
+    };
+    const cfg = await loadWithOverlay(base, { providers: { duckduckgo: { priority: 11 } } });
+    expect(cfg.providers.duckduckgo.retry_on_timeout).toBe(false);
+    const enabled = await loadWithOverlay(base, {
+      providers: { duckduckgo: { retry_on_timeout: true } },
+    });
+    expect(enabled.providers.duckduckgo.retry_on_timeout).toBe(true);
+  });
+
   it("binds the configured circuit jitter on reload (REQ-038a)", async () => {
     const dir = testTmpDir("ib-cfg-");
     const basePath = join(dir, "config.json");
@@ -869,6 +882,15 @@ describe("numeric config hardening (REQ-067, REQ-010)", () => {
       const field = path.split(".").pop()!;
       expect(() => validateConfig(configWith(path, NaN)), `branch ${path}`).toThrow(new RegExp(field));
     }
+  });
+
+  it("rejects non-boolean retry_on_timeout values", () => {
+    expect(() =>
+      validateConfig(configWith("providers.duckduckgo.retry_on_timeout", "yes"))
+    ).toThrow(/retry_on_timeout must be a boolean/);
+    expect(() =>
+      validateConfig(configWith("defaults.retry_on_timeout", 1))
+    ).toThrow(/defaults\.retry_on_timeout must be a boolean/);
   });
 
   it("rejects out-of-range and non-numeric retry fields", () => {

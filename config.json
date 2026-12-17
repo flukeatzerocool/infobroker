@@ -3,7 +3,8 @@
   "defaults": {
     "timeout": 12000,
     "retry_count": 2,
-    "retry_backoff_ms": 1000
+    "retry_backoff_ms": 1000,
+    "retry_on_timeout": false
   },
   "providers": {
     "duckduckgo": {

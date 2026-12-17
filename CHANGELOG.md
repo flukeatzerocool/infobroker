@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Provider configuration now exposes the `retry_on_timeout` opt-in (shipped
+  `defaults.retry_on_timeout: false`), validated as a boolean, inheritable via
+  defaults, and patchable per provider; old layers without the key load with the
+  default false. (REQ-032)
+
 - Citation and corroboration success paths now record provider success history
   alongside circuit reset, clearing failure streaks, appending to the bounded
   outcome window, raising success rate, and closing a half-open circuit.

@@ -2,6 +2,17 @@
 
 ## Active Decisions
 
+### D-189: Expose the Timeout-Retry Opt-In in Configuration (REQ-032; 2026-12-17)
+
+`retryWithBackoff` already accepted `retry_on_timeout`, but the shipped config
+never exposed it, so callers that passed a `ProviderConfig` could not opt into
+retrying a timed-out attempt. `ProviderConfig` and `defaults` now carry an
+optional boolean `retry_on_timeout`, validated as a boolean, copied from
+`defaults` only when a provider omits it, patchable on
+`providers.<slug>.retry_on_timeout`, and shipped as `false` so the default
+behavior still advances a timeout to hedge/fallback. Existing user layers
+without the key load unchanged and receive the shipped default.
+
 ### D-188: One Pre-Format Restore Backup and a Disk-Space Preflight (REQ-085; 2026-12-17)
 
 A v1-to-v2 migration took a pre-format backup and then let `startup` take a

@@ -34,6 +34,7 @@ const PROVIDER_CONFIG_KEYS = new Set<string>([
   "timeout",
   "retry_count",
   "retry_backoff_ms",
+  "retry_on_timeout",
   "degraded_latency_ms",
   "resells",
   "languages",
@@ -164,6 +165,9 @@ export function validateProviders(config: Config, errors: string[]): void {
     ) {
       errors.push(`Provider "${slug}": retry_backoff_ms must be a non-negative number no greater than ${MAX_RETRY_BACKOFF_MS}`);
     }
+    if (provider.retry_on_timeout !== undefined && typeof provider.retry_on_timeout !== "boolean") {
+      errors.push(`Provider "${slug}": retry_on_timeout must be a boolean`);
+    }
     if (provider.degraded_latency_ms !== undefined && (!isFiniteNumber(provider.degraded_latency_ms) || provider.degraded_latency_ms < 0)) {
       errors.push(`Provider "${slug}": degraded_latency_ms must be a non-negative number`);
     }
@@ -267,6 +271,9 @@ export function validateDefaults(config: Config, errors: string[]): void {
         (!isFiniteNumber(defaults.retry_backoff_ms) || defaults.retry_backoff_ms < 0 || defaults.retry_backoff_ms > MAX_RETRY_BACKOFF_MS)
       ) {
         errors.push(`defaults.retry_backoff_ms must be a non-negative number no greater than ${MAX_RETRY_BACKOFF_MS}`);
+      }
+      if (defaults.retry_on_timeout !== undefined && typeof defaults.retry_on_timeout !== "boolean") {
+        errors.push("defaults.retry_on_timeout must be a boolean");
       }
     }
   }
