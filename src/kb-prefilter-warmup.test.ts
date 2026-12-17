@@ -139,7 +139,7 @@ describe("KB background lexical prefilter warm-up (REQ-108, REQ-060a)", () => {
     expect(rank(second)).toEqual(rank(first));
   });
 
-  it("debounces warm-up after writes and rebuilds one current prefilter", async () => {
+  it("keeps the prefilter warm across writes without rebuilding below the stale threshold", async () => {
     const storage = join(root, "write-rebuild");
     seedCorpus(storage, 12, 6);
     initKb(makeConfig(storage));
@@ -147,21 +147,23 @@ describe("KB background lexical prefilter warm-up (REQ-108, REQ-060a)", () => {
     expect(prefilterWarmupStateForTests().ready).toBe(true);
 
     const pageSpy = vi.spyOn(SqliteStore.prototype, "chunkPrefilterPage");
+    const scopeSpy = vi.spyOn(SqliteStore.prototype, "iterateChunksByScope");
+    const byIdsSpy = vi.spyOn(SqliteStore.prototype, "iterateChunksByIdsInScope");
     kbIngest("alpha beta freshly ingested document", "fresh one", "https://example.com/fresh-1", "test");
     kbIngest("alpha beta second freshly ingested document", "fresh two", "https://example.com/fresh-2", "test");
     const during = prefilterWarmupStateForTests();
-    expect(during.ready).toBe(false);
-    expect(during.scheduled).toBe(true);
+    expect(during.ready).toBe(true);
+    expect(during.scheduled).toBe(false);
     expect(pageSpy).not.toHaveBeenCalled();
+    expect(during.size).toBe(kbStats().chunk_count);
 
-    await prefilterWarmupIdle();
-    const rebuilt = prefilterWarmupStateForTests();
-    expect(rebuilt.ready).toBe(true);
-    expect(rebuilt.size).toBe(kbStats().chunk_count);
-    expect(pageSpy).toHaveBeenCalled();
     const results = kbSearch("alpha beta", 10);
+    expect(byIdsSpy).toHaveBeenCalled();
+    expect(scopeSpy).not.toHaveBeenCalled();
     expect(results.length).toBeGreaterThan(0);
     expect(results.map((row) => row.source_url)).toContain("https://example.com/fresh-1");
+    await prefilterWarmupIdle();
+    expect(prefilterWarmupStateForTests().size).toBe(kbStats().chunk_count);
   });
 
   it("discards an in-flight build when the store generation changes", async () => {

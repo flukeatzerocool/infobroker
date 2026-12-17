@@ -125,6 +125,7 @@ function resetAutoIndexQueue(): void {
 export function stopKbMaintenance(): void {
   stopPrefilterWarmup(true);
   prefilter = null;
+  prefilterAddedSinceBuild = 0;
   if (maintenanceTimer) {
     clearInterval(maintenanceTimer);
     maintenanceTimer = null;
@@ -135,15 +136,19 @@ let resolvedKey: ResolvedKey | null = null;
 let lockError: { code: string; message: string; remediation: string } | null = null;
 /**
  * In-memory, capacity-bounded candidate filter for lexical search (REQ-108).
- * Warm-up builds it in a debounced background pass from stored embeddings and
- * discards it on any write or model change; never persisted, so encrypted
- * stores get the same behavior.
+ * Warm-up builds it in a debounced background pass from stored embeddings;
+ * normal KB writes add new chunk signatures incrementally so the filter stays
+ * warm, while a debounced background rebuild compacts stale ids. Never
+ * persisted, so encrypted stores get the same behavior.
  */
 let prefilter: KbPrefilter | null = null;
 let prefilterWarmupTimer: ReturnType<typeof setTimeout> | null = null;
 let prefilterWarmupSeq = 0;
 let prefilterWarmupInFlight = 0;
 let prefilterWarmupWaiters: Array<() => void> = [];
+let prefilterAddedSinceBuild = 0;
+const PREFILTER_COMPACT_MIN_STALE = 64;
+const PREFILTER_COMPACT_RATIO = 0.2;
 const CONFIG_ERROR_CODE = "config_error";
 const TRUNC_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -235,7 +240,10 @@ async function runPrefilterWarmup(seq: number, epoch: number, store: SqliteStore
       isStale,
       yieldControl: () => new Promise<void>((resolve) => setImmediate(resolve)),
     });
-    if (built !== null && !isStale()) prefilter = built;
+    if (built !== null && !isStale()) {
+      prefilter = built;
+      prefilterAddedSinceBuild = 0;
+    }
   } catch {
     // A failed warm-up leaves the prefilter unassigned; sqliteSearch keeps
     // using the full-scan fallback, which returns identical results.
@@ -267,8 +275,36 @@ function schedulePrefilterWarmup(): void {
 
 function invalidatePrefilter(): void {
   prefilter = null;
+  prefilterAddedSinceBuild = 0;
   stopPrefilterWarmup(false);
   schedulePrefilterWarmup();
+}
+
+/**
+ * Keep an existing lexical prefilter current across a normal KB write: add the
+ * new chunk signatures immediately (stale removed ids are harmless false
+ * positives), and schedule a debounced background rebuild to compact stale
+ * slots once the addition ratio approaches the configured thresholds. Never
+ * drops the live filter while rebuilding.
+ */
+function updatePrefilterForChunks(chunks: readonly KbChunk[]): void {
+  if (chunks.length === 0 || !lexicalPrefilterEligible()) return;
+  if (prefilter === null) {
+    schedulePrefilterWarmup();
+    return;
+  }
+  for (const chunk of chunks) {
+    prefilter.add({ id: chunk.id, embedding: chunk.embedding });
+    if (prefilter.isDisabled) break;
+  }
+  prefilterAddedSinceBuild += chunks.length;
+  const threshold = Math.max(
+    PREFILTER_COMPACT_MIN_STALE,
+    Math.floor(prefilter.size * PREFILTER_COMPACT_RATIO),
+  );
+  if (prefilter.isDisabled || prefilterAddedSinceBuild >= threshold) {
+    schedulePrefilterWarmup();
+  }
 }
 
 function ensurePrefilterWarmupScheduled(): void {
@@ -553,6 +589,7 @@ export interface KbInitOverrides {
 export function initKb(config: KbConfig, overrides: KbInitOverrides = {}): void {
   stopPrefilterWarmup(true);
   prefilter = null;
+  prefilterAddedSinceBuild = 0;
   resetAutoIndexQueue();
   const raw = resolvePath(config.storage_path);
   const previousPath = storagePath;
@@ -1144,11 +1181,10 @@ function sqliteIngest(
   const resolvedUrl = staged.chunks[0]?.source_url ?? sourceUrl;
   if (sourceUrl) {
     sqliteStore.replaceChunks(resolvedUrl, staged.chunks, undefined, staged.delta);
-    invalidatePrefilter();
   } else {
     sqliteStore.insertChunks(staged.chunks, undefined, staged.delta);
-    invalidatePrefilter();
   }
+  updatePrefilterForChunks(staged.chunks);
   if (staged.candidateModel && staged.candidateModel !== activeModel) {
     activeModel = staged.candidateModel;
   }
@@ -1797,6 +1833,7 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
       if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
       let groupChanged = false;
       let groupCount = 0;
+      const changedChunks: KbChunk[] = [];
       sqliteStore!.withWriteTransaction(() => {
         const workingMeta = cloneMeta(sqliteStore!.meta());
         let elapsed = 0;
@@ -1835,6 +1872,7 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
               }
               if (activeModel.requiresFit) modelBasisReady = true;
               totalChunks += staged.chunks.length;
+              changedChunks.push(...staged.chunks);
               groupChanged = true;
             }
           } catch {
@@ -1851,7 +1889,7 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
           groupCount++;
         }
       });
-      if (groupChanged) invalidatePrefilter();
+      if (groupChanged) updatePrefilterForChunks(changedChunks);
       await new Promise<void>((resolve) => setImmediate(resolve));
       if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
     }

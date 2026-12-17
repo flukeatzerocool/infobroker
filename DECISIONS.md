@@ -2,6 +2,17 @@
 
 ## Active Decisions
 
+### D-181: Keep the Lexical Prefilter Warm Across Writes (REQ-108, REQ-060a; 2026-12-17)
+
+Normal KB writes now add new chunk signatures to the live lexical prefilter
+immediately (stale removed ids remain harmless false positives; the candidate
+filter is a sound superset). A debounced background rebuild compacts stale
+slots when additions reach max(64, 20% of the current size) or the filter hits
+its capacity cap; the old filter stays usable while the replacement builds and
+is swapped only when the build completes without a generation change. Hard
+resets remain for model changes, delete-all, encryption transitions, and
+maintenance removals; the filter is never persisted (D-068).
+
 ### D-180: Auto-Index No-Ops, Coalescing, and WAL Auto-Checkpoint (REQ-064, REQ-108; 2026-12-17)
 
 A repeated auto-index result for the same source and scope is now compared

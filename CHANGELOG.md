@@ -2,6 +2,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- The lexical prefilter now stays warm across ordinary KB writes: new chunk
+  signatures are added incrementally, stale removed ids are tolerated as
+  harmless false positives, and a debounced background rebuild compacts them
+  once additions reach the stale threshold or capacity cap while the live
+  filter continues serving searches. (REQ-108, REQ-060a)
+
 - Auto-indexing now skips unchanged stored content and coalesces identical
   pending jobs by URL/scope, and the per-job synchronous WAL-truncate flush is
   removed from the drain so SQLite auto-checkpointing and C4 delta compaction
