@@ -2,6 +2,19 @@
 
 ## Active Decisions
 
+### D-194: Adopt the Benchmarked 16 MiB SQLite Cache Default (REQ-060a, REQ-108; D-177 follow-up, 2026-12-17)
+
+Re-ran the benchmark harness on fresh VACUUM INTO plaintext snapshots of the
+live 64,035-chunk store (first 8 fixture queries, 10 iterations, 3 runs per
+mode). Baseline median warm mean p50 was 161.657 ms with median peak RSS
+448,552,960 bytes. `cache_size=-16384` (16 MiB) measured 152.791 ms (-5.48%,
+meeting the >=5% threshold) with median peak RSS 457,519,104 bytes (+8.96 MB,
+inside the +16 MiB allowance), so `openWritable` now applies `PRAGMA
+cache_size = -16384` before any injected benchmark override. `cache_size=-32768`
+measured 152.849 ms (-5.45%) with +28.95 MB RSS, above the allowance, and was
+not adopted. Raw runs are retained in the local increment record under
+`cache-bench/`.
+
 ### D-193: Overlap and Bound Fetch Date Detection (REQ-021c; 2026-12-17)
 
 `fetch_page` used to wait for the renderer fetch and only then run date

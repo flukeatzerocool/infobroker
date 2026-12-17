@@ -404,6 +404,10 @@ export class SqliteStore implements KbStore {
     this.db.exec(`PRAGMA journal_mode = ${this.opts.journalMode ?? "WAL"}`);
     this.db.exec("PRAGMA busy_timeout = 5000");
     this.db.exec("PRAGMA secure_delete = ON");
+    // Benchmark-adopted default (D-194): 16 MiB page cache improves warm p50
+    // by 5.48% with a 8.6 MiB RSS increase, inside the 16 MiB allowance. The
+    // internal benchmark override below still wins.
+    this.db.exec("PRAGMA cache_size = -16384");
     const pragmas = this.opts.pragmas;
     if (pragmas?.cacheSizeKib !== undefined && Number.isFinite(pragmas.cacheSizeKib)) {
       const raw = Math.trunc(pragmas.cacheSizeKib);

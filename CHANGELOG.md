@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Adopted the measured 16 MiB SQLite page cache default (`cache_size=-16384`)
+  after three-run benchmarks showed warm mean p50 improving 5.48% with RSS
+  within the 16 MiB allowance; benchmark pragma overrides still win.
+  (REQ-060a, REQ-108)
+
 - `fetch_page` now starts date detection concurrently with the renderer fetch,
   runs the header HEAD and metadata GET concurrently under the shared 5-second
   signal, caps the metadata read at 200 KB, and cancels date detection on fetch

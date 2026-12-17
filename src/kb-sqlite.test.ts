@@ -1429,6 +1429,32 @@ describe("store format marker and classification (REQ-085, REQ-108)", () => {
     return header.readUInt32BE(60);
   }
 
+  it("applies the benchmarked 16 MiB cache default while honoring pragma overrides (D-177 follow-up)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-cache-default-"));
+    try {
+      const store = new SqliteStore(dir);
+      store.init();
+      try {
+        const db = (store as unknown as { db: DatabaseSync }).db;
+        const row = db.prepare("PRAGMA cache_size").get() as Record<string, unknown>;
+        expect(Number(row["cache_size"] ?? Object.values(row)[0])).toBe(-16384);
+      } finally {
+        store.close();
+      }
+      const override = new SqliteStore(dir, { pragmas: { cacheSizeKib: 32000 } });
+      override.init();
+      try {
+        const db = (override as unknown as { db: DatabaseSync }).db;
+        const row = db.prepare("PRAGMA cache_size").get() as Record<string, unknown>;
+        expect(Number(row["cache_size"] ?? Object.values(row)[0])).toBe(-32000);
+      } finally {
+        override.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
   it("classifies a missing and a zero-byte file as new", () => {
     const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-probe-new-"));
     try {
