@@ -1986,8 +1986,10 @@ CREATE TABLE IF NOT EXISTS source_chunks (
       }
     }
     if (after) {
-      conditions.push("(ingested_at > ? OR (ingested_at = ? AND rowid > ?))");
-      params.push(after.ingestedAt, after.ingestedAt, after.rowid);
+      // Row-value comparison uses the (ingested_at, rowid) index directly,
+      // avoiding a repeated table scan for every async search page.
+      conditions.push("(ingested_at, rowid) > (?, ?)");
+      params.push(after.ingestedAt, after.rowid);
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
     const stmt = this.db.prepare(
@@ -1999,7 +2001,7 @@ CREATE TABLE IF NOT EXISTS source_chunks (
     // Keep the heap bounded under the 64 MiB ceiling even when a few rows carry
     // large chunk payloads: typical small rows still fill a 256-row page, while
     // oversized rows stop the page at a ~2 MiB payload budget.
-    const SEARCH_PAGE_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
+    const SEARCH_PAGE_MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
     const rows: SearchChunkPage["rows"] = [];
     let lastIngested = 0;
     let lastRowid = 0;
