@@ -204,7 +204,7 @@ route to Infobroker first, falling back to built-ins only on error.
 
 ---
 
-REQ IDs use block reservations: 001–004, 073, 079, 133, 141 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026k`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113, 146 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
+REQ IDs use block reservations: 001–004, 073, 079, 133, 141 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026k`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113, 142, 146 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
 
 **Out of scope.** §4 defines functional requirements and tool contracts. Output format catalogs, file format specifications, and code-level interfaces are defined in `src/types.ts`. Worked examples and tutorials belong in the README.
 
@@ -749,6 +749,9 @@ WHEN a release advances the configuration schema, the server SHALL detect entrie
 
 **REQ-146 — User-Configuration Migration Preview and Ordering**
 The `reload_config` tool SHALL accept optional dry-run and migrate booleans, and SHALL reject a dry run that supplies neither migration nor a patch before any write. A dry run SHALL validate and report planned user-layer changes, per-path before and after values, the layer path, validation status, and that no backup was taken, without writing, reloading, or mutating provider state. WHEN a migration or patch is applied, the tool SHALL validate the merged configuration and run provider activation preflight before taking one backup of the exact bytes read and writing once; a failure SHALL restore the previous bytes and active configuration. _Check:_ G1.
+
+**REQ-142 — User Override Shadow Diagnostics**
+The server SHALL retain a baseline of the shipped configuration defaults keyed by the resolved settings path, storing only hashes and enforcing owner-only permissions. WHEN an update changes a shipped default, the server SHALL report the changed path, a bounded redacted summary, and whether a user-layer override masks it; the report SHALL live only for the process and the next load SHALL be quiet. State health SHALL cap reported changes and emit a bounded notice naming masked paths and remediation, and the baseline record SHALL survive an update without storing raw values. _Check:_ G1.
 
 **REQ-111 — State health and migration notice**
 `inspect_providers` action `spec` SHALL report a state-health record covering user-configuration drift, pending configuration migrations, knowledge-base backend capabilities and storage format, and update-check status. WHEN actionable user-state drift exists, every successful tool response SHALL include a top-level `notices` array naming each condition and its remediation; the field SHALL be omitted when no notice exists and SHALL NOT alter existing response fields. The server SHALL emit the same notice through its startup diagnostics and MCP initialization instructions. State health SHALL be computed from local state without waiting on network access and SHALL NOT expose secrets or user content. _Check:_ G1.
@@ -1338,6 +1341,7 @@ verdict is preserved (REQ-026f).
 - Update preservation: apply updated shipped defaults over an existing user layer, knowledge base store, and quota file → verify all user-owned state is retained and the server operates without reconfiguration
 - User config migration: supply a user configuration layer behind the shipped schema version → verify drift is reported and the layer is left unmodified; run the opt-in migrate operation → verify a recoverable backup is written, the layer is updated atomically, and unrecognized entries are retained (REQ-105)
 - Config migration preview and ordering: preview a migration or patch with `dry_run` → verify changes, per-path before/after values, path, validation status, and no backup are reported with bytes and active providers unchanged; apply a patch or migration that fails validation or activation preflight → verify the file is unchanged and the previous configuration stays active (REQ-146)
+- Override shadow diagnostics: simulate an update that changes a scalar and an array shipped default while the user layer overrides both → verify masked changes and a bounded `config_override_shadowed` notice are reported, the baseline stores hashes only at owner-only permissions, and the next unchanged load is quiet; a clean layer adopts the new default with no shadow notice (REQ-142)
 
 ### 9.3 G2 — Live Smoke Tests (Optional)
 
@@ -1559,6 +1563,7 @@ verdict is preserved (REQ-026f).
 | REQ-112 | Update Availability Check | 4.10 | G1 |
 | REQ-113 | Startup with an Invalid User Layer | 4.10 | G1 |
 | REQ-146 | User-Configuration Migration Preview and Ordering | 4.10 | G1 |
+| REQ-142 | User Override Shadow Diagnostics | 4.10 | G1 |
 | REQ-091 | Registry-Published Distribution | 4.10 | G1, G3 |
 | REQ-096 | Security Model Completeness | 4.11 | G3 |
 | REQ-097 | Content Policy | 4.11 | G0, G1 |
@@ -2072,7 +2077,7 @@ the table.
 | 2 | Provider Intelligence | `inspect_providers` | REQ-010, REQ-011, REQ-013, REQ-014, REQ-015, REQ-129, REQ-024, REQ-024a, REQ-024b, REQ-024c, REQ-070, REQ-071, REQ-104, REQ-111b | G0, G1, G3 |
 | 3 | Corroboration & Analysis | `verify_claims` | REQ-026, REQ-026a, REQ-026b, REQ-026c, REQ-026d, REQ-026e, REQ-026f, REQ-026g, REQ-026h, REQ-026i, REQ-026j, REQ-026k, REQ-123, REQ-020f, REQ-127, REQ-088, REQ-132 | G0, G1, G3 |
 | 4 | Knowledge Base | `manage_kb` | REQ-060, REQ-060a, REQ-060b, REQ-060c, REQ-060d, REQ-060e, REQ-060f, REQ-060g, REQ-060h, REQ-060i, REQ-064, REQ-065, REQ-066, REQ-067, REQ-072, REQ-074, REQ-075, REQ-076, REQ-076a, REQ-076b, REQ-082, REQ-083, REQ-084, REQ-085, REQ-086, REQ-087, REQ-103, REQ-108, REQ-109, REQ-110 | G0, G1 |
-| 5 | State, Resilience & Operations | `reload_config` | REQ-030, REQ-031, REQ-031a, REQ-031b, REQ-032, REQ-033, REQ-034, REQ-035, REQ-036, REQ-037, REQ-040, REQ-042, REQ-043, REQ-081, REQ-091, REQ-105, REQ-111, REQ-111a, REQ-112, REQ-113, REQ-146 | G1, G3 |
+| 5 | State, Resilience & Operations | `reload_config` | REQ-030, REQ-031, REQ-031a, REQ-031b, REQ-032, REQ-033, REQ-034, REQ-035, REQ-036, REQ-037, REQ-040, REQ-042, REQ-043, REQ-081, REQ-091, REQ-105, REQ-111, REQ-111a, REQ-112, REQ-113, REQ-142, REQ-146 | G1, G3 |
 | 6 | Tool Surface & Contracts | (all 7 tools) | REQ-001, REQ-002, REQ-079, REQ-141, REQ-089, REQ-090, REQ-092, REQ-106 | G0, G1, G3 |
 | 7 | Dissemination & Report Contract | (no tools) | REQ-114, REQ-115, REQ-116, REQ-117, REQ-118, REQ-119, REQ-120, REQ-120a, REQ-125, REQ-126, REQ-134 | G1, G3 |
 | 8 | Spec Governance | (no tools) | REQ-055, REQ-077, REQ-078, REQ-080 | G3 |

@@ -47,6 +47,7 @@ export function makeIsolatedConfig(base: NodeJS.ProcessEnv = process.env): Isola
     TMPDIR: childTmp,
     INFOBROKER_CONFIG: configPath,
     INFOBROKER_CONFIG_LOCAL: join(root, "config.local.json"),
+    INFOBROKER_STATE_DIR: join(root, "state"),
   };
   // A spawned server or gate is its own process, not a vitest worker: leaving
   // these set would send its temp roots into this run's root instead of the

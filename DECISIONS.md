@@ -2,6 +2,19 @@
 
 ## Active Decisions
 
+### D-198: Keep the Shipped-Default Baseline Outside the Repository as Hashes (REQ-142; 2026-12-17)
+
+To tell a changed shipped default apart from a local override without storing
+raw values, the server records per-leaf SHA-256 hashes of the shipped
+`config.json` in `config-baselines.json` under the resolved state directory
+(`INFOBROKER_STATE_DIR` override; platform defaults otherwise), keyed by the
+resolved config path, capped at five entries, and written atomically at 0600.
+Only a changed shipped config surfaces paths and masked status for the current
+process; the current hashes are written after the in-memory report so the next
+start is quiet, and a baseline read/write failure is stderr-only and never
+fails a load. The state-health notice is informational and bounded, and drift
+notices merge into one summary when five slots would otherwise drop it.
+
 ### D-197: Preview Configuration Updates and Validate Before One Write (REQ-146; 2026-12-17)
 
 User-layer migrations and patches now share one planner that reads the fresh

@@ -249,4 +249,13 @@ describeLinux("simulated update preservation (REQ-043)", () => {
     expect(resolve(post.cfg.kb!.storage_path).startsWith(world.install + "/")).toBe(false);
     expect(post.quota.getQuotaStatePath().startsWith(world.install + "/")).toBe(false);
   });
+
+  it("7. preserves the shipped-default baseline record across the update", () => {
+    expect(existsSync(join(world.install, "config-baselines.json"))).toBe(false);
+    const stateDir = process.env["INFOBROKER_STATE_DIR"];
+    expect(stateDir).toBeTruthy();
+    expect(existsSync(join(stateDir!, "config-baselines.json"))).toBe(true);
+    const changes = post.config.getShippedConfigChanges();
+    expect(changes.changedPaths).toContain("output.max_chars");
+  });
 });

@@ -2,6 +2,10 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Added owner-only hash-only shipped-config baselines and masked-override
+  diagnostics: state health reports changed shipped defaults hidden by user
+  overrides and emits a bounded `config_override_shadowed` notice. (REQ-142)
+
 - `reload_config` now supports a read-only `dry_run` preview of user-layer
   migrations and patches, and validates the merged configuration and provider
   activation before taking one backup and writing once; failure restores the

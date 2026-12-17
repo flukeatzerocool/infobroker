@@ -205,3 +205,43 @@ describe("cooldown notices (REQ-111a)", () => {
     expect(codes.indexOf("config_migration_pending")).toBeLessThan(codes.indexOf("provider_cooldown"));
   });
 });
+
+describe("override shadow notices (REQ-142)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "ib-shadow-"));
+    process.env["INFOBROKER_STATE_DIR"] = join(dir, "state");
+    const base = JSON.parse(JSON.stringify(BASE));
+    writeFileSync(join(dir, "config.json"), JSON.stringify(base));
+    writeFileSync(join(dir, "config.local.json"), JSON.stringify({ output: { max_chars: 40000 } }));
+    process.env["INFOBROKER_CONFIG"] = join(dir, "config.json");
+    process.env["INFOBROKER_CONFIG_LOCAL"] = join(dir, "config.local.json");
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    delete process.env["INFOBROKER_CONFIG"];
+    delete process.env["INFOBROKER_CONFIG_LOCAL"];
+    delete process.env["INFOBROKER_STATE_DIR"];
+    vi.resetModules();
+  });
+
+  it("reports masked changes in state health and keeps the shadow notice when drift would fill the cap", async () => {
+    vi.resetModules();
+    let config = await import("./config.js");
+    config.loadConfig();
+    // Simulate an update changing a scalar and array shipped default.
+    const updated = JSON.parse(JSON.stringify(BASE));
+    updated.output.max_chars = 60000;
+    updated.providers.duckduckgo.languages = ["en", "de"];
+    writeFileSync(join(dir, "config.json"), JSON.stringify(updated));
+    vi.resetModules();
+    config = await import("./config.js");
+    config.loadConfig();
+    const health = await import("./state-health.js");
+    const healthState = health.computeStateHealth();
+    expect(healthState.config.shipped_changes.map((e) => e.path)).toContain("output.max_chars");
+    expect(healthState.config.shipped_changes.find((e) => e.path === "output.max_chars")?.masked).toBe(true);
+    const codes = health.collectNotices().map((n) => n.code);
+    expect(codes).toContain("config_override_shadowed");
+  });
+});

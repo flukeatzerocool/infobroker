@@ -221,6 +221,7 @@ has no non-whitespace diff, the pipeline fails (spec→README binding).
 | `INFOBROKER_<PROVIDER>_API_KEY` | API key for keyed providers |
 | `INFOBROKER_<PROVIDER>_URL` | URL for self-hosted providers (SearXNG) or an alternate renderer endpoint (`INFOBROKER_JINA_URL`) |
 | `INFOBROKER_PLANS_DIR` | Increment record store (default: `.opencode/plans`, git-ignored); a relative value resolves against the repository root |
+| `INFOBROKER_STATE_DIR` | State directory for the shipped-default baseline record (`config-baselines.json`); platform default under XDG state/Application Support/AppData |
 
 ## Spec Authoring
 

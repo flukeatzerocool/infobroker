@@ -3,7 +3,7 @@
 // computed from already-loaded local state; the only network-dependent input is
 // the cached update-check result, which never blocks a response.
 import { homedir } from "node:os";
-import { getConfig, getStartupConfigIssue, getUserConfigDrift, type StartupConfigIssue } from "./config.js";
+import { getConfig, getStartupConfigIssue, getUserConfigDrift, getShippedConfigChanges, type StartupConfigIssue } from "./config.js";
 import type { ConfigDrift } from "./config-migrations.js";
 import {
   getKbEncryptionState,
@@ -22,6 +22,8 @@ export interface StateHealth {
     drift: ConfigDrift | null;
     startup_error: StartupConfigIssue | null;
     auto_migrate_config: boolean;
+    shipped_changes: Array<{ path: string; current_summary: string; masked: boolean }>;
+    shipped_changes_truncated: boolean;
   };
   kb: {
     configured: boolean;
@@ -52,10 +54,11 @@ function summarize(items: string[], limit = 3): string {
 }
 
 function collect(bound: number): ToolNotice[] {
-  const notices: ToolNotice[] = [];
+  const actionNotices: ToolNotice[] = [];
+  const driftNotices: ToolNotice[] = [];
   const issue = getStartupConfigIssue();
   if (issue) {
-    notices.push({
+    actionNotices.push({
       code: "config_invalid_startup",
       severity: "action_required",
       message: `Running on shipped defaults: ${scrub(issue.message)}`,
@@ -69,7 +72,7 @@ function collect(bound: number): ToolNotice[] {
       const pieces: string[] = [];
       if (drift.outdatedVersion) pieces.push(`schema v${drift.declaredVersion} → v${drift.currentVersion}`);
       if (drift.renames.length > 0) pieces.push(summarize(drift.renames.map((r) => `${r.from} → ${r.to}`)));
-      notices.push({
+      driftNotices.push({
         code: "config_migration_pending",
         severity: "action_required",
         message: `User config migration pending: ${pieces.join("; ")}.`,
@@ -78,7 +81,7 @@ function collect(bound: number): ToolNotice[] {
       });
     }
     if (drift.deprecated.length > 0) {
-      notices.push({
+      driftNotices.push({
         code: "config_key_deprecated",
         severity: "action_required",
         message: `Deprecated user config key: ${summarize(drift.deprecated.map((d) => `${d.path} → ${d.replacement}`))}.`,
@@ -88,7 +91,7 @@ function collect(bound: number): ToolNotice[] {
     if (drift.removals.length > 0) {
       // One notice per obsolete key: dropping the key needs operator action,
       // so this is action_required rather than an informational duplicate.
-      notices.push({
+      driftNotices.push({
         code: "config_key_removed",
         severity: "action_required",
         message: `Obsolete user config key: ${summarize(drift.removals.map((r) => r.path))}.`,
@@ -97,7 +100,7 @@ function collect(bound: number): ToolNotice[] {
       });
     }
     if (drift.unrecognized.length > 0) {
-      notices.push({
+      driftNotices.push({
         code: "config_key_unrecognized",
         severity: "action_required",
         message: `Unrecognized user config key(s): ${summarize(drift.unrecognized, 5)}.`,
@@ -106,9 +109,40 @@ function collect(bound: number): ToolNotice[] {
     }
   }
 
+  const shipped = getShippedConfigChanges();
+  const shadowNotice: ToolNotice | null =
+    shipped.maskedChanges.length > 0
+      ? {
+          code: "config_override_shadowed",
+          severity: "info",
+          message: `User overrides mask changed shipped defaults: ${summarize(shipped.maskedChanges, 3)}.`,
+          remediation:
+            "Review the overridden keys in config.local.json; an override hides a changed shipped default until you update or remove it.",
+        }
+      : null;
+
+  // REQ-111/REQ-142: keep a slot for the shadow notice. When config notices
+  // would fill the cap, merge the existing drift notices into one summary.
+  if (shadowNotice && actionNotices.length + driftNotices.length + 1 > MAX_NOTICES && driftNotices.length > 1) {
+    driftNotices.length = 0;
+    const pieces: string[] = [];
+    if (drift?.outdatedVersion) pieces.push(`schema v${drift.declaredVersion} → v${drift.currentVersion}`);
+    if (drift && drift.renames.length > 0) pieces.push(summarize(drift.renames.map((r) => `${r.from} → ${r.to}`)));
+    if (drift && drift.deprecated.length > 0) pieces.push(summarize(drift.deprecated.map((d) => d.path)));
+    if (drift && drift.removals.length > 0) pieces.push(summarize(drift.removals.map((r) => r.path)));
+    if (drift && drift.unrecognized.length > 0) pieces.push(summarize(drift.unrecognized, 5));
+    driftNotices.push({
+      code: "config_drift_summary",
+      severity: "action_required",
+      message: `User config drift: ${pieces.join("; ")}.`,
+      remediation: "Review config.local.json, then run infobroker_reload_config with migrate: true.",
+    });
+  }
+
+  const infoNotices: ToolNotice[] = [];
   const update = getUpdateState();
   if (update.status === "available" && update.latest_version) {
-    notices.push({
+    infoNotices.push({
       code: "update_available",
       severity: "info",
       message: `Infobroker ${update.latest_version} is available (running ${update.current_version}).`,
@@ -118,9 +152,10 @@ function collect(bound: number): ToolNotice[] {
 
   // REQ-111a: cooldowns are informational and follow action-required notices,
   // so a config problem is never crowded out by a transient provider hold-off.
+  const cooldownNotices: ToolNotice[] = [];
   for (const cooling of activeCooldowns().slice(0, 2)) {
     const seconds = Math.ceil(cooling.remaining_ms / 1000);
-    notices.push({
+    cooldownNotices.push({
       code: "provider_cooldown",
       severity: "info",
       message: `${cooling.provider} is cooling down for ${seconds}s.`,
@@ -130,6 +165,15 @@ function collect(bound: number): ToolNotice[] {
     });
   }
 
+  // Ordering: startup/config action-required, drift/path notices,
+  // config_override_shadowed, then update/cooldown info.
+  const notices: ToolNotice[] = [
+    ...actionNotices,
+    ...driftNotices,
+    ...(shadowNotice ? [shadowNotice] : []),
+    ...infoNotices,
+    ...cooldownNotices,
+  ];
   return notices.slice(0, bound);
 }
 
@@ -151,6 +195,12 @@ export function computeStateHealth(): StateHealth {
       drift: getUserConfigDrift(),
       startup_error: getStartupConfigIssue(),
       auto_migrate_config: config.state?.auto_migrate_config === true,
+      shipped_changes: getShippedConfigChanges().entries.slice(0, 20).map((entry) => ({
+        path: scrub(entry.path),
+        current_summary: scrub(entry.current_summary),
+        masked: entry.masked,
+      })),
+      shipped_changes_truncated: getShippedConfigChanges().entries.length > 20,
     },
     kb: {
       configured,

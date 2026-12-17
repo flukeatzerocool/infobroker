@@ -14,6 +14,7 @@ import { hasUsableKeyForEnv, poolKeysForEnv } from "./key-pool.js";
 import { configureCircuit } from "./cooldown.js";
 import { DEFAULT_CIRCUIT_POLICY } from "./circuit-policy.js";
 import { isPlainObject, validateConfig } from "./config-validation.js";
+import { observeShippedConfig, type ShippedConfigChanges } from "./config-diagnostics.js";
 
 export { validateConfig };
 
@@ -40,6 +41,7 @@ export interface StartupMigration {
 
 let startupConfigIssue: StartupConfigIssue | null = null;
 let startupMigration: StartupMigration | null = null;
+let shippedConfigChanges: ShippedConfigChanges = { changedPaths: [], maskedChanges: [], entries: [] };
 
 export function getStartupConfigIssue(): StartupConfigIssue | null {
   return startupConfigIssue;
@@ -47,6 +49,11 @@ export function getStartupConfigIssue(): StartupConfigIssue | null {
 
 export function getStartupMigration(): StartupMigration | null {
   return startupMigration;
+}
+
+/** REQ-142: shipped-default changes observed at the last effective load. */
+export function getShippedConfigChanges(): ShippedConfigChanges {
+  return shippedConfigChanges;
 }
 
 function packageRoot(): string {
@@ -155,6 +162,21 @@ function loadConfigFromDisk(recoverUserLayer = false): Config {
     }
   }
   userConfigLayer = isPlainObject(rawUser) ? rawUser : null;
+
+  // REQ-142: compare the raw shipped defaults against the stored baseline and
+  // report changed leaves masked by user overrides. Non-fatal.
+  try {
+    shippedConfigChanges = observeShippedConfig(
+      base,
+      userConfigLayer,
+      getConfigPath()
+    );
+  } catch (e) {
+    console.error(
+      `[infobroker] shipped-config baseline check failed: ${e instanceof Error ? e.message : String(e)}`
+    );
+    shippedConfigChanges = { changedPaths: [], maskedChanges: [], entries: [] };
+  }
 
   // REQ-105: apply registered migrations at startup only when the user opted
   // in. Apply in memory first and write only after the merged result validates,
