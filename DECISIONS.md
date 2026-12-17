@@ -2,6 +2,17 @@
 
 ## Active Decisions
 
+### D-187: Flush the Migrated Format Marker for Downgrade Refusal (REQ-085; 2026-12-17)
+
+A v1-to-v2 migration committed `PRAGMA user_version = 2` inside the SQLite
+transaction while WAL mode was active, so the raw main-file header could still
+read marker 0 until a later checkpoint; an older build's header-only probe
+could then misread the store as v1 instead of refusing it untouched. The
+migration now runs a bounded `PRAGMA wal_checkpoint(TRUNCATE)` with short
+retries after the commit and appends an event if another connection keeps the
+checkpoint busy. The existing close/startup flush remains the fallback, and the
+frozen format marker stays v2.
+
 ### D-186: Measure-Led Search CPU Follow-Up (REQ-103, REQ-108; 2026-12-17)
 
 The post-C3–C5 benchmark (D-177) put the deployed-store copy at 1,586 ms cold

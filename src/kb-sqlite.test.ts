@@ -1,6 +1,6 @@
 // @implements REQ-108 REQ-060a REQ-060b REQ-060c REQ-060d REQ-060e REQ-060f REQ-072 REQ-087 REQ-086
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { mkdtempSync, rmSync, existsSync, writeFileSync, readdirSync, readFileSync, openSync, readSync, closeSync, statSync, mkdirSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, writeFileSync, readdirSync, readFileSync, openSync, readSync, writeSync, closeSync, statSync, mkdirSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -426,6 +426,45 @@ describe("format v2 migration (REQ-108, REQ-085)", () => {
         restored.close();
       } finally {
         rmSync(restoreDir, { recursive: true, force: true });
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("flushes the migrated format marker into the main header while the connection stays open in WAL mode", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-migrate-header-"));
+    try {
+      createV1Store(dir, [{ ...fixtureChunk("header-a", "header alpha"), embedding: [1, 0, 0] }]);
+      const store = new SqliteStore(dir, { journalMode: "WAL" });
+      store.init();
+      try {
+        const path = join(dir, "vector-store.sqlite");
+        expect(readUserVersionAt(path)).toBe(SQLITE_FORMAT_VERSION);
+        expect(store.events().some((event) => event.startsWith("Store format migrated from v1 to 2"))).toBe(true);
+        // A copy carrying a newer header marker is refused by an old-style
+        // header-only probe without modification.
+        const copyDir = mkdtempSync(join(tmpdir(), "infobroker-kb-migrate-header-copy-"));
+        try {
+          const copy = join(copyDir, "vector-store.sqlite");
+          writeFileSync(copy, readFileSync(path));
+          const fd = openSync(copy, "r+");
+          try {
+            const marker = Buffer.alloc(4);
+            marker.writeUInt32BE(SQLITE_FORMAT_VERSION + 1, 0);
+            writeSync(fd, marker, 0, 4, 60);
+          } finally {
+            closeSync(fd);
+          }
+          const before = createHash("sha256").update(readFileSync(copy)).digest("hex");
+          expect(readUserVersionAt(copy)).toBe(SQLITE_FORMAT_VERSION + 1);
+          expect(probeStoreFile(copy)).toMatchObject({ state: "newer", marker: SQLITE_FORMAT_VERSION + 1 });
+          expect(createHash("sha256").update(readFileSync(copy)).digest("hex")).toBe(before);
+        } finally {
+          rmSync(copyDir, { recursive: true, force: true });
+        }
+      } finally {
+        store.close();
       }
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

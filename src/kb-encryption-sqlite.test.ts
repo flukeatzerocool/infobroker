@@ -1,6 +1,6 @@
 // @implements REQ-084 REQ-108 REQ-085
 import { describe, it, expect } from "vitest";
-import { mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, statSync, openSync, readSync, writeSync, closeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -45,6 +45,12 @@ function keyFile(dir: string, name: string): string {
   const path = join(dir, name);
   writeFileSync(path, `${randomBytes(32).toString("base64")}\n`, { mode: 0o600 });
   return path;
+}
+
+function openOpen(path: string, header: Buffer): number {
+  const fd = openSync(path, "r");
+  readSync(fd, header, 0, 100, 0);
+  return fd;
 }
 
 describe("SQLite at-rest encryption (REQ-084)", () => {
@@ -286,6 +292,45 @@ describe("format v2 migration with encryption (REQ-084, REQ-085, REQ-086)", () =
         expect(bytes.includes(Buffer.from("https://example.com/keyed-doc"))).toBe(false);
       }
       expect(openRestoreCopy(backup, key)).toEqual({ chunks: 1, format: "encrypted" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("flushes the encrypted migrated marker into the main header and refuses a newer-header copy untouched", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-mig-enc-header-"));
+    try {
+      const key: ResolvedKey = { kind: "raw", dek: randomBytes(32) };
+      createV1Store(dir, [keyedChunk()], key);
+      const store = new SqliteStore(dir, { secret: key, journalMode: "WAL" });
+      store.init();
+      try {
+        const path = join(dir, "vector-store.sqlite");
+        const header = Buffer.alloc(100);
+        const fd = openOpen(path, header);
+        expect(header.readUInt32BE(60)).toBe(2);
+        closeSync(fd);
+        const copyDir = mkdtempSync(join(tmpdir(), "infobroker-kb-mig-enc-header-copy-"));
+        try {
+          const copy = join(copyDir, "vector-store.sqlite");
+          writeFileSync(copy, readFileSync(path));
+          const wf = openSync(copy, "r+");
+          try {
+            const marker = Buffer.alloc(4);
+            marker.writeUInt32BE(3, 0);
+            writeSync(wf, marker, 0, 4, 60);
+          } finally {
+            closeSync(wf);
+          }
+          const before = readFileSync(copy);
+          expect(probeStoreFile(copy)).toMatchObject({ state: "newer", marker: 3 });
+          expect(readFileSync(copy).equals(before)).toBe(true);
+        } finally {
+          rmSync(copyDir, { recursive: true, force: true });
+        }
+      } finally {
+        store.close();
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }

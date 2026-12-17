@@ -864,7 +864,46 @@ CREATE TABLE IF NOT EXISTS source_chunks (
         `Store format migrated from v1 to ${SQLITE_FORMAT_VERSION} at ${new Date().toISOString()}. Backup: ${basename(backupPath)}`
       );
     });
+    this.checkpointFormatMarker();
     this.storeFormatVersion = SQLITE_FORMAT_VERSION;
+  }
+
+  /**
+   * REQ-085: a downgrade check reads the raw main-file header at offset 60.
+   * After a WAL-mode migration the committed user_version can still live only
+   * in the -wal file, so checkpoint with a bounded retry and record an event
+   * if another connection keeps the checkpoint busy.
+   */
+  private checkpointFormatMarker(): void {
+    if (!this.db) return;
+    const sleep =
+      this.opts.lockSleep ??
+      ((ms: number): void => {
+        const buf = new Int32Array(new SharedArrayBuffer(4));
+        Atomics.wait(buf, 0, 0, ms);
+      });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      let busy = true;
+      try {
+        const rows = this.db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").all() as Array<
+          Record<string, unknown>
+        >;
+        busy = Number(rows[0]?.["busy"] ?? 0) !== 0;
+      } catch {
+        // A checkpoint failure is retried briefly below; the migration itself
+        // has already committed and the close/startup flush remains a backup.
+        busy = true;
+      }
+      if (!busy) return;
+      if (attempt < 4) sleep(25 * (attempt + 1));
+    }
+    try {
+      this.appendEvent(
+        `Format marker checkpoint remained busy at ${new Date().toISOString()}; the next close/startup flush will write the marker.`
+      );
+    } catch {
+      // event history is best effort when the checkpoint is already busy
+    }
   }
 
   private migrateVacuumIfNeeded(): void {

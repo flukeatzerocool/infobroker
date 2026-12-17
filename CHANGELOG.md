@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Format v2 migration now checkpoints the WAL after committing the marker so
+  the main file header carries `user_version = 2` while the connection is
+  still open, with bounded retries and a recorded event when checkpointing is
+  busy; an older build refuses a newer-header copy untouched. (REQ-085)
+
 - Added a previous-release upgrade fixture suite covering rich plaintext and
   encrypted v1 stores, legacy JSON, empty stores, stale v2 source indexes, and
   old config layers, asserting preserved chunks, search parity, claims,
