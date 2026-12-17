@@ -127,7 +127,8 @@ export async function doFetchPage(
   detectDate?: boolean,
   crawl = false,
   extract = false,
-  fresh = false
+  fresh = false,
+  suppressAutoIndex = false
 ): Promise<string> {
   // REQ-021: accept a JSON-encoded array string as well as a real array. A
   // malformed URL batch is an input error, not a network-target refusal.
@@ -146,7 +147,7 @@ export async function doFetchPage(
     // discards the sibling results.
     const envelopes = await settleBatch(
       urls,
-      (u) => doFetchPage(u, renderer, maxLength, question, passageSize, maxPassages, detectDate, crawl, extract, fresh),
+      (u) => doFetchPage(u, renderer, maxLength, question, passageSize, maxPassages, detectDate, crawl, extract, fresh, suppressAutoIndex),
       (_u, e) =>
         `[ERROR] ${json(err("none", "internal_error", sanitizeErrorMessage(e instanceof Error ? e.message : String(e)), providerRemediation("Retry the URL individually to isolate the failure")))}`,
     );
@@ -332,7 +333,7 @@ export async function doFetchPage(
         ...dateMetaFrom(pageDate),
         ...(pageText.truncated ? { truncated: true, output_path: pageText.outputPath } : {}),
       });
-      if (disp === "store") {
+      if (disp === "store" && !suppressAutoIndex) {
         autoIndex(
           [{
             title: new URL(cur.url).hostname,
@@ -575,7 +576,7 @@ export async function doFetchPage(
           ...(attempts.length > 0 ? { attempts } : {}),
         }))}`;
       }
-      if (fallbackDisp === "store") {
+      if (fallbackDisp === "store" && !suppressAutoIndex) {
         autoIndex(
           [{ title: new URL(url).hostname, url, snippet: fallbackContent }],
           fallback.fetched.slug,
@@ -662,7 +663,7 @@ export async function doFetchPage(
   // instead of being relabelled (F-R4-C-2).
   const dateMeta = dateMetaFrom(pageDate);
 
-  if (disp === "store") {
+  if (disp === "store" && !suppressAutoIndex) {
     // REQ-060: only a modification date is a source "last updated" date; a
     // publication date is omitted rather than stored as one.
     autoIndex([{ title: new URL(url).hostname, url, snippet: content, ...(pageDate && pageDate.kind === "modified" ? { source_updated_at: pageDate.date } : {}) }], slug, undefined, "fetch_page");
@@ -1000,6 +1001,14 @@ async function runFetchAttempts(
     if (result !== null) return result;
   }
   return null;
+}
+
+/**
+ * Internal fetch seam for manage_kb URL ingest: reuse the normal renderer
+ * chain and date detection without scheduling a second auto-index write.
+ */
+export async function fetchPageForIngest(url: string): Promise<string> {
+  return doFetchPage(url, undefined, undefined, undefined, undefined, undefined, undefined, false, false, false, true);
 }
 
 // REQ-021: route well-known hosts to their structured renderer before the

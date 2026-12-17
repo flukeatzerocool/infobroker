@@ -1663,13 +1663,20 @@ export function kbPutReportReceipt(
   }
   // The report hash covers the canonical stored document (kbGet text), which
   // differs from the pre-chunk input because chunking prefixes the title.
+  // Memoize source reads per operation: duplicate URLs across claims and the
+  // report-level Source Register must not re-read the same stored document.
+  const receiptDocs = new Map<string, { text: string; title: string } | null>();
+  const memoCachedDocument = (url: string): { text: string; title: string } | null => {
+    if (!receiptDocs.has(url)) receiptDocs.set(url, cachedDocument(url));
+    return receiptDocs.get(url) ?? null;
+  };
   const manifest = buildReceiptManifest({
     reportId,
     contentSha256: sha256Hex(doc.text),
     claims: normalized.value.claims,
     ...(normalized.value.sources ? { sources: normalized.value.sources } : {}),
     ...(normalized.value.report ? { report: normalized.value.report } : {}),
-    cachedDocument,
+    cachedDocument: memoCachedDocument,
     ingestAt: new Date().toISOString(),
   });
   const record = sqliteStore.putReportReceipt(reportId, manifest);
@@ -1706,10 +1713,15 @@ export function kbVerifyReport(
     };
   }
   const doc = kbGet(reportId);
+  const profileDocs = new Map<string, string | null>();
+  const memoCachedText = (url: string): string | null => {
+    if (!profileDocs.has(url)) profileDocs.set(url, cachedDocument(url)?.text ?? null);
+    return profileDocs.get(url) ?? null;
+  };
   const result = verifyReceipt({
     manifest: record.manifest,
     reportText: doc === null ? null : doc.text,
-    cachedDocument: (url) => cachedDocument(url)?.text ?? null,
+    cachedDocument: memoCachedText,
   });
   const createdAtMs = Date.parse(record.created_at);
   const ageDays = Number.isFinite(createdAtMs) ? Math.floor((Date.now() - createdAtMs) / 86_400_000) : undefined;

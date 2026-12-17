@@ -202,6 +202,26 @@ describe("report receipt storage (REQ-110)", () => {
     expect(result.state).toBe("verified");
   });
 
+  it("memoizes duplicate source reads across receipt creation and verification", () => {
+    const seeded = seedReport();
+    const source = { url: seeded.sourceUrl, title: "Bridge inspection", retrieved_at: "2026-10-01T10:00:00.000Z" };
+    const duplicateReceipt: ReportReceiptInput = {
+      claims: [
+        { claim: "first claim references bridge", grade: "A", sources: [source] },
+        { claim: "second claim references bridge", grade: "B", sources: [source] },
+      ],
+      sources: [source, source],
+    };
+    const readSpy = vi.spyOn(SqliteStore.prototype, "chunksForSource");
+    const stored = kbPutReportReceipt(seeded.reportId, duplicateReceipt);
+    expect(stored.ok).toBe(true);
+    expect(readSpy.mock.calls.filter((call) => call[0] === seeded.sourceUrl)).toHaveLength(1);
+    readSpy.mockClear();
+    expect(kbVerifyReport(seeded.reportId).ok).toBe(true);
+    expect(readSpy.mock.calls.filter((call) => call[0] === seeded.sourceUrl)).toHaveLength(1);
+    readSpy.mockRestore();
+  });
+
   it("persists the receipt through a reopened store", () => {
     const { dir, reportId, record } = storeReceipt();
     flushKbWrites();

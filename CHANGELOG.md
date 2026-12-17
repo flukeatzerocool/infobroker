@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- URL ingest through `manage_kb` now reuses the fetch renderer chain with
+  auto-index suppressed, so one fetch produces one explicit write instead of a
+  duplicate background job; report receipt build/verify memoize duplicate
+  source URL reads per operation. (REQ-060b, REQ-110)
+
 - Provider-only `reload_config`/SIGHUP reloads now skip knowledge-base
   reinitialization when the effective `kb` configuration is unchanged, keeping
   the open store and warm prefilter intact while KB changes still reload

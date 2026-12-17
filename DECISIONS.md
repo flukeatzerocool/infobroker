@@ -2,6 +2,16 @@
 
 ## Active Decisions
 
+### D-184: URL Ingest Fetches Once and Receipts Memoize Source Reads (REQ-060b, REQ-110; 2026-12-17)
+
+`manage_kb` URL ingest now calls an internal fetch-for-ingest seam that reuses
+the normal renderer chain and date handling while suppressing `autoIndex`, so
+the fetched content is written once by explicit ingest instead of also queuing
+a duplicate auto-index job. Report receipt creation and verification now
+memoize `cachedDocument` per URL within the operation, so duplicate URLs across
+claims and the report-level Source Register are read and hashed from one
+document load.
+
 ### D-183: Provider-Only Reloads Do Not Reopen the KB (REQ-040; 2026-12-17)
 
 `reload_config` and SIGHUP now compare the effective resolved `kb` configuration

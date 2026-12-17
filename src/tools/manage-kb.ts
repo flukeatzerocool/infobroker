@@ -8,7 +8,7 @@ import { z } from "zod";
 import { getConfig } from "../config.js";
 import { json, slugify } from "../tool-responses.js";
 import { err } from "../error-envelope.js";
-import { doFetchPage } from "../fetch-handler.js";
+import { fetchPageForIngest } from "../fetch-handler.js";
 import { isKbConfigured, kbSearch, publicSearchResults, kbIngest, kbStats, kbDelete, kbList, kbGet, kbGetReportSources, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, kbPutReportReceipt, kbVerifyReport, kbClaims, getKbLockError, sealReportBytes, generateKeyFile, verifyStoreKey, backupKeyFile, kbEncryptionStatus, rekeyStoreTo, resolveKeyFile } from "../kb.js";
 import { KbStaleWriteError } from "../kb-store.js";
 import { readKeyFile, type ResolvedKey } from "../kb-crypto.js";
@@ -294,7 +294,7 @@ export function registerManageKb(ctx: ToolContext): void {
           let content = text || "";
           let sourceUpdatedAt = (params.last_updated as string) || undefined;
           if (url && !text) {
-            const fetched = await doFetchPage(url);
+            const fetched = await fetchPageForIngest(url);
             if (fetched.startsWith("[ERROR]")) {
               return { content: [{ type: "text" as const, text: fetched }] };
             }
