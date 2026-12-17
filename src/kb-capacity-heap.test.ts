@@ -9,12 +9,13 @@
 //
 // The search case covers both read paths. Early searches on a cold child run a
 // full scan and leave the prefilter unassigned until the debounced background
-// warm-up builds it over lightweight paged rows (`chunkPrefilterPage`); once
-// assigned, later searches read only the candidates through
+// warm-up builds it over lightweight paged rows (`chunkPrefilterPage`, 32-row
+// slices) with a byte- and entry-bounded signature store (src/kb-prefilter.ts);
+// once assigned, later searches read only the candidates through
 // `iterateChunksByIds`. Half the documents share the query's first nonzero
 // embedding bucket, so the candidate set is a strict subset and the prefilter
-// cannot degenerate into a silent full scan (src/kb-prefilter.ts); paged access
-// keeps the warm-up heap bounded.
+// cannot degenerate into a silent full scan; paged access keeps the warm-up
+// heap bounded.
 //
 // `list`, `get`, and `stats` are served from the keyed source index
 // (`source_documents`/`source_chunks`) and `chunksForSource` rather than a full

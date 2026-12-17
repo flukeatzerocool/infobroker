@@ -2,6 +2,13 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Knowledge-base lexical prefilter headroom now covers 131,072 chunks (32 MiB
+  of fixed-slot signatures plus an entry cap) with in-place overwrite and
+  retained-capacity clearing; exceeding either cap disables the filter and
+  falls back to an exact full scan. Background warm-up reads 32-row pages
+  while keeping yields, stale-build discard, and unref'd debounce behavior.
+  (REQ-108, REQ-060a)
+
 - The knowledge-base benchmark now snapshots a live SQLite store with
   `VACUUM INTO` into a disposable temp directory, validates that the copy
   probes ok with an identical chunk count, and reports schema-version-2

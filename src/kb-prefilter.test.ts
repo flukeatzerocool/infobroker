@@ -1,6 +1,13 @@
 // @implements REQ-108 REQ-060a prefilter-soundness
 import { describe, it, expect } from "vitest";
-import { KbPrefilter, PREFILTER_BYTES, buildPrefilterInPages } from "./kb-prefilter.js";
+import {
+  DEFAULT_PREFILTER_MAX_BYTES,
+  DEFAULT_PREFILTER_MAX_ENTRIES,
+  KbPrefilter,
+  PREFILTER_BYTES,
+  PREFILTER_WARMUP_BATCH_SIZE,
+  buildPrefilterInPages,
+} from "./kb-prefilter.js";
 
 const DIMS = 4096;
 
@@ -68,10 +75,77 @@ describe("KB lexical prefilter (REQ-108, REQ-060a)", () => {
   });
 
   it("falls back when any stored embedding is empty or malformed", () => {
+    const empty = new KbPrefilter();
+    empty.add({ id: "a", embedding: [] });
+    expect(empty.isDisabled).toBe(true);
+    expect(empty.candidates(embedding([1]))).toBeNull();
+
+    const zero = new KbPrefilter();
+    zero.add({ id: "a", embedding: new Array<number>(8).fill(0) });
+    expect(zero.isDisabled).toBe(true);
+    expect(zero.candidates(embedding([1]))).toBeNull();
+
+    const mismatch = new KbPrefilter();
+    mismatch.add({ id: "a", embedding: embedding([1], 8) });
+    mismatch.add({ id: "b", embedding: embedding([2], 16) });
+    expect(mismatch.isDisabled).toBe(true);
+  });
+
+  it("keeps default headroom at 65,537 and 131,072 entries and disables on the 131,073rd", () => {
+    expect(DEFAULT_PREFILTER_MAX_BYTES).toBe(32 * 1024 * 1024);
+    expect(DEFAULT_PREFILTER_MAX_ENTRIES).toBe(131072);
+    expect(PREFILTER_WARMUP_BATCH_SIZE).toBe(32);
+    const vector = embedding([1], 64);
     const prefilter = new KbPrefilter();
-    prefilter.add({ id: "a", embedding: [] });
+    for (let i = 0; i < 65_537; i++) {
+      prefilter.add({ id: `c-${i}`, embedding: vector });
+      if (prefilter.isDisabled) break;
+    }
+    expect(prefilter.isDisabled).toBe(false);
+    expect(prefilter.size).toBe(65_537);
+    for (let i = 65_537; i < 131_072; i++) {
+      prefilter.add({ id: `c-${i}`, embedding: vector });
+      if (prefilter.isDisabled) break;
+    }
+    expect(prefilter.isDisabled).toBe(false);
+    expect(prefilter.size).toBe(131_072);
+    expect(prefilter.allocatedBytes).toBe(DEFAULT_PREFILTER_MAX_BYTES);
+    prefilter.add({ id: "overflow", embedding: vector });
     expect(prefilter.isDisabled).toBe(true);
-    expect(prefilter.candidates(embedding([1]))).toBeNull();
+    expect(prefilter.size).toBe(0);
+    expect(prefilter.allocatedBytes).toBe(0);
+    expect(prefilter.candidates(vector)).toBeNull();
+  });
+
+  it("bounds memory by byte and entry caps, overwrites in place, and clears retaining capacity", () => {
+    const prefilter = new KbPrefilter(2 * PREFILTER_BYTES, 8);
+    prefilter.add({ id: "a", embedding: embedding([1]) });
+    prefilter.add({ id: "b", embedding: embedding([2]) });
+    expect(prefilter.allocatedBytes).toBeLessThanOrEqual(2 * PREFILTER_BYTES);
+    // Overwriting an existing id replaces its signature without consuming a slot.
+    prefilter.add({ id: "a", embedding: embedding([3]) });
+    expect(prefilter.size).toBe(2);
+    expect(prefilter.isDisabled).toBe(false);
+    expect(prefilter.candidates(embedding([3]))?.has("a")).toBe(true);
+    expect(prefilter.candidates(embedding([1]))?.size ?? 0).toBe(0);
+    prefilter.add({ id: "c", embedding: embedding([4]) });
+    expect(prefilter.isDisabled).toBe(true);
+    expect(prefilter.size).toBe(0);
+    expect(prefilter.allocatedBytes).toBe(0);
+
+    const clearable = new KbPrefilter(PREFILTER_BYTES * 8, 3);
+    clearable.add({ id: "a", embedding: embedding([1]) });
+    clearable.add({ id: "b", embedding: embedding([2]) });
+    clearable.add({ id: "c", embedding: embedding([3]) });
+    expect(clearable.isDisabled).toBe(false);
+    clearable.clear();
+    expect(clearable.size).toBe(0);
+    expect(clearable.candidates(embedding([1]))).toBeNull();
+    clearable.add({ id: "a", embedding: embedding([1], 8) });
+    clearable.add({ id: "b", embedding: embedding([5], 8) });
+    expect(clearable.isDisabled).toBe(false);
+    expect(clearable.size).toBe(2);
+    expect(clearable.candidates(embedding([1], 8))?.has("a")).toBe(true);
   });
 
   it("builds from multiple pages, yielding exactly between pages", async () => {

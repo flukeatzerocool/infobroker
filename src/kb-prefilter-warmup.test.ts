@@ -130,6 +130,7 @@ describe("KB background lexical prefilter warm-up (REQ-108, REQ-060a)", () => {
     expect(warm.ready).toBe(true);
     expect(warm.size).toBe(kbStats().chunk_count);
     expect(pageSpy).toHaveBeenCalled();
+    expect(pageSpy.mock.calls.every((call) => call[1] === 32)).toBe(true);
 
     iterateSpy.mockClear();
     byIdsSpy.mockClear();

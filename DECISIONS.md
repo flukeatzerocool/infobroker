@@ -2,6 +2,31 @@
 
 ## Active Decisions
 
+### D-174: Prefilter Headroom, Flat Signature Store, and 32-Row Warm-up Slices (REQ-108, REQ-060a; 2026-12-16)
+
+The deployed store reached 63,767 chunks, within about 1.8k chunks of the old
+16 MiB prefilter cap (65,536 × 256-byte signatures), so the next ingest would
+have silently disabled candidate filtering and reverted lexical search to a
+full scan. The prefilter now keeps a flat fixed-slot `Uint8Array` signature
+buffer with parallel `ids` array and `indexById` map, capped at both 32 MiB of
+signature bytes and 131,072 entries (the byte cap is exactly 131,072 × 256
+bytes). Exceeding either cap disables the filter and clears its state so the
+caller performs an exact full scan; overwrites replace a slot in place and
+`clear()` resets entries while retaining allocated capacity. This supersedes
+the 16 MiB cap in D-068; the rejection of persisted indexes, plaintext FTS,
+and approximate lookups is unchanged.
+
+Measured standalone worst case at the cap (`--expose-gc`, 131,072 unique
+`chunk-000000`-style ids, 4,096-dim sparse embedding): 833 ms to build, a
+33,554,432-byte signature buffer, ~9.3 MB heap for the ids array, strings, and
+map, and ~72.2 MB RSS delta including allocator overhead. Background warm-up
+now reads 32-row pages (up from 8) to cut page overhead while preserving the
+setImmediate yield between pages, stale-generation discard, unref'd debounce
+timer, and full-scan fallback until ready. Verification:
+`src/kb-prefilter.test.ts`; `src/kb-prefilter-warmup.test.ts`;
+`src/kb-capacity-heap.test.ts`; `scripts/benchmark-kb-store.ts`. Rollback is
+`git revert` of the increment's commit; the on-disk store layout is unchanged.
+
 ### D-173: Two Accepted Limits of the Post-Split Drift Repair (2026-12-09)
 
 The drift repair that followed the composition-root split closes most of its

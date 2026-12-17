@@ -5,14 +5,16 @@
 // Bloom signature over the nonzero embedding buckets is a sound filter for the
 // signed-hash model: a nonzero cosine dot product requires a shared nonzero
 // bucket, so a signature miss can never hide a true match. Bloom false
-// positives only cost an extra scan. The signature store is capped; above the
-// cap the filter disables itself and callers fall back to a full scan.
+// positives only cost an extra scan. The signature store is capped by both
+// bytes and entry count; above either cap the filter disables itself and
+// callers fall back to a full scan.
 
 export const PREFILTER_BITS = 2048;
 export const PREFILTER_BYTES = PREFILTER_BITS / 8;
 export const PREFILTER_HASHES = 3;
-export const DEFAULT_PREFILTER_MAX_BYTES = 16 * 1024 * 1024;
-export const PREFILTER_WARMUP_BATCH_SIZE = 8;
+export const DEFAULT_PREFILTER_MAX_BYTES = 32 * 1024 * 1024;
+export const DEFAULT_PREFILTER_MAX_ENTRIES = 131072;
+export const PREFILTER_WARMUP_BATCH_SIZE = 32;
 export const PREFILTER_WARMUP_DEBOUNCE_MS = 50;
 
 function mix1(value: number): number {
@@ -38,12 +40,18 @@ function setBit(signature: Uint8Array, bucket: number): void {
   }
 }
 
-function hasBit(signature: Uint8Array, bucket: number): boolean {
+function hasBitAt(
+  signatures: Uint8Array,
+  slotOffset: number,
+  bucket: number
+): boolean {
   const h1 = mix1(bucket);
   const h2 = (mix2(bucket) | 1) >>> 0;
   for (let i = 0; i < PREFILTER_HASHES; i++) {
     const bit = ((h1 + Math.imul(i, h2)) >>> 0) % PREFILTER_BITS;
-    if ((signature[bit >>> 3]! & (1 << (bit & 7))) === 0) return false;
+    if ((signatures[slotOffset + (bit >>> 3)]! & (1 << (bit & 7))) === 0) {
+      return false;
+    }
   }
   return true;
 }
@@ -107,22 +115,41 @@ export async function buildPrefilterInPages(
 }
 
 export class KbPrefilter {
-  private signatures = new Map<string, Uint8Array>();
+  /** Flat fixed-slot store: slot i occupies bytes [i*PREFILTER_BYTES, ...). */
+  private signatures = new Uint8Array(0);
+  private capacity = 0;
+  private ids: string[] = [];
+  private indexById = new Map<string, number>();
   private dims: number | null = null;
   private usedBytes = 0;
   private disabled = false;
   private readonly maxBytes: number;
+  private readonly maxEntries: number;
+  private readonly maxSlots: number;
 
-  constructor(maxBytes: number = DEFAULT_PREFILTER_MAX_BYTES) {
-    this.maxBytes = maxBytes;
+  constructor(
+    maxBytes: number = DEFAULT_PREFILTER_MAX_BYTES,
+    maxEntries: number = DEFAULT_PREFILTER_MAX_ENTRIES
+  ) {
+    this.maxBytes = Math.max(0, Math.floor(maxBytes));
+    this.maxEntries = Math.max(0, Math.floor(maxEntries));
+    this.maxSlots = Math.min(
+      Math.floor(this.maxBytes / PREFILTER_BYTES),
+      this.maxEntries
+    );
   }
 
   get size(): number {
-    return this.signatures.size;
+    return this.ids.length;
   }
 
   get isDisabled(): boolean {
     return this.disabled;
+  }
+
+  /** Allocated signature buffer bytes (never exceeds the byte cap). */
+  get allocatedBytes(): number {
+    return this.capacity * PREFILTER_BYTES;
   }
 
   /** Add or replace one chunk's signature. Disables the filter on overflow. */
@@ -142,14 +169,25 @@ export class KbPrefilter {
       this.disable();
       return;
     }
-    const existing = this.signatures.get(chunk.id);
-    if (existing) this.usedBytes -= existing.byteLength;
-    if (this.usedBytes + signature.byteLength > this.maxBytes) {
-      this.disable();
+    const existing = this.indexById.get(chunk.id);
+    if (existing === undefined) {
+      if (
+        this.ids.length >= this.maxEntries ||
+        this.usedBytes + PREFILTER_BYTES > this.maxBytes ||
+        this.ids.length >= this.maxSlots
+      ) {
+        this.disable();
+        return;
+      }
+      this.ensureCapacity(this.ids.length + 1);
+      const slot = this.ids.length;
+      this.ids.push(chunk.id);
+      this.indexById.set(chunk.id, slot);
+      this.signatures.set(signature, slot * PREFILTER_BYTES);
+      this.usedBytes += PREFILTER_BYTES;
       return;
     }
-    this.signatures.set(chunk.id, signature);
-    this.usedBytes += signature.byteLength;
+    this.signatures.set(signature, existing * PREFILTER_BYTES);
   }
 
   /**
@@ -158,7 +196,7 @@ export class KbPrefilter {
    * everything is a candidate), signalling a full scan to the caller.
    */
   candidates(queryEmbedding: readonly number[]): Set<string> | null {
-    if (this.disabled || this.signatures.size === 0) return null;
+    if (this.disabled || this.ids.length === 0) return null;
     if (this.dims !== null && queryEmbedding.length !== this.dims) return null;
     const queryBuckets: number[] = [];
     for (let i = 0; i < queryEmbedding.length; i++) {
@@ -167,33 +205,55 @@ export class KbPrefilter {
     if (queryBuckets.length === 0) return null;
 
     const candidates = new Set<string>();
-    for (const [id, signature] of this.signatures) {
+    for (let slot = 0; slot < this.ids.length; slot++) {
+      const offset = slot * PREFILTER_BYTES;
       // A nonzero cosine dot requires a shared nonzero bucket; sharing any
       // one query bucket is enough to keep the chunk. Requiring all of them
       // would drop true matches.
       let hit = false;
       for (const bucket of queryBuckets) {
-        if (hasBit(signature, bucket)) {
+        if (hasBitAt(this.signatures, offset, bucket)) {
           hit = true;
           break;
         }
       }
-      if (hit) candidates.add(id);
+      if (hit) candidates.add(this.ids[slot]!);
     }
-    if (candidates.size >= this.signatures.size) return null;
+    if (candidates.size >= this.ids.length) return null;
     return candidates;
   }
 
   clear(): void {
-    this.signatures.clear();
+    this.signatures.fill(0, 0, this.ids.length * PREFILTER_BYTES);
+    this.ids = [];
+    this.indexById.clear();
     this.dims = null;
     this.usedBytes = 0;
     this.disabled = false;
   }
 
+  private ensureCapacity(neededSlots: number): void {
+    if (neededSlots <= this.capacity) return;
+    const nextCapacity = Math.min(
+      this.maxSlots,
+      Math.max(neededSlots, this.capacity === 0 ? 1 : this.capacity * 2)
+    );
+    if (nextCapacity < neededSlots) {
+      this.disable();
+      return;
+    }
+    const next = new Uint8Array(nextCapacity * PREFILTER_BYTES);
+    next.set(this.signatures.subarray(0, this.ids.length * PREFILTER_BYTES));
+    this.signatures = next;
+    this.capacity = nextCapacity;
+  }
+
   private disable(): void {
     this.disabled = true;
-    this.signatures.clear();
+    this.signatures = new Uint8Array(0);
+    this.capacity = 0;
+    this.ids = [];
+    this.indexById.clear();
     this.usedBytes = 0;
   }
 }
