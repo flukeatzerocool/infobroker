@@ -3,7 +3,7 @@
 // time, so search/list/get/stats do not require the full store in memory.
 // When encryption is enabled the whole row payload, the model state, and event
 // messages are sealed; the salt and encryption marker live in `meta`.
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import {
   chmodSync,
@@ -316,6 +316,10 @@ export class SqliteStore implements KbStore {
   /** Set when a metadata value cannot be parsed during `meta()` (REQ-108). */
   private metaCorrupt: string | null = null;
   private corruptionBackup: string | null = null;
+  /** Cached statements for the hot write/read paths; cleared on close/DDL. */
+  private statements = new Map<string, StatementSync>();
+  /** Nesting depth of write transactions (0 = no active outer transaction). */
+  private transactionDepth = 0;
 
   constructor(storagePath: string, opts: SqliteStoreOptions = {}) {
     this.path = join(storagePath, opts.fileName ?? LIVE_SQLITE_STORE);
@@ -362,10 +366,34 @@ export class SqliteStore implements KbStore {
   }
 
   private openWritable(): void {
+    this.statements.clear();
+    this.transactionDepth = 0;
     this.db = this.openDatabase(this.path);
     this.db.exec(`PRAGMA journal_mode = ${this.opts.journalMode ?? "WAL"}`);
     this.db.exec("PRAGMA busy_timeout = 5000");
     this.db.exec("PRAGMA secure_delete = ON");
+  }
+
+  /** Prepare-once wrapper for statements on the cached hot paths. */
+  private stmt(sql: string): StatementSync {
+    if (!this.db) throw new Error("knowledge base store is not open");
+    let statement = this.statements.get(sql);
+    if (!statement) {
+      statement = this.db.prepare(sql);
+      this.statements.set(sql, statement);
+    }
+    return statement;
+  }
+
+  private clearStatements(): void {
+    this.statements.clear();
+  }
+
+  /** Execute the schema DDL and drop cached statements before reuse. */
+  private execSchema(): void {
+    if (!this.db) throw new Error("knowledge base store is not open");
+    this.db.exec(SQLITE_SCHEMA);
+    this.clearStatements();
   }
 
   /**
@@ -465,7 +493,7 @@ export class SqliteStore implements KbStore {
     try {
       this.openWritable();
       this.observedGeneration = 0;
-      this.db!.exec(SQLITE_SCHEMA);
+      this.execSchema();
       this.db!.exec(`PRAGMA user_version = ${SQLITE_FORMAT_VERSION}`);
       this.writeRawMeta("generation", "0");
       this.writeRawMeta("source_index_state", "ready");
@@ -505,7 +533,7 @@ export class SqliteStore implements KbStore {
       if (preflight.chunkCount === 0) {
         const release = this.acquireIndexRebuildLock();
         try {
-          this.db!.exec(SQLITE_SCHEMA);
+          this.execSchema();
           const cleanAndReady =
             preflight.state === "ready" &&
             preflight.marker === String(preflight.generation) &&
@@ -538,7 +566,7 @@ export class SqliteStore implements KbStore {
             `vector-store.pre-rollback-${Date.now()}.sqlite${preflight.rawEncryption === "1" ? ".enc" : ""}`
           );
           this.backupStoreForIndexRebuild(dest, "pre_schema");
-          this.db!.exec(SQLITE_SCHEMA);
+          this.execSchema();
           this.startup(true, true);
         } finally {
           release();
@@ -558,7 +586,7 @@ export class SqliteStore implements KbStore {
           });
           this.enableEncryption(this.opts.secret!);
           this.backupStoreForIndexRebuild(dest, "post_transition");
-          this.db!.exec(SQLITE_SCHEMA);
+          this.execSchema();
           this.startup(true, true);
         } finally {
           release();
@@ -566,7 +594,7 @@ export class SqliteStore implements KbStore {
         return;
       }
 
-      this.db!.exec(SQLITE_SCHEMA);
+      this.execSchema();
       this.startup(false, false);
     } catch (e) {
       this.db?.close();
@@ -743,13 +771,13 @@ export class SqliteStore implements KbStore {
 
   private rawMeta(key: string): string | null {
     if (!this.db) return null;
-    const row = this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
+    const row = this.stmt("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
     return row?.value ?? null;
   }
 
   private writeRawMeta(key: string, value: string): void {
     if (!this.db) throw new Error("knowledge base store is not open");
-    this.db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(key, value);
+    this.stmt("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(key, value);
   }
 
   // --- Rebuild lock, backup, and restartable source-index rebuild -----------
@@ -1322,11 +1350,9 @@ export class SqliteStore implements KbStore {
   private upsertSourceChunkRow(chunk: KbChunk, rowid: number): void {
     if (!this.db) throw new Error("knowledge base store is not open");
     const keys = this.scopeKeys(chunk.source_url, chunk.collection, chunk.source_type);
-    this.db
-      .prepare(
-        "INSERT OR REPLACE INTO source_chunks (chunk_id, source_key, collection_key, source_type_key, chunk_order) VALUES (?, ?, ?, ?, ?)"
-      )
-      .run(chunk.id, keys.sourceKey, keys.collectionKey, keys.sourceTypeKey, rowid);
+    this.stmt(
+      "INSERT OR REPLACE INTO source_chunks (chunk_id, source_key, collection_key, source_type_key, chunk_order) VALUES (?, ?, ?, ?, ?)"
+    ).run(chunk.id, keys.sourceKey, keys.collectionKey, keys.sourceTypeKey, rowid);
   }
 
   private upsertSourceSummary(summary: SourceDocumentSummary): void {
@@ -1334,22 +1360,20 @@ export class SqliteStore implements KbStore {
     const keys = this.scopeKeys(summary.source_url, summary.collection, summary.source_type);
     if (!keys.sourceKey) return;
     const originKey = summary.origin_identity === null ? null : this.keyedHash(summary.origin_identity);
-    this.db
-      .prepare(
-        `INSERT OR REPLACE INTO source_documents
+    this.stmt(
+      `INSERT OR REPLACE INTO source_documents
           (source_key, collection_key, source_type_key, origin_key, encrypted, payload, first_ingested_at, first_chunk_order)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        keys.sourceKey,
-        keys.collectionKey,
-        keys.sourceTypeKey,
-        originKey,
-        this.encrypted ? 1 : 0,
-        this.encodeSourceSummary(summary),
-        summary.first_ingested_at,
-        summary.first_chunk_order
-      );
+    ).run(
+      keys.sourceKey,
+      keys.collectionKey,
+      keys.sourceTypeKey,
+      originKey,
+      this.encrypted ? 1 : 0,
+      this.encodeSourceSummary(summary),
+      summary.first_ingested_at,
+      summary.first_chunk_order
+    );
   }
 
   private readSourceDocumentKeys(
@@ -1358,15 +1382,34 @@ export class SqliteStore implements KbStore {
     sourceTypeKey: string
   ): SourceDocumentSummary | null {
     if (!this.db) return null;
-    const row = this.db
-      .prepare(
-        "SELECT payload, first_ingested_at, first_chunk_order FROM source_documents WHERE source_key = ? AND collection_key = ? AND source_type_key = ?"
-      )
-      .get(sourceKey, collectionKey, sourceTypeKey) as
+    const row = this.stmt(
+      "SELECT payload, first_ingested_at, first_chunk_order FROM source_documents WHERE source_key = ? AND collection_key = ? AND source_type_key = ?"
+    ).get(sourceKey, collectionKey, sourceTypeKey) as
       | { payload: Uint8Array; first_ingested_at: number; first_chunk_order: number }
       | undefined;
     if (!row || !(row.payload instanceof Uint8Array)) return null;
     return this.decodeSourceSummary(row.payload, Number(row.first_ingested_at), Number(row.first_chunk_order));
+  }
+
+  private deleteSourceSummary(
+    sourceKey: string,
+    collectionKey: string,
+    sourceTypeKey: string
+  ): void {
+    this.stmt(
+      "DELETE FROM source_documents WHERE source_key = ? AND collection_key = ? AND source_type_key = ?"
+    ).run(sourceKey, collectionKey, sourceTypeKey);
+  }
+
+  private sourceScopeRowCount(
+    sourceKey: string,
+    collectionKey: string,
+    sourceTypeKey: string
+  ): number {
+    const row = this.stmt(
+      "SELECT COUNT(*) AS n FROM source_chunks WHERE source_key = ? AND collection_key = ? AND source_type_key = ?"
+    ).get(sourceKey, collectionKey, sourceTypeKey) as { n: number } | undefined;
+    return row?.n ?? 0;
   }
 
   private refreshSourceSummary(
@@ -1376,14 +1419,12 @@ export class SqliteStore implements KbStore {
     sourceUpdatedAtOverride?: string
   ): void {
     if (!this.db) throw new Error("knowledge base store is not open");
-    const rows = this.db
-      .prepare(
-        `SELECT c.rowid AS rowid, c.payload AS payload
+    const rows = this.stmt(
+      `SELECT c.rowid AS rowid, c.payload AS payload
          FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id
          WHERE sc.source_key = ? AND sc.collection_key = ? AND sc.source_type_key = ?
          ORDER BY c.ingested_at, c.rowid`
-      )
-      .all(sourceKey, collectionKey, sourceTypeKey) as Array<{ rowid: number; payload: Uint8Array }>;
+    ).all(sourceKey, collectionKey, sourceTypeKey) as Array<{ rowid: number; payload: Uint8Array }>;
     const chunkRows: KbChunkRow[] = [];
     for (const row of rows) {
       if (!(row.payload instanceof Uint8Array)) continue;
@@ -1395,11 +1436,7 @@ export class SqliteStore implements KbStore {
       summary = { ...summary, source_updated_at: sourceUpdatedAtOverride };
     }
     if (!summary) {
-      this.db
-        .prepare(
-          "DELETE FROM source_documents WHERE source_key = ? AND collection_key = ? AND source_type_key = ?"
-        )
-        .run(sourceKey, collectionKey, sourceTypeKey);
+      this.deleteSourceSummary(sourceKey, collectionKey, sourceTypeKey);
       return;
     }
     this.upsertSourceSummary(summary);
@@ -1437,8 +1474,8 @@ export class SqliteStore implements KbStore {
 
   private deleteChunkRows(ids: readonly string[]): void {
     if (!this.db || ids.length === 0) return;
-    const delChunk = this.db.prepare("DELETE FROM chunks WHERE id = ?");
-    const delSource = this.db.prepare("DELETE FROM source_chunks WHERE chunk_id = ?");
+    const delChunk = this.stmt("DELETE FROM chunks WHERE id = ?");
+    const delSource = this.stmt("DELETE FROM source_chunks WHERE chunk_id = ?");
     for (const id of ids) {
       delChunk.run(id);
       delSource.run(id);
@@ -1467,6 +1504,8 @@ export class SqliteStore implements KbStore {
   }
 
   close(): void {
+    this.statements.clear();
+    this.transactionDepth = 0;
     this.db?.close();
     this.db = null;
     this.metaCache = null;
@@ -1505,7 +1544,7 @@ export class SqliteStore implements KbStore {
     for (let start = 0; start < list.length; start += batchSize) {
       const batch = list.slice(start, start + batchSize);
       const placeholders = batch.map(() => "?").join(",");
-      const stmt = this.db.prepare(
+      const stmt = this.stmt(
         `SELECT payload FROM chunks WHERE id IN (${placeholders}) ORDER BY ingested_at, rowid`
       );
       for (const row of stmt.iterate(...batch) as Iterable<Record<string, unknown>>) {
@@ -1661,16 +1700,12 @@ export class SqliteStore implements KbStore {
     if (!this.db) return [];
     const rows =
       sourceUrl === ""
-        ? (this.db
-            .prepare(
-              "SELECT c.payload AS payload FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id WHERE sc.source_key IS NULL ORDER BY c.ingested_at, c.rowid"
-            )
-            .all() as Array<{ payload: Uint8Array }>)
-        : (this.db
-            .prepare(
-              "SELECT c.payload AS payload FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id WHERE sc.source_key = ? ORDER BY c.ingested_at, c.rowid"
-            )
-            .all(this.keyedHash(sourceUrl)) as Array<{ payload: Uint8Array }>);
+        ? (this.stmt(
+            "SELECT c.payload AS payload FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id WHERE sc.source_key IS NULL ORDER BY c.ingested_at, c.rowid"
+          ).all() as Array<{ payload: Uint8Array }>)
+        : (this.stmt(
+            "SELECT c.payload AS payload FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id WHERE sc.source_key = ? ORDER BY c.ingested_at, c.rowid"
+          ).all(this.keyedHash(sourceUrl)) as Array<{ payload: Uint8Array }>);
     const out: KbChunk[] = [];
     for (const row of rows) {
       if (!(row.payload instanceof Uint8Array)) continue;
@@ -1682,11 +1717,9 @@ export class SqliteStore implements KbStore {
 
   chunksForCollection(collection: string): KbChunk[] {
     if (!this.db) return [];
-    const rows = this.db
-      .prepare(
-        "SELECT c.payload AS payload FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id WHERE sc.collection_key = ? ORDER BY c.ingested_at, c.rowid"
-      )
-      .all(this.keyedHash(collection)) as Array<{ payload: Uint8Array }>;
+    const rows = this.stmt(
+      "SELECT c.payload AS payload FROM source_chunks sc JOIN chunks c ON c.id = sc.chunk_id WHERE sc.collection_key = ? ORDER BY c.ingested_at, c.rowid"
+    ).all(this.keyedHash(collection)) as Array<{ payload: Uint8Array }>;
     const out: KbChunk[] = [];
     for (const row of rows) {
       if (!(row.payload instanceof Uint8Array)) continue;
@@ -1704,9 +1737,9 @@ export class SqliteStore implements KbStore {
 
   private insertOne(chunk: KbChunk): number {
     if (!this.db) throw new Error("knowledge base store is not open");
-    const result = this.db
-      .prepare("INSERT OR REPLACE INTO chunks (id, ingested_at, encrypted, payload) VALUES (?, ?, ?, ?)")
-      .run(chunk.id, chunk.ingested_at, this.encrypted ? 1 : 0, this.encodePayload(chunk));
+    const result = this.stmt(
+      "INSERT OR REPLACE INTO chunks (id, ingested_at, encrypted, payload) VALUES (?, ?, ?, ?)"
+    ).run(chunk.id, chunk.ingested_at, this.encrypted ? 1 : 0, this.encodePayload(chunk));
     return Number(result.lastInsertRowid);
   }
 
@@ -1734,31 +1767,69 @@ export class SqliteStore implements KbStore {
     const removed: KbChunk[] = [];
     this.transaction(() => {
       const oldIds = this.sourceChunkIds(sourceUrl);
-      const affected = new Map<
-        string,
-        { sourceKey: string; collectionKey: string; sourceTypeKey: string; override?: string }
-      >();
+      const oldScopes =
+        oldIds.length > 0
+          ? this.sourceScopeRowsForChunkIds(oldIds)
+          : [];
       if (oldIds.length > 0) {
         for (const chunk of this.iterateChunksByIds(oldIds)) removed.push(chunk);
-        for (const scope of this.sourceScopeRowsForChunkIds(oldIds)) {
-          const key = this.scopeMapKey(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey);
-          if (!affected.has(key)) {
-            affected.set(key, {
-              sourceKey: scope.sourceKey,
-              collectionKey: scope.collectionKey,
-              sourceTypeKey: scope.sourceTypeKey,
-            });
-          }
-        }
         this.deleteChunkRows(oldIds);
       }
+      const newGroups = new Map<
+        string,
+        {
+          sourceKey: string;
+          collectionKey: string;
+          sourceTypeKey: string;
+          rows: KbChunkRow[];
+        }
+      >();
       for (const chunk of chunks) {
         const rowid = this.insertOne(chunk);
         this.upsertSourceChunkRow(chunk, rowid);
-        this.trackAffectedScope(affected, chunk);
+        if (chunk.source_url === "") continue;
+        const keys = this.scopeKeys(chunk.source_url, chunk.collection, chunk.source_type);
+        if (!keys.sourceKey) continue;
+        const key = this.scopeMapKey(keys.sourceKey, keys.collectionKey, keys.sourceTypeKey);
+        const group = newGroups.get(key);
+        if (group) group.rows.push({ chunk, rowid });
+        else {
+          newGroups.set(key, {
+            sourceKey: keys.sourceKey,
+            collectionKey: keys.collectionKey,
+            sourceTypeKey: keys.sourceTypeKey,
+            rows: [{ chunk, rowid }],
+          });
+        }
       }
-      for (const scope of affected.values()) {
-        this.refreshSourceSummary(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey, scope.override);
+      const seenOld = new Set<string>();
+      for (const scope of oldScopes) {
+        const key = this.scopeMapKey(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey);
+        if (seenOld.has(key)) continue;
+        seenOld.add(key);
+        if (newGroups.has(key)) continue;
+        const remaining = this.sourceScopeRowCount(
+          scope.sourceKey,
+          scope.collectionKey,
+          scope.sourceTypeKey
+        );
+        if (remaining === 0) {
+          this.deleteSourceSummary(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey);
+        } else {
+          this.refreshSourceSummary(scope.sourceKey, scope.collectionKey, scope.sourceTypeKey);
+        }
+      }
+      for (const group of newGroups.values()) {
+        const summary = deriveSourceSummary(group.rows);
+        if (summary) {
+          this.upsertSourceSummary(summary);
+        } else {
+          this.deleteSourceSummary(
+            group.sourceKey,
+            group.collectionKey,
+            group.sourceTypeKey
+          );
+        }
       }
       if (meta) this.writeMetaInTransaction(meta);
     });
@@ -1866,12 +1937,43 @@ export class SqliteStore implements KbStore {
     this.hardenPermissions();
   }
 
+  /**
+   * Run one outer write transaction, or a savepoint when nested inside an
+   * active outer transaction. The outer transaction checks the stale
+   * generation once, opens with BEGIN IMMEDIATE, bumps the generation once at
+   * commit, and rolls back both savepoint and outer state on failure.
+   */
   private transaction(fn: () => void): void {
     if (!this.db) throw new Error("knowledge base store is not open");
+    if (this.transactionDepth > 0) {
+      const depth = this.transactionDepth;
+      const name = `kb_sp_${depth}`;
+      const previousMetaCache = this.metaCache;
+      this.db.exec(`SAVEPOINT ${name}`);
+      this.transactionDepth = depth + 1;
+      try {
+        fn();
+        this.db.exec(`RELEASE SAVEPOINT ${name}`);
+      } catch (e) {
+        try {
+          this.db.exec(`ROLLBACK TO SAVEPOINT ${name}`);
+          this.db.exec(`RELEASE SAVEPOINT ${name}`);
+        } catch {
+          // the outer transaction will roll back if the savepoint is already gone
+        }
+        this.metaCache = previousMetaCache;
+        throw e;
+      } finally {
+        this.transactionDepth = depth;
+      }
+      return;
+    }
     // REQ-085: serialize the freshness check with the write. IMMEDIATE takes
     // the write lock before the generation read, so a concurrent writer either
     // commits before us (and we see its generation) or waits behind us.
+    const previousMetaCache = this.metaCache;
     this.db.exec("BEGIN IMMEDIATE");
+    this.transactionDepth = 1;
     try {
       const current = this.readGenerationRaw();
       if (current !== this.observedGeneration) {
@@ -1890,9 +1992,20 @@ export class SqliteStore implements KbStore {
       this.db.exec("COMMIT");
       this.observedGeneration = next;
     } catch (e) {
-      this.db.exec("ROLLBACK");
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {
+        // the transaction may already be rolled back by SQLite
+      }
+      this.metaCache = previousMetaCache;
       throw e;
+    } finally {
+      this.transactionDepth = 0;
     }
+  }
+
+  withWriteTransaction(fn: () => void): void {
+    this.transaction(fn);
   }
 
   meta(): KbMeta {
@@ -1966,6 +2079,9 @@ export class SqliteStore implements KbStore {
   }
 
   assertFreshWrite(): void {
+    // Inside an active outer write transaction the stale check already ran at
+    // its boundary; nested writes must not compare against the pre-commit value.
+    if (this.transactionDepth > 0) return;
     const current = this.readGenerationRaw();
     if (current !== this.observedGeneration) {
       throw new KbStaleWriteError(this.observedGeneration, current);

@@ -245,6 +245,40 @@ describe("SqliteStore source index lifecycle", () => {
     }
   });
 
+  it("moves a replaced source between collection and source-type scopes", () => {
+    const dir = join(root, "scope-move");
+    const store = seededStore(dir);
+    try {
+      store.insertChunks([
+        make("m1", "https://example.com/move", { collection: "default", sourceType: "web_search" }),
+      ]);
+      expect(
+        store.readSourceDocument("https://example.com/move", "default", "web_search")?.chunk_count
+      ).toBe(1);
+
+      const removed = store.replaceChunks("https://example.com/move", [
+        make("m2", "https://example.com/move", { collection: "other", sourceType: "wikipedia" }),
+      ]);
+      expect(removed.map((row) => row.id)).toEqual(["m1"]);
+      expect(store.readSourceDocument("https://example.com/move", "default", "web_search")).toBeNull();
+      const moved = store.readSourceDocument("https://example.com/move", "other", "wikipedia")!;
+      expect(moved.chunk_count).toBe(1);
+      expect(moved.title).toBe("m2");
+      expect(store.chunksForCollection("default")).toHaveLength(0);
+      expect(store.sourceChunkIds("https://example.com/move")).toEqual(["m2"]);
+
+      store.replaceChunks("https://example.com/move", [
+        make("m3", "https://example.com/move", { collection: "third", sourceType: "fetch_page" }),
+      ]);
+      expect(store.readSourceDocument("https://example.com/move", "other", "wikipedia")).toBeNull();
+      expect(
+        store.readSourceDocument("https://example.com/move", "third", "fetch_page")?.chunk_count
+      ).toBe(1);
+    } finally {
+      store.close();
+    }
+  });
+
   it("scopes queries by collection/type and applies origin and self-exclusion filters", () => {
     const dir = join(root, "queries");
     const store = seededStore(dir);

@@ -47,6 +47,19 @@ export interface KbMeta {
   embed_state?: Record<string, unknown>;
 }
 
+/**
+ * Incremental metadata update for one ingest/delete: docCount is the absolute
+ * new value, idf maps each changed term to its absolute new document frequency
+ * or null for a tombstone meaning the term is now absent. model/embed_state
+ * replace the stored values when present.
+ */
+export interface KbMetaDelta {
+  docCount: number;
+  idf: Record<string, number | null>;
+  model?: string;
+  embed_state?: Record<string, unknown>;
+}
+
 export interface PreflightResult {
   rawEncryption: string | null;
   rawSalt: string | null;
@@ -127,6 +140,8 @@ export interface KbStore {
   chunksForSource(sourceUrl: string): KbChunk[];
   chunksForCollection(collection: string): KbChunk[];
   chunkCount(): number;
+  /** Run one outer write transaction; nested calls use savepoints. */
+  withWriteTransaction(fn: () => void): void;
   insertChunks(chunks: readonly KbChunk[], meta?: KbMeta): void;
   /** Replace all chunks belonging to a source URL in one transaction; returns the removed chunks. */
   replaceChunks(sourceUrl: string, chunks: readonly KbChunk[], meta?: KbMeta): KbChunk[];

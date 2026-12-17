@@ -2,6 +2,14 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Knowledge-base writes now reuse prepared SQLite statements, derive replaced
+  source summaries from the new rows instead of reading them back, and stage
+  automatic indexing into bounded transaction groups (up to four results or
+  100 ms of write callbacks per group, yielding between groups). Metadata is
+  written once per group, inner failures roll back only their own savepoint,
+  and nested transactions share one outer generation bump with stale checks
+  at the outer boundary. (REQ-064, REQ-072, REQ-085, REQ-108)
+
 - Knowledge-base lexical prefilter headroom now covers 131,072 chunks (32 MiB
   of fixed-slot signatures plus an entry cap) with in-place overwrite and
   retained-capacity clearing; exceeding either cap disables the filter and

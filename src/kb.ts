@@ -62,7 +62,13 @@ import {
 } from "./embed.js";
 import { KbStoreCorruptError, KbStoreFormatError, SqliteStore, sqliteStoreFormat } from "./kb-sqlite.js";
 import { migrateLegacyJson } from "./kb-migrate.js";
-import { KbBackupError, KbIndexLockError, SNIPPET_SOURCE_TYPE, type KbMeta } from "./kb-store.js";
+import {
+  KbBackupError,
+  KbIndexLockError,
+  SNIPPET_SOURCE_TYPE,
+  type KbMeta,
+  type KbMetaDelta,
+} from "./kb-store.js";
 import { originIdentity } from "./origin-identity.js";
 import {
   KbPrefilter,
@@ -937,6 +943,131 @@ export function applyChunkTermsToIdf(idf: Record<string, number>, chunkText: str
   }
 }
 
+function applyMetaDelta(meta: KbMeta, delta: KbMetaDelta): void {
+  meta.docCount = delta.docCount;
+  for (const [term, value] of Object.entries(delta.idf)) {
+    if (value === null) delete meta.idf[term];
+    else meta.idf[term] = value;
+  }
+  if (delta.model !== undefined) meta.model = delta.model;
+  if (delta.embed_state !== undefined) meta.embed_state = delta.embed_state;
+}
+
+export const AUTO_INDEX_BATCH_MAX_RESULTS = 4;
+export const AUTO_INDEX_BATCH_BUDGET_MS = 100;
+
+interface AutoIndexEntry {
+  title: string;
+  text: string;
+  sourceUrl: string;
+  provider: string;
+  collection?: string;
+  sourceType: string;
+  freshnessTier: string;
+  sourceUpdatedAt?: string;
+}
+
+interface StagedIngest {
+  chunks: KbChunk[];
+  delta: KbMetaDelta;
+  candidateModel?: EmbeddingModel;
+}
+
+/**
+ * Compute the chunks, embedding, and metadata delta for one auto-index entry
+ * without mutating the supplied working meta. Inside a batched write
+ * transaction the caller applies the returned delta only after the inner
+ * per-result savepoint commits.
+ */
+function stageIngest(entry: AutoIndexEntry, workingMeta: KbMeta): StagedIngest {
+  if (!sqliteStore) return { chunks: [], delta: { docCount: workingMeta.docCount, idf: {} } };
+  const chunks = chunkText(entry.text, entry.title);
+  if (chunks.length === 0) {
+    sqliteStore.appendEvent(
+      `Ingest skipped at ${new Date().toISOString()}: empty or unsplittable text (${entry.text.slice(0, 80)})`
+    );
+    return { chunks: [], delta: { docCount: workingMeta.docCount, idf: {} } };
+  }
+  const resolvedCollection = resolveCollection(entry.collection);
+  const resolvedSourceType = entry.sourceType || "web_search";
+  const resolvedTier = entry.freshnessTier ?? resolveTier();
+  let sourceUrl = entry.sourceUrl;
+  if (sourceUrl) {
+    const match = resolveMeaningIdentity(
+      entry.title,
+      entry.text,
+      resolvedCollection,
+      resolvedSourceType,
+      sourceUrl
+    );
+    if (match) {
+      sqliteStore.appendEvent(
+        `Dedup at ${new Date().toISOString()}: merged "${sourceUrl}" into "${match.id}" ` +
+          `(similarity ${match.similarity.toFixed(3)}, basis ${match.basis})`
+      );
+      sourceUrl = match.id;
+    }
+  }
+  const existing = sourceUrl ? sqliteStore.chunksForSource(sourceUrl) : [];
+  const resolvedSourceUpdatedAt =
+    entry.sourceUpdatedAt ?? existing.find((c) => c.source_updated_at)?.source_updated_at;
+
+  const touchedTerms = new Map<string, number>();
+  const bump = (text: string, change: 1 | -1): void => {
+    for (const term of new Set(tokenize(text))) {
+      touchedTerms.set(term, (touchedTerms.get(term) ?? 0) + change);
+    }
+  };
+  for (const chunk of existing) bump(chunk.text, -1);
+  for (const chunkTextValue of chunks) bump(chunkTextValue, 1);
+  const delta: KbMetaDelta = {
+    docCount: Math.max(0, workingMeta.docCount + chunks.length - existing.length),
+    idf: {},
+  };
+  for (const [term, change] of touchedTerms) {
+    if (change === 0) continue;
+    const next = Math.max(0, (workingMeta.idf[term] ?? 0) + change);
+    delta.idf[term] = next === 0 ? null : next;
+  }
+
+  let candidateModel = activeModel;
+  if (activeModel.requiresFit) {
+    if (!modelBasisReady) {
+      if (sqliteStore.chunkCount() > existing.length) {
+        throw new Error("fitted basis missing for non-empty store");
+      }
+      candidateModel = createModel(activeModel.name)!;
+      candidateModel.fit(chunks);
+    }
+    delta.model = candidateModel.name;
+    delta.embed_state = candidateModel.serialize();
+  } else {
+    if (activeModel.name === "signed-hash-tfidf") {
+      activeModel.load({ idf: workingMeta.idf, docCount: workingMeta.docCount });
+    } else if (workingMeta.embed_state) {
+      activeModel.load(workingMeta.embed_state);
+    }
+    delta.model = activeModel.name;
+  }
+
+  const now = Date.now();
+  const newChunks: KbChunk[] = chunks.map((chunkTextValue, index) => ({
+    id: randomUUID(),
+    text: chunkTextValue,
+    embedding: candidateModel.embed(chunkTextValue),
+    source_url: sourceUrl,
+    chunk_index: index,
+    title: entry.title,
+    provider: entry.provider,
+    collection: resolvedCollection,
+    source_type: resolvedSourceType,
+    freshness_tier: resolvedTier,
+    ingested_at: now,
+    ...(resolvedSourceUpdatedAt ? { source_updated_at: resolvedSourceUpdatedAt } : {}),
+  }));
+  return { chunks: newChunks, delta, candidateModel };
+}
+
 function sqliteIngest(
   text: string,
   title: string,
@@ -1576,6 +1707,8 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
     let binarySkipped = 0;
     const tier = classifyFreshness(job.query, job.timeRange, job.provider, job.sourceType || job.provider);
     const sourceType = job.sourceType || job.provider;
+    const accepted: AutoIndexEntry[] = [];
+    // Phase 1: policy/binary checks in result order, yielding after each.
     for (const r of job.results) {
       if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
       try {
@@ -1593,16 +1726,16 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
             if (policy.flagged) {
               flagged++;
             } else {
-              totalChunks += kbIngest(
+              accepted.push({
+                title: r.title,
                 text,
-                r.title,
                 sourceUrl,
-                job.provider,
-                job.collection,
+                provider: job.provider,
+                ...(job.collection !== undefined ? { collection: job.collection } : {}),
                 sourceType,
-                tier,
-                r.source_updated_at
-              );
+                freshnessTier: tier,
+                ...(r.source_updated_at ? { sourceUpdatedAt: r.source_updated_at } : {}),
+              });
             }
           }
         }
@@ -1613,6 +1746,67 @@ async function drainNextAutoIndexJob(seq: number): Promise<void> {
           // ignore event-write failure
         }
       }
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
+    }
+    if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
+
+    // Phase 2: write accepted entries in bounded groups (at most four results
+    // or 100 ms of write callbacks, always at least one result per group).
+    let acceptedIndex = 0;
+    while (acceptedIndex < accepted.length) {
+      if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
+      let groupChanged = false;
+      let groupCount = 0;
+      sqliteStore!.withWriteTransaction(() => {
+        const workingMeta = cloneMeta(sqliteStore!.meta());
+        let elapsed = 0;
+        let anySuccess = false;
+        while (
+          acceptedIndex < accepted.length &&
+          groupCount < AUTO_INDEX_BATCH_MAX_RESULTS &&
+          (groupCount === 0 || elapsed < AUTO_INDEX_BATCH_BUDGET_MS)
+        ) {
+          const entry = accepted[acceptedIndex]!;
+          const writeStarted = performance.now();
+          try {
+            const staged = stageIngest(entry, workingMeta);
+            if (staged.chunks.length > 0) {
+              if (entry.sourceUrl) {
+                const resolvedUrl =
+                  staged.chunks[0]?.source_url || entry.sourceUrl;
+                sqliteStore!.replaceChunks(resolvedUrl, staged.chunks);
+              } else {
+                sqliteStore!.insertChunks(staged.chunks);
+              }
+              applyMetaDelta(workingMeta, staged.delta);
+              if (
+                staged.candidateModel &&
+                staged.candidateModel !== activeModel
+              ) {
+                activeModel = staged.candidateModel;
+              }
+              if (activeModel.requiresFit) modelBasisReady = true;
+              totalChunks += staged.chunks.length;
+              anySuccess = true;
+              groupChanged = true;
+            }
+          } catch {
+            try {
+              sqliteStore?.appendEvent(
+                `Auto-index error at ${new Date().toISOString()}`
+              );
+            } catch {
+              // ignore event-write failure
+            }
+          }
+          elapsed += performance.now() - writeStarted;
+          acceptedIndex++;
+          groupCount++;
+        }
+        if (anySuccess) sqliteStore!.setMeta(workingMeta);
+      });
+      if (groupChanged) invalidatePrefilter();
       await new Promise<void>((resolve) => setImmediate(resolve));
       if (job.epoch !== kbEpoch || seq !== autoIndexDrainSeq) return;
     }

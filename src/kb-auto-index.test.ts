@@ -21,9 +21,20 @@ vi.mock("./content-policy.js", async (importOriginal) => {
   };
 });
 
-import { autoIndex, autoIndexIdle, flushKbWrites, initKb, kbDelete, kbIngest, kbList, kbStats } from "./kb.js";
+import {
+  applyChunkTermsToIdf,
+  autoIndex,
+  autoIndexIdle,
+  flushKbWrites,
+  initKb,
+  kbDelete,
+  kbIngest,
+  kbList,
+  kbSearch,
+  kbStats,
+} from "./kb.js";
 import { SqliteStore } from "./kb-sqlite.js";
-import { createModel } from "./embed.js";
+import { createModel, tokenize } from "./embed.js";
 import type { KbChunk, KbConfig } from "./types.js";
 
 const root = testTmpDir("kb-auto-index-");
@@ -198,6 +209,62 @@ describe("auto-index responsiveness (REQ-064 background-slices)", () => {
       expect(kbList().length).toBeGreaterThanOrEqual(8);
     }, 120_000);
   }
+
+  it("writes batched groups over a populated IDF store and preserves every result", async () => {
+    const dir = join(root, "populated-idf");
+    const seeded = new SqliteStore(dir);
+    seeded.init();
+    try {
+      const meta = { idf: {} as Record<string, number>, docCount: 0, model: "signed-hash-tfidf" };
+      const now = Date.now();
+      const batch: KbChunk[] = [];
+      for (let i = 0; i < 220; i++) {
+        const text = `seeded document ${i} alpha beta gamma`;
+        batch.push({
+          id: `seed-${i}`,
+          text,
+          embedding: [],
+          source_url: `https://seed.example/populated-${i}`,
+          chunk_index: 0,
+          title: `seed ${i}`,
+          provider: "test",
+          collection: "default",
+          source_type: "web_search",
+          freshness_tier: "stable",
+          ingested_at: now - 10_000 + i,
+        });
+        applyChunkTermsToIdf(meta.idf, text, 1);
+        meta.docCount++;
+        if (batch.length >= 50) {
+          seeded.insertChunks(batch.splice(0, batch.length));
+        }
+      }
+      if (batch.length > 0) seeded.insertChunks(batch);
+      seeded.setMeta(meta);
+      seeded.flush();
+    } finally {
+      seeded.close();
+    }
+    expect(tokenize("fresh snippet").length).toBeGreaterThan(0);
+
+    initKb(makeConfig(dir));
+    const setMetaSpy = vi.spyOn(SqliteStore.prototype, "setMeta");
+    const replaceSpy = vi.spyOn(SqliteStore.prototype, "replaceChunks");
+    autoIndex(newResults("populated"), "wikipedia");
+    await autoIndexIdle();
+    expect(replaceSpy).toHaveBeenCalledTimes(8);
+    const groups = setMetaSpy.mock.calls.length;
+    expect(groups).toBeGreaterThan(0);
+    expect(groups).toBeLessThan(8);
+    const lastMeta = setMetaSpy.mock.calls.at(-1)?.[0];
+    expect(lastMeta?.docCount).toBeGreaterThan(220);
+    expect(lastMeta?.model).toBe("signed-hash-tfidf");
+    expect(lastMeta?.idf["fresh"]).toBeGreaterThan(0);
+    expect(kbStats().chunk_count).toBeGreaterThan(220);
+    expect(kbSearch("fresh snippet populated 0", 8).map((row) => row.source_url)).toContain(
+      "https://example.com/populated-0"
+    );
+  });
 
   it("runs separate jobs with different metadata for the same URL", async () => {
     const dir = join(root, "jobs-meta");

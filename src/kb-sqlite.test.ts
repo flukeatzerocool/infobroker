@@ -231,6 +231,91 @@ function fixtureChunk(id: string, text: string): KbChunk {
   };
 }
 
+describe("SqliteStore nested write transactions (REQ-085, REQ-108)", () => {
+  it("uses savepoints for nested writes and bumps generation once per outer transaction", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-savepoint-"));
+    try {
+      const store = new SqliteStore(dir);
+      store.init();
+      try {
+        const startGeneration = store.generation();
+        store.withWriteTransaction(() => {
+          store.insertChunks([fixtureChunk("outer-1", "outer one")]);
+          expect(() =>
+            store.withWriteTransaction(() => {
+              store.insertChunks([fixtureChunk("outer-2", "outer two")]);
+              throw new Error("inner rollback");
+            })
+          ).toThrow("inner rollback");
+          // The savepoint rolled back only the inner chunk; the outer write remains.
+          store.assertFreshWrite();
+          store.insertChunks([fixtureChunk("outer-3", "outer three")]);
+        });
+        expect(store.generation()).toBe(startGeneration + 1);
+        const ids = [...store.iterateChunks()].map((chunk) => chunk.id).sort();
+        expect(ids).toEqual(["outer-1", "outer-3"]);
+        expect(store.readSourceDocument("https://example.com/outer-1", "default", "web_search")).not.toBeNull();
+        expect(store.readSourceDocument("https://example.com/outer-2", "default", "web_search")).toBeNull();
+      } finally {
+        store.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rolls back an outer transaction and preserves meta cache on failure", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-outer-rollback-"));
+    try {
+      const store = new SqliteStore(dir);
+      store.init();
+      try {
+        const startGeneration = store.generation();
+        const beforeMeta = store.meta();
+        expect(() =>
+          store.withWriteTransaction(() => {
+            store.insertChunks([fixtureChunk("rolled-back", "must not persist")]);
+            const next = { ...store.meta(), docCount: 999, idf: { ...store.meta().idf } };
+            store.setMeta(next);
+            throw new Error("outer rollback");
+          })
+        ).toThrow("outer rollback");
+        expect(store.generation()).toBe(startGeneration);
+        expect(store.meta()).toBe(beforeMeta);
+        expect(store.chunkCount()).toBe(0);
+      } finally {
+        store.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a stale handle at the outer boundary and not inside its transaction", () => {
+    const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-outer-stale-"));
+    try {
+      const first = new SqliteStore(dir);
+      const second = new SqliteStore(dir);
+      first.init();
+      second.init();
+      try {
+        first.insertChunks([fixtureChunk("fresh-first", "first")]);
+        expect(() => second.assertFreshWrite()).toThrow();
+        expect(() =>
+          second.withWriteTransaction(() => {
+            second.insertChunks([fixtureChunk("stale-second", "second")]);
+          })
+        ).toThrow();
+      } finally {
+        first.close();
+        second.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("Encryption transition atomicity (REQ-086)", () => {
   it("aborts on an undecodable row and keeps the store unchanged", () => {
     const dir = mkdtempSync(join(tmpdir(), "infobroker-kb-reseal-"));
