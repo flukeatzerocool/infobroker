@@ -8,7 +8,7 @@
 // Scenario: setup (write state through the real modules) → update (delete and
 // re-create `install/` from a newer shipped config) → post-update read (fresh
 // module instances assert the preserved state).
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -257,5 +257,144 @@ describeLinux("simulated update preservation (REQ-043)", () => {
     expect(existsSync(join(stateDir!, "config-baselines.json"))).toBe(true);
     const changes = post.config.getShippedConfigChanges();
     expect(changes.changedPaths).toContain("output.max_chars");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Simulated update compatibility fixtures (REQ-043, REQ-142, REQ-142a, REQ-145)
+// Fixtures live entirely under temp dirs; no real user layer is rewritten.
+// ---------------------------------------------------------------------------
+
+describeLinux("simulated update compatibility fixtures (REQ-043, REQ-142, REQ-142a)", () => {
+  let root: string;
+  let basePath: string;
+  let userPath: string;
+  let stateDir: string;
+  const saved: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "ib-upgrade-fixture-"));
+    basePath = join(root, "config.json");
+    userPath = join(root, "config.local.json");
+    stateDir = join(root, "state");
+    mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+    for (const key of ["INFOBROKER_CONFIG", "INFOBROKER_CONFIG_LOCAL", "INFOBROKER_STATE_DIR", "HOME"]) {
+      saved[key] = process.env[key];
+    }
+    process.env["INFOBROKER_CONFIG"] = basePath;
+    process.env["INFOBROKER_CONFIG_LOCAL"] = userPath;
+    process.env["INFOBROKER_STATE_DIR"] = stateDir;
+    process.env["HOME"] = join(root, "home");
+    mkdirSync(join(root, "home"), { recursive: true });
+  });
+
+  afterEach(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    vi.resetModules();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  function shipped(mutate: (cfg: Record<string, any>) => void): void {
+    const cfg = JSON.parse(readFileSync(join(REPO_ROOT, "config.json"), "utf-8"));
+    cfg.kb.storage_path = join(root, "kb-store");
+    mutate(cfg);
+    writeFileSync(basePath, JSON.stringify(cfg, null, 2));
+  }
+
+  async function loadFresh() {
+    vi.resetModules();
+    const config = await import("./config.js");
+    const cfg = config.loadConfig();
+    const health = await import("./state-health.js");
+    return { config, cfg, health };
+  }
+
+  it("reports a changed scalar shipped default masked by a user override and keeps layer bytes unchanged", async () => {
+    shipped((cfg) => { cfg.output.max_chars = 50000; });
+    const layer = JSON.stringify({ output: { max_chars: 42000 } }, null, 2);
+    writeFileSync(userPath, layer);
+    await loadFresh();
+
+    shipped((cfg) => { cfg.output.max_chars = 60000; });
+    const { config, cfg, health } = await loadFresh();
+    expect(cfg.output.max_chars).toBe(42000);
+    const changes = config.getShippedConfigChanges();
+    expect(changes.maskedChanges).toContain("output.max_chars");
+    const state = health.computeStateHealth();
+    expect(state.config.shipped_changes.find((e) => e.path === "output.max_chars")?.masked).toBe(true);
+    expect(health.collectNotices().map((n) => n.code)).toContain("config_override_shadowed");
+    expect(readFileSync(userPath, "utf-8")).toBe(layer);
+  });
+
+  it("reports a changed shipped array default masked by an override with an array replacement notice", async () => {
+    shipped((cfg) => { cfg.output.circuit.rate_limit_bench_ms = [60000, 300000, 900000]; });
+    const layer = JSON.stringify({ output: { circuit: { rate_limit_bench_ms: [1000] } } }, null, 2);
+    writeFileSync(userPath, layer);
+    await loadFresh();
+
+    shipped((cfg) => { cfg.output.circuit.rate_limit_bench_ms = [60000, 300000, 1200000]; });
+    const { config, health } = await loadFresh();
+    expect(config.getConfigArrayReplacements()).toContain("output.circuit.rate_limit_bench_ms");
+    const changes = config.getShippedConfigChanges();
+    expect(changes.maskedChanges).toContain("output.circuit.rate_limit_bench_ms");
+    const notices = health.collectNotices();
+    expect(notices.map((n) => n.code)).toContain("config_override_array");
+    expect(notices.map((n) => n.code)).toContain("config_override_shadowed");
+    expect(readFileSync(userPath, "utf-8")).toBe(layer);
+  });
+
+  it("adopts a changed default for a clean layer with no shadow notice", async () => {
+    shipped((cfg) => { cfg.output.max_chars = 50000; });
+    const layer = JSON.stringify({ output: { response_max_chars: 4321 } }, null, 2);
+    writeFileSync(userPath, layer);
+    await loadFresh();
+
+    shipped((cfg) => { cfg.output.max_chars = 60000; });
+    const { config, cfg, health } = await loadFresh();
+    expect(cfg.output.max_chars).toBe(60000);
+    const changes = config.getShippedConfigChanges();
+    expect(changes.changedPaths).toContain("output.max_chars");
+    expect(changes.maskedChanges).not.toContain("output.max_chars");
+    expect(health.collectNotices().map((n) => n.code)).not.toContain("config_override_shadowed");
+    expect(readFileSync(userPath, "utf-8")).toBe(layer);
+  });
+
+  it("applies a registered removal migration for a legacy removed-provider fixture", async () => {
+    shipped(() => {});
+    const legacy = JSON.stringify(
+      {
+        config_version: 1,
+        providers: {
+          exa: {
+            tier: "keyed_http",
+            capabilities: ["academic"],
+            rate_limit: { per_month: 1000 },
+            auth_env: "INFOBROKER_EXA_API_KEY",
+            enabled: true,
+            priority: 20,
+          },
+        },
+        dispatch: { academic: ["exa", "duckduckgo"] },
+      },
+      null,
+      2
+    );
+    writeFileSync(userPath, legacy);
+    const { config } = await loadFresh();
+    const result = config.migrateUserConfigLayer();
+    expect(result).not.toBeNull();
+    expect(result!.backup).toBeTruthy();
+    const written = JSON.parse(readFileSync(userPath, "utf-8")) as {
+      config_version?: number;
+      providers?: Record<string, unknown>;
+      dispatch?: Record<string, string[]>;
+    };
+    expect(written.config_version).toBe(2);
+    expect(written.providers?.exa).toBeUndefined();
+    expect(written.dispatch?.academic).toEqual(["duckduckgo"]);
+    expect(readFileSync(result!.backup!, "utf-8")).toBe(legacy);
   });
 });

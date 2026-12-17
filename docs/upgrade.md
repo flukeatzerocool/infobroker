@@ -149,3 +149,15 @@ a registered migration or rename; a `config_version` bump requires changes to
 the migration module and an upgrade fixture. Changed scalar and array defaults
 are reported informationally, and the gate writes nothing. Run it as part of
 preparing a configuration-changing release.
+
+## What operators review after updates
+
+After applying an update, check `inspect_providers` action `spec` state health
+and the top-level notices: review any `config_override_shadowed` notice because
+a user override can mask a changed shipped default, and review
+`config_override_array` when the user layer replaces a shipped array. Inspect
+`config.schema.json` in your editor for nested typos, review deprecated or
+removed keys before a schema version bump, and run `npm run check-config-compat`
+when preparing a release that changes defaults. Backups are never deleted
+automatically; see the backup inventory metadata in state health before manual
+cleanup.

@@ -171,6 +171,28 @@ describe("config migration application (REQ-105)", () => {
     expect(again.changes).toEqual([]);
   });
 
+  it("prunes the removed-provider fixture used by update-preservation coverage", () => {
+    const legacy = {
+      config_version: 1,
+      providers: {
+        exa: {
+          tier: "keyed_http",
+          capabilities: ["academic"],
+          rate_limit: { per_month: 1000 },
+          auth_env: "INFOBROKER_EXA_API_KEY",
+          enabled: true,
+          priority: 20,
+        },
+      },
+      dispatch: { academic: ["exa", "duckduckgo"] },
+    };
+    const drift = detectConfigDrift(legacy, SHIPPED);
+    const { layer, changes } = applyConfigMigrations(legacy, drift);
+    expect((layer.providers as Record<string, unknown>).exa).toBeUndefined();
+    expect((layer.dispatch as Record<string, string[]>).academic).toEqual(["duckduckgo"]);
+    expect(changes.some((c) => c.includes("providers.exa") || c.includes("dispatch.academic"))).toBe(true);
+  });
+
   it("prunes a full removed-provider block so it cannot resolve to a missing module", () => {
     const layer = {
       config_version: CURRENT_CONFIG_VERSION,

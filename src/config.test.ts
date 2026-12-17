@@ -1726,3 +1726,46 @@ describe("isSameKbConfig (REQ-040)", () => {
     expect(mod.isSameKbConfig(a as any, undefined)).toBe(false);
   });
 });
+
+describe("upgrade regression fixtures (REQ-143, REQ-043)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "ib-upgrade-regress-"));
+    process.env["INFOBROKER_STATE_DIR"] = join(dir, "state");
+    delete process.env["INFOBROKER_CONFIG_LOCAL"];
+  });
+  afterEach(() => {
+    delete process.env["INFOBROKER_CONFIG"];
+    delete process.env["INFOBROKER_CONFIG_LOCAL"];
+    delete process.env["INFOBROKER_STATE_DIR"];
+    vi.resetModules();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("loads a config_version 2 user layer without new keys unchanged", async () => {
+    writeFileSync(join(dir, "config.json"), JSON.stringify({ ...BASE, config_version: 2 }));
+    const layer = JSON.stringify({ config_version: 2, output: { hedge_enabled: false } }, null, 2);
+    writeFileSync(join(dir, "config.local.json"), layer);
+    process.env["INFOBROKER_CONFIG"] = join(dir, "config.json");
+    process.env["INFOBROKER_CONFIG_LOCAL"] = join(dir, "config.local.json");
+    vi.resetModules();
+    const mod = await import("./config.js");
+    const cfg = mod.loadConfig();
+    expect(cfg.output.hedge_enabled).toBe(false);
+    expect(readFileSync(join(dir, "config.local.json"), "utf-8")).toBe(layer);
+    expect(mod.getUserConfigDrift()?.hasDrift).toBe(false);
+  });
+
+  it("reports static nested unknown-key drift without rewriting the layer", async () => {
+    writeFileSync(join(dir, "config.json"), JSON.stringify(BASE));
+    const layer = JSON.stringify({ output: { max_chars_typo: 1 } }, null, 2);
+    writeFileSync(join(dir, "config.local.json"), layer);
+    process.env["INFOBROKER_CONFIG"] = join(dir, "config.json");
+    process.env["INFOBROKER_CONFIG_LOCAL"] = join(dir, "config.local.json");
+    vi.resetModules();
+    const mod = await import("./config.js");
+    mod.loadConfig();
+    expect(mod.getUserConfigDrift()?.nestedUnrecognized).toEqual(["output.max_chars_typo"]);
+    expect(readFileSync(join(dir, "config.local.json"), "utf-8")).toBe(layer);
+  });
+});

@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Added simulated-update compatibility fixtures covering override shadow and
+  array-replacement notices, clean-layer default adoption, removed-provider
+  migration, nested drift without rewriting, and baseline survival across
+  package replacement. (REQ-043, REQ-142, REQ-142a, REQ-143)
+
 - Added `check-config-compat`: a read-only gate that fails incompatible
   removals and unpaired configuration schema bumps while reporting changed
   defaults informationally. (REQ-147)

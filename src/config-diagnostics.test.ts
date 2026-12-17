@@ -1,6 +1,6 @@
 // @implements REQ-142
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, statSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -181,5 +181,35 @@ describe("effective override provenance (REQ-142a)", () => {
     expect(report.overrides).toHaveLength(50);
     expect(report.total).toBe(60);
     expect(report.truncated).toBe(10);
+  });
+});
+
+describe("baseline survival across install replacement (REQ-142)", () => {
+  it("keeps the baseline in the state directory and detects a changed shipped default after reinstall", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ib-diag-reinstall-"));
+    const stateDir = join(dir, "state");
+    const install = join(dir, "install");
+    const saved = process.env["INFOBROKER_STATE_DIR"];
+    process.env["INFOBROKER_STATE_DIR"] = stateDir;
+    try {
+      mkdirSync(install, { recursive: true });
+      const configPath = join(install, "config.json");
+      observeShippedConfig({ output: { max_chars: 50000 } }, null, configPath);
+      // Simulated package replacement: same config path, new shipped default.
+      rmSync(install, { recursive: true, force: true });
+      mkdirSync(install, { recursive: true });
+      const report = observeShippedConfig(
+        { output: { max_chars: 60000 } },
+        { output: { max_chars: 40000 } },
+        configPath
+      );
+      expect(report.changedPaths).toEqual(["output.max_chars"]);
+      expect(report.maskedChanges).toEqual(["output.max_chars"]);
+      expect(existsSync(baselineFilePath())).toBe(true);
+    } finally {
+      if (saved === undefined) delete process.env["INFOBROKER_STATE_DIR"];
+      else process.env["INFOBROKER_STATE_DIR"] = saved;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
