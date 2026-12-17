@@ -127,6 +127,7 @@ export function stopKbMaintenance(): void {
   stopPrefilterWarmup(true);
   prefilter = null;
   prefilterAddedSinceBuild = 0;
+  prefilterOverflowed = false;
   if (maintenanceTimer) {
     clearInterval(maintenanceTimer);
     maintenanceTimer = null;
@@ -148,6 +149,8 @@ let prefilterWarmupSeq = 0;
 let prefilterWarmupInFlight = 0;
 let prefilterWarmupWaiters: Array<() => void> = [];
 let prefilterAddedSinceBuild = 0;
+/** REQ-108: the filter hit its capacity; do not churn rebuilds until reset. */
+let prefilterOverflowed = false;
 const PREFILTER_COMPACT_MIN_STALE = 64;
 const PREFILTER_COMPACT_RATIO = 0.2;
 const CONFIG_ERROR_CODE = "config_error";
@@ -242,8 +245,15 @@ async function runPrefilterWarmup(seq: number, epoch: number, store: SqliteStore
       yieldControl: () => new Promise<void>((resolve) => setImmediate(resolve)),
     });
     if (built !== null && !isStale()) {
-      prefilter = built;
-      prefilterAddedSinceBuild = 0;
+      if (built.isDisabled) {
+        prefilter = null;
+        prefilterAddedSinceBuild = 0;
+        prefilterOverflowed = true;
+      } else {
+        prefilter = built;
+        prefilterAddedSinceBuild = 0;
+        prefilterOverflowed = false;
+      }
     }
   } catch {
     // A failed warm-up leaves the prefilter unassigned; sqliteSearch keeps
@@ -252,6 +262,7 @@ async function runPrefilterWarmup(seq: number, epoch: number, store: SqliteStore
 }
 
 function schedulePrefilterWarmup(): void {
+  if (prefilterOverflowed) return;
   if (!sqliteStore || !lexicalPrefilterEligible()) return;
   if (prefilterWarmupTimer !== null) {
     clearTimeout(prefilterWarmupTimer);
@@ -290,6 +301,7 @@ function invalidatePrefilter(): void {
  */
 function updatePrefilterForChunks(chunks: readonly KbChunk[]): void {
   if (chunks.length === 0 || !lexicalPrefilterEligible()) return;
+  if (prefilterOverflowed) return;
   if (prefilter === null) {
     schedulePrefilterWarmup();
     return;
@@ -298,17 +310,25 @@ function updatePrefilterForChunks(chunks: readonly KbChunk[]): void {
     prefilter.add({ id: chunk.id, embedding: chunk.embedding });
     if (prefilter.isDisabled) break;
   }
+  if (prefilter.isDisabled) {
+    prefilterOverflowed = true;
+    prefilter = null;
+    prefilterAddedSinceBuild = 0;
+    stopPrefilterWarmup(false);
+    return;
+  }
   prefilterAddedSinceBuild += chunks.length;
   const threshold = Math.max(
     PREFILTER_COMPACT_MIN_STALE,
     Math.floor(prefilter.size * PREFILTER_COMPACT_RATIO),
   );
-  if (prefilter.isDisabled || prefilterAddedSinceBuild >= threshold) {
+  if (prefilterAddedSinceBuild >= threshold) {
     schedulePrefilterWarmup();
   }
 }
 
 function ensurePrefilterWarmupScheduled(): void {
+  if (prefilterOverflowed) return;
   if (prefilter === null && prefilterWarmupTimer === null && prefilterWarmupInFlight === 0) {
     schedulePrefilterWarmup();
   }
@@ -591,6 +611,7 @@ export function initKb(config: KbConfig, overrides: KbInitOverrides = {}): void 
   stopPrefilterWarmup(true);
   prefilter = null;
   prefilterAddedSinceBuild = 0;
+  prefilterOverflowed = false;
   resetAutoIndexQueue();
   const raw = resolvePath(config.storage_path);
   const previousPath = storagePath;
@@ -754,6 +775,8 @@ export function initKb(config: KbConfig, overrides: KbInitOverrides = {}): void 
     sqliteStore = null;
     stopPrefilterWarmup(true);
     prefilter = null;
+    prefilterAddedSinceBuild = 0;
+    prefilterOverflowed = false;
     if (maintenanceTimer) {
       clearInterval(maintenanceTimer);
       maintenanceTimer = null;
@@ -1400,6 +1423,7 @@ function sqliteDelete(collection?: string, sourceUrl?: string): number {
     }
   );
   if (remainingCount === 0) {
+    prefilterOverflowed = false;
     if (activeModel.requiresFit) {
       const nextMeta = cloneMeta(sqliteStore.meta());
       nextMeta.embed_state = undefined;
@@ -2066,6 +2090,9 @@ export function runMaintenance(): void {
   }
   flushBatch();
   if (removedTotal > 0) {
+    // A removal may bring the store back under the filter cap; allow one
+    // rebuild retry and let an over-cap result re-latch in warm-up.
+    prefilterOverflowed = false;
     invalidatePrefilter();
     const remainingCount = Math.max(0, totalBefore - removedTotal);
     if (remainingCount === 0) {

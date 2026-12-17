@@ -2,6 +2,17 @@
 
 ## Active Decisions
 
+### D-191: Latch Prefilter Overflow Until Capacity Is Relieved (REQ-108, REQ-060a; 2026-12-17)
+
+Once the bounded lexical prefilter exceeds its 131,072-entry/32 MiB cap it
+disables itself to fall back to the exact full scan, but every later write or
+maintenance cleanup could reschedule a full warm-up that would overflow and
+disable again. A `prefilterOverflowed` latch now records a disabled live filter
+or warm-up build, prevents `updatePrefilterForChunks` and
+`ensurePrefilterWarmupScheduled` from scheduling rebuilds while set, and is
+cleared on `initKb`, full delete/clear, and maintenance after removals so one
+retry can rebuild a now-smaller store (re-latching if it is still over cap).
+
 ### D-190: Soften Parse Benching and Classify Client Failures (REQ-038, REQ-038a; 2026-12-17)
 
 Parse failures no longer bench a provider for six hours on the first failure:

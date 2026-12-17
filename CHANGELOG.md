@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- The lexical prefilter now latches overflow after hitting its capacity cap
+  instead of rescheduling failing warm-ups on every write, and resets the latch
+  on init, full delete, and maintenance removals so a below-cap store can
+  rebuild. (REQ-108, REQ-060a)
+
 - Resilience defaults now bench parse failures for 15 minutes after two
   consecutive failures (`parse_after_failures` configurable), classify 403 on
   the rate-limit ladder and 401 on the auth ladder, treat other numeric 4xx

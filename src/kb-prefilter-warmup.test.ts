@@ -3,13 +3,16 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { testTmpDir } from "./lib/test-tmp.js";
+import { DatabaseSync } from "node:sqlite";
 import {
   initKb,
+  kbDelete,
   kbIngest,
   kbSearch,
   kbStats,
   prefilterWarmupIdle,
   prefilterWarmupStateForTests,
+  runMaintenance,
   stopKbMaintenance,
 } from "./kb.js";
 import { SqliteStore } from "./kb-sqlite.js";
@@ -194,6 +197,117 @@ describe("KB background lexical prefilter warm-up (REQ-108, REQ-060a)", () => {
     const results = kbSearch("alpha beta", 10);
     expect(results.length).toBeGreaterThan(0);
     expect(results.map((row) => row.source_url)).toContain("https://example.com/gen");
+  });
+
+  it("latches overflow past the capacity cap and skips warm-up scheduling on later writes", async () => {
+    const storage = join(root, "overflow-capacity");
+    seedCorpus(storage, 1, 1);
+    const db = new DatabaseSync(join(storage, "vector-store.sqlite"));
+    try {
+      const base = db
+        .prepare(
+          "SELECT ingested_at, encrypted, payload, embedding, collection_key, source_type_key, freshness_tier_key FROM chunks ORDER BY rowid LIMIT 1"
+        )
+        .get() as {
+        ingested_at: number;
+        encrypted: number;
+        payload: Uint8Array;
+        embedding: Uint8Array | null;
+        collection_key: string;
+        source_type_key: string;
+        freshness_tier_key: string;
+      };
+      const payload = JSON.parse(Buffer.from(base.payload).toString("utf-8")) as Record<string, unknown>;
+      const insertChunk = db.prepare(
+        "INSERT INTO chunks (id, ingested_at, encrypted, payload, embedding, collection_key, source_type_key, freshness_tier_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      );
+      const insertSource = db.prepare(
+        "INSERT INTO source_chunks (chunk_id, source_key, collection_key, source_type_key, chunk_order) VALUES (?, NULL, ?, ?, ?)"
+      );
+      db.exec("BEGIN");
+      for (let i = 1; i < 131_073; i++) {
+        const id = `overflow-${i}`;
+        const at = base.ingested_at + i;
+        const rowPayload = Buffer.from(JSON.stringify({ ...payload, id, ingested_at: at }));
+        insertChunk.run(id, at, base.encrypted, rowPayload, base.embedding, base.collection_key, base.source_type_key, base.freshness_tier_key);
+        insertSource.run(id, base.collection_key, base.source_type_key, i);
+      }
+      db.exec("COMMIT");
+    } finally {
+      db.close();
+    }
+    initKb(makeConfig(storage));
+    await prefilterWarmupIdle();
+    expect(prefilterWarmupStateForTests()).toEqual({ ready: false, size: 0, scheduled: false, building: false });
+    const pageSpy = vi.spyOn(SqliteStore.prototype, "chunkPrefilterPage");
+    kbIngest("alpha beta fresh after overflow", "fresh", "https://example.com/after-overflow", "test");
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(pageSpy).not.toHaveBeenCalled();
+    expect(prefilterWarmupStateForTests().scheduled).toBe(false);
+    expect(kbSearch("alpha beta", 5).length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("resets the overflow latch on maintenance removals and full delete, then rebuilds below cap", async () => {
+    const storage = join(root, "overflow-reset");
+    const store = new SqliteStore(storage);
+    store.init();
+    try {
+      const now = Date.now();
+      const dims = createModel("signed-hash-tfidf")!.dims;
+      const zeroEmbedding = new Array<number>(dims).fill(0);
+      const base = (id: string, tier: string, ingestedAt: number): KbChunk => ({
+        id,
+        text: `alpha beta ${id} content`,
+        embedding: zeroEmbedding,
+        source_url: `https://example.com/${id}`,
+        chunk_index: 0,
+        title: id,
+        provider: "test",
+        collection: "default",
+        source_type: "web_search",
+        freshness_tier: tier,
+        ingested_at: ingestedAt,
+      });
+      store.insertChunks([
+        base("expiring", "stable", now),
+        base("resident", "stable", now),
+      ]);
+      const meta = store.meta();
+      meta.model = "signed-hash-tfidf";
+      store.setMeta(meta);
+    } finally {
+      store.close();
+    }
+    const cfg = makeConfig(storage);
+    cfg.freshness!.tiers.stable = { decay_hours: 720, expiry_hours: 1 };
+    initKb(cfg);
+    await prefilterWarmupIdle();
+    expect(prefilterWarmupStateForTests().ready).toBe(false);
+    // Age one chunk past the 1-hour stable expiry after startup so the next
+    // maintenance tick removes it while the malformed resident remains.
+    const raw = new DatabaseSync(join(storage, "vector-store.sqlite"));
+    try {
+      raw
+        .prepare("UPDATE chunks SET ingested_at = ? WHERE id = 'expiring'")
+        .run(Date.now() - 2 * 3_600_000);
+    } finally {
+      raw.close();
+    }
+    const pageSpy = vi.spyOn(SqliteStore.prototype, "chunkPrefilterPage");
+    runMaintenance();
+    await prefilterWarmupIdle();
+    // One retry after the removal, then the still-malformed resident vector re-latches.
+    expect(pageSpy).toHaveBeenCalled();
+    expect(prefilterWarmupStateForTests()).toEqual({ ready: false, size: 0, scheduled: false, building: false });
+
+    expect(kbDelete(undefined, "https://example.com/resident")).toBe(1);
+    await prefilterWarmupIdle();
+    expect(prefilterWarmupStateForTests().ready).toBe(true);
+    expect(prefilterWarmupStateForTests().size).toBe(0);
+    kbIngest("alpha beta healthy document", "healthy", "https://example.com/healthy", "test");
+    await prefilterWarmupIdle();
+    expect(prefilterWarmupStateForTests().ready).toBe(true);
+    expect(prefilterWarmupStateForTests().size).toBe(1);
   });
 
   it("does not schedule warm-up for the fitted lsa model", async () => {
