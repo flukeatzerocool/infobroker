@@ -642,7 +642,10 @@ export function initKb(config: KbConfig, overrides: KbInitOverrides = {}): void 
     let secret = keyResult.key;
     if (!secret && config.encryption?.enabled) {
       try {
-        secret = resolveKeySource(resolveConfiguredPath("kb.encryption.key_file", config.encryption.key_file!));
+        const configuredKeyFile = config.encryption.key_file
+          ? resolveConfiguredPath("kb.encryption.key_file", config.encryption.key_file)
+          : undefined;
+        secret = resolveKeySource(configuredKeyFile);
       } catch {
         secret = null;
       }
@@ -2203,7 +2206,10 @@ export function runMaintenance(): void {
  */
 export function sealReportBytes(clear: Buffer): Buffer {
   if (kbConfig?.encryption?.enabled) {
-    const key = resolvedKey ?? resolveKeySource(kbConfig.encryption.key_file);
+    const configuredKeyFile = kbConfig.encryption.key_file
+      ? resolveConfiguredPath("kb.encryption.key_file", kbConfig.encryption.key_file)
+      : undefined;
+    const key = resolvedKey ?? resolveKeySource(configuredKeyFile);
     // REQ-084: with encryption enabled there is no plaintext fallback. A
     // missing key is an error, never a silent plaintext report on disk.
     if (!key) {

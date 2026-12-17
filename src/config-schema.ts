@@ -341,6 +341,10 @@ const KB_SCHEMA = object({
   max_results: leaf("number", undefined, { minimum: 1 }),
   search_min_relevance: leaf("number", undefined, { minimum: 0, maximum: 1 }),
   reports_dir: stringNode(),
+  // Legacy path aliases accepted without drift reporting; consumers use the
+  // _dir names. Existing harness fixtures carry them.
+  keys_path: stringNode(),
+  reports_path: stringNode(),
   default_save_destination: enumOf(["kb", "disk", "both"]),
   freshness: object({
     tiers: mapOf(FRESHNESS_TIER_SCHEMA, "Dynamic freshness tiers"),

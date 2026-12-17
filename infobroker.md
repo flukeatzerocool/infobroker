@@ -794,7 +794,7 @@ The specification SHALL document a security model that names the trust boundary,
 **REQ-097 — Content Policy**
 When the server retrieves content from an external source and the content policy is enabled, the tool SHALL assess the content against the policy before storing it in the knowledge base. Content the policy flags SHALL NOT be stored, and the response SHALL report the flag with a code that distinguishes the policy decision from a fetch failure. The policy SHALL support a strictest mode in which flagged content is refused to the caller, and SHALL support a mode in which assessment is disabled. Assessment outcomes SHALL be recorded in the audit trail. The policy SHALL consult an external assessment service when configured, and SHALL apply its built-in assessment when the external service is unavailable. _Check:_ G0, G1.
 
-**REQ-145 — Safety-Sensitive Configuration Fallback**
+**REQ-145 – Safety-Sensitive Configuration Fallback**
 WHEN the merged user configuration fails validation, the server SHALL build a conservative fallback from the shipped defaults over the valid safety subset of the user layer: a stricter content-policy mode, the lowest valid content-policy threshold, valid pattern categories, and valid source-quality blocklist entries. Malformed safety values SHALL be ignored, private-network fetching SHALL NOT be enabled by fallback, and a fallback candidate that still fails validation SHALL revert to shipped defaults alone. State health SHALL report the preserved safety keys without raw values. _Check:_ G1.
 
 **REQ-098 — Audit Trail**
@@ -2111,7 +2111,7 @@ the table.
 | 6 | Tool Surface & Contracts | (all 7 tools) | REQ-001, REQ-002, REQ-079, REQ-141, REQ-089, REQ-090, REQ-092, REQ-106 | G0, G1, G3 |
 | 7 | Dissemination & Report Contract | (no tools) | REQ-114, REQ-115, REQ-116, REQ-117, REQ-118, REQ-119, REQ-120, REQ-120a, REQ-125, REQ-126, REQ-134 | G1, G3 |
 | 8 | Spec Governance | (no tools) | REQ-055, REQ-077, REQ-078, REQ-080 | G3 |
-| 9 | Security & Content Safety | (all 7 tools, enforced server-side) | REQ-096, REQ-097, REQ-098, REQ-099, REQ-100, REQ-101, REQ-102, REQ-138, REQ-145 | G0, G1, G3 |
+| 9 | Security & Content Safety | (all 7 tools, enforced server-side) | REQ-145, REQ-096, REQ-097, REQ-098, REQ-099, REQ-100, REQ-101, REQ-102, REQ-138 | G0, G1, G3 |
 | 10 | Client Skills | (no tools) | REQ-050, REQ-051, REQ-052, REQ-053, REQ-054, REQ-107 | G3 |
 | 11 | Processing & Provenance | (no tools) | REQ-003, REQ-004, REQ-021c, REQ-038, REQ-038a, REQ-121, REQ-122, REQ-133, REQ-136 | G1 |
 

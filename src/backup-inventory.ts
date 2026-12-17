@@ -3,7 +3,7 @@
 // newest timestamps, and bounded names for configuration and KB backups.
 // Missing or unreadable directories yield zeros; symlinks are skipped and
 // nothing is ever deleted or opened for content.
-import { lstatSync, readdirSync } from "node:fs";
+import { lstatSync, readdirSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import { CONFIG_BACKUP_MARKER } from "./lib/atomic-write.js";
 import { KB_BACKUP_FILE_PREFIXES } from "./kb-sqlite.js";
@@ -76,7 +76,7 @@ export function summarizeBackups(locations: readonly BackupLocation[]): BackupSu
     const matched: Array<{ name: string; size: number; mtimeMs: number }> = [];
     for (const name of entries) {
       if (!matchers.some((regex) => regex.test(name))) continue;
-      let stat;
+      let stat: Stats;
       try {
         stat = lstatSync(join(location.dir, name));
       } catch {

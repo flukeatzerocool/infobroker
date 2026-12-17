@@ -2,6 +2,18 @@
 
 ## Active Decisions
 
+### D-205: Document the Configuration Upgrade and Deprecation Window (REQ-054, REQ-105, REQ-143, REQ-144, REQ-148; 2026-12-17)
+
+Operator guidance now lives in `docs/upgrade.md` and the README Operational
+Visibility section: keep the user layer small, prefer `dispatch_append`,
+review shadow/array notices after updates, use `config.schema.json`, preview
+with `reload_config` `migrate` and `dry_run`, and clean backups manually.
+Deprecation follows a three-release window (announce N, report through N+1,
+remove at a `config_version` bump in N+2 or later) and default-changing
+releases carry the REQ-cited CHANGELOG note template. The shipped
+Configuration upgrade hardening roadmap item is removed; the deferred
+nested-key enforcement item remains with its trigger.
+
 ### D-204: Keep Backups Manual and Report a Read-Only Inventory (REQ-148; 2026-12-17)
 
 Configuration-layer backups are timestamped siblings of the resolved user

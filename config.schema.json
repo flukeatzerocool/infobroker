@@ -906,6 +906,12 @@
         "reports_dir": {
           "type": "string"
         },
+        "keys_path": {
+          "type": "string"
+        },
+        "reports_path": {
+          "type": "string"
+        },
         "default_save_destination": {
           "type": "string",
           "enum": [

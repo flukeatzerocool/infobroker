@@ -117,8 +117,10 @@ objects are closed so a misspelled nested setting is reported as
 configuration drift in state health without rewriting the user layer; dynamic
 maps (provider slugs, dispatch task types, field mappings, authority weights
 and overrides, pattern categories, and freshness tiers) remain open. Nested
-unknown-key enforcement is deferred to a future `config_version` bump with
-advance notice.
+unknown-key enforcement is deferred: a nested unknown key is announced in
+release N, reported through release N+1, and removal is allowed only at a
+`config_version` bump in release N+2 or later while migration retains unknown
+entries (REQ-105, REQ-143).
 
 ## Configuration paths
 
@@ -178,3 +180,35 @@ ls -lt ~/.config/infobroker/config.local.json.bak-* ~/.local/share/infobroker/kn
 
 Symlinked entries are skipped by the inventory and missing directories report
 zeros. Keep at least one verified backup until the updated server runs cleanly.
+
+## Previewing configuration migrations
+
+Before applying a user-layer migration or patch, preview it without writing:
+
+```
+reload_config with migrate: true and dry_run: true
+# or pass patch with dry_run: true
+```
+
+The response is `[OK]` with `migration_preview` carrying planned changes,
+per-path before/after values, the layer path, validation status, and that no
+backup was taken. Nothing is written, reloaded, or activated. An applied
+migration or patch validates and activation-preflights first, takes one backup
+of the exact bytes read, writes once, and on activation failure restores the
+previous bytes and active configuration. A dry run without `migrate` or
+`patch` is rejected.
+
+## Deprecation policy and CHANGELOG note template
+
+- Announce a deprecated key or shape in release N; report it in state health
+  and drift diagnostics through release N+1 without rewriting the user file.
+- Remove support only at a `config_version` bump in release N+2 or later, with
+  a registered migration or rename so `npm run check-config-compat` passes.
+- Releases that change shipped defaults include a CHANGELOG entry citing the
+  affected REQ IDs and the operator action:
+
+```
+- Changed <config.path> default from <old> to <new> (REQ-NNN). Review
+  config.local.json if you override this path; run inspect_providers action=spec
+  after updating to check for config_override_shadowed notices.
+```

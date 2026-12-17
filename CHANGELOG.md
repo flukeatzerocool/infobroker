@@ -2,6 +2,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Documented configuration override, path resolution, migration preview,
+  backup cleanup, deprecation window, and compatibility-gate guidance in
+  `docs/upgrade.md` and the README, and removed the shipped roadmap item.
+  (REQ-054, REQ-105, REQ-143, REQ-144, REQ-148)
+
 - Added a read-only backup inventory in state health reporting config and
   knowledge-base backup counts, total bytes, locations, oldest/newest
   timestamps, and bounded names without deleting backups or following symlinks.

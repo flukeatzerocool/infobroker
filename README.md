@@ -461,7 +461,11 @@ Your search server should not be a black box. Quota counters persist to disk
 and survive restarts. Rate limits are enforced per-provider, not globally. Configuration is hot-reloadable
 via `reload_config` — change providers, adjust chains, or tweak
 thresholds without dropping connections, or pass a `patch` to merge a
-change into your user layer with a backup. `search_web` with `suggest: true`
+change into your user layer with a backup.
+
+Keep your user configuration layer small. Prefer `dispatch_append` over replacing shipped arrays or dispatch chains, because an override can mask a changed default. After an update, review state-health notices and masked overrides, and edit the layer with the generated `config.schema.json` in your editor. Preview migrations or patches with `reload_config` using `migrate` and `dry_run` before applying them; an applied update takes one backup first. Deprecated and removed keys report in state health until you migrate.
+
+`search_web` with `suggest: true`
 returns query autocomplete. `inspect_providers` reports the server's build
 health, request stats, and local state health — configuration drift,
 pending migrations, backend capabilities, and update status. Its `pool` action

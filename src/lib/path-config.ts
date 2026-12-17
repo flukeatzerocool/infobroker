@@ -4,7 +4,13 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+function hasControlChars(value: string): boolean {
+  for (const ch of value) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
 
 /**
  * Expand a configured path: leading `~/` uses the home directory, a relative
@@ -15,7 +21,7 @@ export function expandConfiguredPath(value: string, baseDir: string): string {
   if (typeof value !== "string" || value.length === 0) {
     throw new Error("Configured path must be a non-empty string");
   }
-  if (CONTROL_CHARS.test(value)) {
+  if (hasControlChars(value)) {
     throw new Error("Configured path must not contain NUL or control characters");
   }
   if (value === "~") return resolve(baseDir, homedir());

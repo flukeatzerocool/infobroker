@@ -297,7 +297,15 @@ describeLinux("simulated update compatibility fixtures (REQ-043, REQ-142, REQ-14
     rmSync(root, { recursive: true, force: true });
   });
 
-  function shipped(mutate: (cfg: Record<string, any>) => void): void {
+  function shipped(
+    mutate: (cfg: {
+      kb: { storage_path: string };
+      output: {
+        max_chars?: number;
+        circuit: { rate_limit_bench_ms: number[] };
+      };
+    }) => void
+  ): void {
     const cfg = JSON.parse(readFileSync(join(REPO_ROOT, "config.json"), "utf-8"));
     cfg.kb.storage_path = join(root, "kb-store");
     mutate(cfg);

@@ -21,14 +21,6 @@
 
 **Trigger:** a future `config_version` bump with operator-reviewed enforcement evidence, or an operator decision to keep reporting-only behavior.
 
-## Configuration upgrade hardening
-
-- Execute the approved eleven-increment plan (R1–R8) for configuration upgrade safety: override-shadow and effective-config diagnostics, migration preview and validate-before-write ordering, static nested-schema drift with a generated `config.schema.json`, path resolution and containment, conservative safety fallback, shipped-config compatibility gate, backup inventory, and operator guidance.
-- Keep REQ-043 preservation, REQ-105 opt-in migration/backup/atomicity, REQ-113 safe startup, REQ-040 patch allow-list, REQ-098 audit events, and REQ-111 bounded notices intact; land increments 1–10 as local commits with targeted tests and spec/README/gate updates, then close increment 11 with forward/backout rehearsal and `LOOP PAUSED`; do not push.
-- Update `docs/upgrade.md` and `README.md` with override, path, preview, backup, and deprecation guidance, and remove this roadmap section when the plan ships.
-
-**Trigger:** starts on operator approval (approved 2026-12-17); closes when increments 1–10 are committed, increment 11 records the forward and backout rehearsals with a `LOOP PAUSED` AAR, the final `npm run check` is green, and this roadmap section is removed.
-
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`
