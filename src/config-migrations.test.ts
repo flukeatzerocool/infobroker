@@ -76,6 +76,20 @@ describe("config drift detection (REQ-105)", () => {
     expect(drift.hasDrift).toBe(true);
   });
 
+  it("reports nested unknown keys under static sections without treating dynamic maps as drift", () => {
+    const drift = detectConfigDrift(
+      {
+        config_version: CURRENT_CONFIG_VERSION,
+        output: { max_chars_typo: 1 },
+        kb: { freshness: { tiers: { mine: { decay_hours: 1, expiry_hours: 2 } } } },
+        dispatch: { my_task: ["duckduckgo"] },
+      },
+      SHIPPED
+    );
+    expect(drift.nestedUnrecognized).toEqual(["output.max_chars_typo"]);
+    expect(drift.hasDrift).toBe(true);
+  });
+
   it("flags a layer written for an older schema version", () => {
     const drift = detectConfigDrift({ config_version: 0 }, SHIPPED);
     expect(drift.outdatedVersion).toBe(true);

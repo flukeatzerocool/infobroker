@@ -268,6 +268,7 @@ function warnOnConfigDrift(): void {
   for (const r of drift.removals) notes.push(`obsolete key "${r.path}" — ${r.reason}`);
   for (const d of drift.deprecated) notes.push(`deprecated "${d.path}" — use ${d.replacement}`);
   for (const u of drift.unrecognized) notes.push(`unrecognized key "${u}"`);
+  for (const u of drift.nestedUnrecognized ?? []) notes.push(`unrecognized nested key "${u}"`);
   console.warn(
     `[infobroker] user config drift detected (${notes.join("; ")}). No user state was changed. ` +
       `Run reload_config with migrate=true to back up and apply registered migrations.`

@@ -110,12 +110,14 @@ function collect(bound: number): ToolNotice[] {
           "Run infobroker_reload_config with migrate: true to drop it; a legacy vector-store.json migrates automatically.",
       });
     }
-    if (drift.unrecognized.length > 0) {
+    if (drift.unrecognized.length > 0 || drift.nestedUnrecognized.length > 0) {
+      const paths = [...drift.unrecognized, ...drift.nestedUnrecognized];
       driftNotices.push({
         code: "config_key_unrecognized",
         severity: "action_required",
-        message: `Unrecognized user config key(s): ${summarize(drift.unrecognized, 5)}.`,
-        remediation: "Remove or correct these top-level keys in config.local.json; they are retained but ignored.",
+        message: `Unrecognized user config key(s): ${summarize(paths, 5)}.`,
+        remediation:
+          "Remove or correct these keys in config.local.json; they are retained but ignored, and enforcement of nested unknown keys is deferred to a future config_version.",
       });
     }
   }
@@ -154,6 +156,7 @@ function collect(bound: number): ToolNotice[] {
     if (drift && drift.deprecated.length > 0) pieces.push(summarize(drift.deprecated.map((d) => d.path)));
     if (drift && drift.removals.length > 0) pieces.push(summarize(drift.removals.map((r) => r.path)));
     if (drift && drift.unrecognized.length > 0) pieces.push(summarize(drift.unrecognized, 5));
+    if (drift && drift.nestedUnrecognized.length > 0) pieces.push(summarize(drift.nestedUnrecognized, 5));
     driftNotices.push({
       code: "config_drift_summary",
       severity: "action_required",

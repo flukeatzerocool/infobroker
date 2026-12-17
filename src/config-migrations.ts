@@ -7,7 +7,8 @@
 // "unversioned" rather than zero, so a user who never sets it is not nagged
 // about a migration it does not need.
 
-export const CURRENT_CONFIG_VERSION = 2;
+import { detectNestedUnrecognized, CURRENT_CONFIG_VERSION } from "./config-schema.js";
+export { CURRENT_CONFIG_VERSION };
 
 export interface RenameMigration {
   from: string;
@@ -94,6 +95,7 @@ export interface ConfigDrift {
   deprecated: DeprecatedKey[];
   removals: RemovalMigration[];
   unrecognized: string[];
+  nestedUnrecognized: string[];
   hasDrift: boolean;
 }
 
@@ -155,10 +157,21 @@ export function detectConfigDrift(
   const known = new Set(shippedTopLevel);
   known.add("config_version");
   const unrecognized = Object.keys(userLayer).filter((k) => !known.has(k));
+  const excludedPaths = [...DEPRECATED_KEYS, ...REMOVE_MIGRATIONS].map((entry) => entry.path);
+  const nestedUnrecognized = detectNestedUnrecognized(userLayer, undefined, "").filter(
+    (path) =>
+      !unrecognized.some((top) => path === top || path.startsWith(`${top}.`)) &&
+      !excludedPaths.some((excluded) => path === excluded || path.startsWith(`${excluded}.`))
+  );
 
   const outdatedVersion = declared !== null && declared < CURRENT_CONFIG_VERSION;
   const hasDrift =
-    renames.length > 0 || deprecated.length > 0 || obsolete.length > 0 || unrecognized.length > 0 || outdatedVersion;
+    renames.length > 0 ||
+    deprecated.length > 0 ||
+    obsolete.length > 0 ||
+    unrecognized.length > 0 ||
+    nestedUnrecognized.length > 0 ||
+    outdatedVersion;
 
   return {
     declaredVersion: declared,
@@ -168,6 +181,7 @@ export function detectConfigDrift(
     deprecated,
     removals: obsolete,
     unrecognized,
+    nestedUnrecognized,
     hasDrift,
   };
 }

@@ -2,6 +2,20 @@
 
 ## Active Decisions
 
+### D-200: Share One Static Schema Table for Drift Reporting and JSON Schema (REQ-143; 2026-12-17)
+
+Nested unknown keys under static configuration sections are reported as drift
+with full dot paths by walking the same static schema table that generates
+`config.schema.json`; dynamic maps (provider slugs, dispatch task types,
+`field_map`, authority weights/source types/domain overrides, pattern
+categories, and freshness tiers) stay explicitly open. Deprecated and removed
+paths are filtered out before nested detection so each reports once through its
+own category. The generated schema describes the partial user-layer file with
+closed static objects, omits required arrays, and documents cross-field rules
+enforced at runtime; `check-config-schema` fails when the committed artifact
+drifts from the tables. Enforcement remains reporting-only and is deferred to a
+future `config_version` bump with advance notice, recorded on `ROADMAP.md`.
+
 ### D-199: Report Effective Override Provenance with Redaction and Bounds (REQ-142a; 2026-12-17)
 
 The effective merge now tracks the full dot path of every wholesale array

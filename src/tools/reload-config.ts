@@ -210,6 +210,7 @@ export function registerReloadConfig(ctx: ToolContext): void {
               ...drift.renames.map((r) => `rename "${r.from}" → "${r.to}"`),
               ...drift.deprecated.map((d) => `deprecated "${d.path}"`),
               ...drift.unrecognized.map((u) => `unrecognized "${u}"`),
+              ...(drift.nestedUnrecognized ?? []).map((u) => `unrecognized nested "${u}"`),
             ]
               .filter(Boolean)
               .join("; ")}.`

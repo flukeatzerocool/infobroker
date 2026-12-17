@@ -2,6 +2,13 @@
 import type { Config, ProviderConfig } from "./types.js";
 import { CURRENT_CONFIG_VERSION } from "./config-migrations.js";
 import { REGISTERED_PROVIDER_SLUGS } from "./providers/registered-slugs.js";
+import {
+  PROVIDER_CONFIG_KEYS,
+  MAX_TIMER_MS,
+  MAX_RETRY_BACKOFF_MS,
+  MAX_RETRY_COUNT,
+  MAX_MAINTENANCE_MINUTES,
+} from "./config-schema.js";
 
 /**
  * Numeric configuration must be finite: JSON can express `Infinity` through an
@@ -11,40 +18,6 @@ import { REGISTERED_PROVIDER_SLUGS } from "./providers/registered-slugs.js";
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
-
-/** Largest delay Node accepts without emitting a 1 ms timer-overflow clamp. */
-const MAX_TIMER_MS = 2_147_483_647;
-/** Base backoff ceiling; with retry_count <= 10 the exponential stays below MAX_TIMER_MS. */
-const MAX_RETRY_BACKOFF_MS = 60_000;
-const MAX_RETRY_COUNT = 10;
-const MAX_MAINTENANCE_MINUTES = Math.floor(MAX_TIMER_MS / 60_000);
-
-/** Every key a provider entry may declare. Rejects typo'd or unsupported keys. */
-const PROVIDER_CONFIG_KEYS = new Set<string>([
-  "tier",
-  "capabilities",
-  "rate_limit",
-  "auth_env",
-  "auth_optional",
-  "auth_header",
-  "auth_scheme",
-  "url_env",
-  "enabled",
-  "priority",
-  "timeout",
-  "retry_count",
-  "retry_backoff_ms",
-  "retry_on_timeout",
-  "degraded_latency_ms",
-  "resells",
-  "languages",
-  "privacy",
-  "endpoint",
-  "query_param",
-  "results_path",
-  "health_endpoint",
-  "field_map",
-]);
 
 const REGISTERED_PROVIDER_SLUG_SET = new Set<string>(REGISTERED_PROVIDER_SLUGS);
 

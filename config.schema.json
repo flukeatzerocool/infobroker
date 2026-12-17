@@ -1,0 +1,990 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Infobroker configuration layer",
+  "description": "Partial user configuration layer (config.local.json) merged over the shipped config.json. Cross-field rules such as hedge delay ordering, effort monotonicity, chunk overlap, and generic-provider-only keys are enforced at runtime by validateConfig.",
+  "type": "object",
+  "properties": {
+    "config_version": {
+      "type": "integer",
+      "description": "User-layer schema version",
+      "minimum": 1,
+      "maximum": 2
+    },
+    "providers": {
+      "type": "object",
+      "description": "Dynamic provider slugs",
+      "additionalProperties": {
+        "type": "object",
+        "description": "One provider configuration entry",
+        "properties": {
+          "tier": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "free_http",
+              "self_hosted_http",
+              "keyed_http",
+              "generic_http"
+            ]
+          },
+          "capabilities": {
+            "type": "array",
+            "description": "Capabilities this provider serves",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rate_limit": {
+            "type": "object",
+            "properties": {
+              "per_second": {
+                "type": "number",
+                "description": "Requests per second",
+                "minimum": 0
+              },
+              "per_day": {
+                "type": "number",
+                "description": "Requests per day",
+                "minimum": 0
+              },
+              "per_month": {
+                "type": "number",
+                "description": "Requests per month",
+                "minimum": 0
+              },
+              "jitter_ms": {
+                "type": "number",
+                "description": "Per-call jitter window in milliseconds",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            },
+            "additionalProperties": false
+          },
+          "auth_env": {
+            "type": "string",
+            "minLength": 1
+          },
+          "auth_optional": {
+            "type": "boolean"
+          },
+          "auth_header": {
+            "type": "string",
+            "minLength": 1
+          },
+          "auth_scheme": {
+            "type": "string"
+          },
+          "url_env": {
+            "type": "string",
+            "minLength": 1
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "priority": {
+            "type": "number"
+          },
+          "timeout": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "retry_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "retry_backoff_ms": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 60000
+          },
+          "retry_on_timeout": {
+            "type": "boolean"
+          },
+          "degraded_latency_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "resells": {
+            "type": "boolean"
+          },
+          "languages": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "*"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "privacy": {
+            "type": "object",
+            "properties": {
+              "query_forwarding": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "origin",
+                  "third_party"
+                ]
+              },
+              "retains_query": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "unknown"
+                    ]
+                  }
+                ]
+              },
+              "requires_account": {
+                "type": "boolean"
+              },
+              "resells": {
+                "type": "boolean"
+              },
+              "notes": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "query_param": {
+            "type": "string",
+            "minLength": 1
+          },
+          "results_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "health_endpoint": {
+            "type": "string"
+          },
+          "field_map": {
+            "type": "object",
+            "description": "Dynamic response-field mapping",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "dispatch": {
+      "type": "object",
+      "description": "Dynamic task-type dispatch chains",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "dispatch_append": {
+      "type": "object",
+      "description": "Dynamic task-type append chains",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "reserve": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "timeout": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "retry_backoff_ms": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "retry_on_timeout": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "corroboration": {
+      "type": "object",
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_http_calls": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_batch_claims": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25
+        },
+        "modality_markers": {
+          "type": "object",
+          "properties": {
+            "reported": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "speculative": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "confidence_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "first_pass_max_results": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "first_pass_max_providers": {
+          "type": "number",
+          "minimum": 1
+        },
+        "similarity_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "authority_weights": {
+          "type": "object",
+          "description": "Dynamic source-type weights",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "authority": {
+          "type": "object",
+          "properties": {
+            "source_type": {
+              "type": "object",
+              "description": "Dynamic authority source types",
+              "additionalProperties": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "domain_overrides": {
+              "type": "object",
+              "description": "Dynamic domain overrides",
+              "additionalProperties": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "kb_recall": {
+          "type": "boolean"
+        },
+        "max_kb_recall_sources": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "family_similarity_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "calibration": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "secondary_only_cap": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "support_judge": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "endpoint": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "authorization_env": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "preservation": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "archive": {
+          "type": "boolean"
+        },
+        "max_sources_per_finding": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_bytes": {
+          "type": "number",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "max_chars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "response_max_chars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "request_budget_ms": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "latency_window_size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "latency_window_strategy": {
+          "type": "string",
+          "enum": [
+            "count",
+            "time",
+            "both"
+          ]
+        },
+        "latency_window_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "verbose": {
+          "type": "boolean"
+        },
+        "fallback_depth": {
+          "type": "number",
+          "minimum": 1
+        },
+        "max_redirect_hops": {
+          "type": "number",
+          "minimum": 1
+        },
+        "degraded_latency_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "hedge_enabled": {
+          "type": "boolean"
+        },
+        "hedge_min_delay_ms": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "hedge_max_delay_ms": {
+          "type": "number",
+          "maximum": 2147483647
+        },
+        "hedge_grace_ms": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "rate_limit_cooldown_ms": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "audit_log_path": {
+          "type": "string"
+        },
+        "call_log": {
+          "type": "string",
+          "enum": [
+            "off",
+            "stderr",
+            "file"
+          ]
+        },
+        "call_log_path": {
+          "type": "string"
+        },
+        "call_log_max_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 100000000
+        },
+        "citation_fanout_concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "circuit": {
+          "type": "object",
+          "properties": {
+            "rate_limit_bench_ms": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "auth_bench_ms": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "server_after_failures": {
+              "type": "number",
+              "minimum": 1
+            },
+            "server_bench_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "parse_after_failures": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "parse_bench_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "jitter_ratio": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "quality": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "fuse_providers": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "rrf_k": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_latency_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "ranking": {
+      "type": "object",
+      "properties": {
+        "news_recency_half_life_hours": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "source_quality": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "primary_source_suffixes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "trusted_domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "low_quality_domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blocklist": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "content_policy": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "flag",
+            "block"
+          ]
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "external_url_env": {
+          "type": "string"
+        },
+        "external_api_key_env": {
+          "type": "string"
+        },
+        "patterns": {
+          "type": "object",
+          "description": "Dynamic pattern categories",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "fetch": {
+      "type": "object",
+      "properties": {
+        "allow_private_urls": {
+          "type": "boolean"
+        },
+        "max_response_bytes": {
+          "type": "number",
+          "minimum": 1
+        },
+        "passage_size": {
+          "type": "number",
+          "minimum": 1
+        },
+        "max_passages": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "detect_date": {
+          "type": "boolean"
+        },
+        "crawl_max_pages": {
+          "type": "number",
+          "minimum": 1
+        },
+        "crawl_max_depth": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cache": {
+          "type": "object",
+          "properties": {
+            "kb_read": {
+              "type": "boolean"
+            },
+            "kb_max_age_hours": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "expand": {
+      "type": "object",
+      "properties": {
+        "max_expansions": {
+          "type": "number",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "research": {
+      "type": "object",
+      "properties": {
+        "max_variants": {
+          "type": "number",
+          "minimum": 1
+        },
+        "max_pages_per_variant": {
+          "type": "number",
+          "minimum": 1
+        },
+        "concurrency": {
+          "type": "number",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "deep": {
+      "type": "object",
+      "properties": {
+        "max_pages": {
+          "type": "number",
+          "minimum": 1
+        },
+        "max_total_pages": {
+          "type": "number",
+          "minimum": 1
+        },
+        "concurrency": {
+          "type": "number",
+          "minimum": 1
+        },
+        "early_exit_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "max_ms": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "detect_date": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "search": {
+      "type": "object",
+      "properties": {
+        "effort": {
+          "type": "object",
+          "properties": {
+            "quick": {
+              "type": "object",
+              "properties": {
+                "providers": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "variants": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "pages": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "concurrency": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "standard": {
+              "type": "object",
+              "properties": {
+                "providers": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "variants": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "pages": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "concurrency": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "deep": {
+              "type": "object",
+              "properties": {
+                "providers": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "variants": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "pages": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "concurrency": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "rerank": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "top_n": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "lexical",
+                "embedding"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "analysis": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "max_topics": {
+          "type": "number",
+          "minimum": 1
+        },
+        "max_entities": {
+          "type": "number",
+          "minimum": 1
+        },
+        "cluster_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "min_cluster_size": {
+          "type": "number",
+          "minimum": 2
+        },
+        "timeline": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "kb": {
+      "type": "object",
+      "properties": {
+        "storage_path": {
+          "type": "string"
+        },
+        "embedding_model": {
+          "type": "string"
+        },
+        "chunk_size": {
+          "type": "number",
+          "minimum": 1
+        },
+        "chunk_overlap": {
+          "type": "number",
+          "minimum": 0
+        },
+        "auto_index": {
+          "type": "boolean"
+        },
+        "default_collection": {
+          "type": "string"
+        },
+        "max_results": {
+          "type": "number",
+          "minimum": 1
+        },
+        "search_min_relevance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reports_dir": {
+          "type": "string"
+        },
+        "default_save_destination": {
+          "type": "string",
+          "enum": [
+            "kb",
+            "disk",
+            "both"
+          ]
+        },
+        "freshness": {
+          "type": "object",
+          "properties": {
+            "tiers": {
+              "type": "object",
+              "description": "Dynamic freshness tiers",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "decay_hours": {
+                    "type": "number"
+                  },
+                  "expiry_hours": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "auto_classify": {
+              "type": "boolean"
+            },
+            "default_tier": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "kb_first_relevance_threshold": {
+          "type": "number"
+        },
+        "kb_first_confidence_threshold": {
+          "type": "number"
+        },
+        "maintenance_interval_minutes": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 35791
+        },
+        "encryption": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "key_file": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "keys_dir": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "object",
+      "properties": {
+        "auto_migrate_config": {
+          "type": "boolean"
+        },
+        "update_check": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

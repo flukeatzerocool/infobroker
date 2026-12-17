@@ -108,3 +108,14 @@ The suite also runs as part of `npm run test` and `npm run check`. Format marker
 constants live in `src/kb-sqlite.ts` (`SQLITE_FORMAT_VERSION`) and
 `src/kb-source-index.ts` (`SOURCE_SUMMARY_VERSION`); the backup and restore
 archive naming rules live in `src/kb-store.ts` and `src/kb-sqlite.ts`.
+
+## Configuration schema and nested drift
+
+`config.schema.json` is generated from the shared static configuration schema
+tables and can be used by editors to validate `config.local.json`. Static
+objects are closed so a misspelled nested setting is reported as
+configuration drift in state health without rewriting the user layer; dynamic
+maps (provider slugs, dispatch task types, field mappings, authority weights
+and overrides, pattern categories, and freshness tiers) remain open. Nested
+unknown-key enforcement is deferred to a future `config_version` bump with
+advance notice.

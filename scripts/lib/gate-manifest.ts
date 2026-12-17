@@ -159,6 +159,11 @@ export const GATES: readonly Gate[] = [
     fast: true,
   },
   {
+    name: "check-config-schema",
+    description: "Generated config.schema.json matches the shared static configuration schema tables (REQ-143)",
+    fast: true,
+  },
+  {
     name: "check-gate-table",
     description: "The AGENTS.md gates table matches this manifest",
     fast: true,

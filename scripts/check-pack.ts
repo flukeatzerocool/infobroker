@@ -35,6 +35,7 @@ const REQUIRED = [
   "bin/infobroker.js",
   "dist/index.js",
   "config.json",
+  "config.schema.json",
   "skills/infobroker/SKILL.md",
   "instructions/search-preferences.md",
   "THIRD_PARTY_NOTICES.md",

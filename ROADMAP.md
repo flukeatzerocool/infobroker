@@ -14,6 +14,13 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
+## Nested configuration key enforcement
+
+- Report nested unknown keys as configuration drift without rewriting the layer; enforcement is deferred to a future `config_version` bump with at least one release of advance notice.
+- Announce in release N, report through release N+1, and allow removal only at a `config_version` bump in release N+2 or later while migration retains unknown entries (REQ-105, REQ-143).
+
+**Trigger:** a future `config_version` bump with operator-reviewed enforcement evidence, or an operator decision to keep reporting-only behavior.
+
 ## Configuration upgrade hardening
 
 - Execute the approved eleven-increment plan (R1–R8) for configuration upgrade safety: override-shadow and effective-config diagnostics, migration preview and validate-before-write ordering, static nested-schema drift with a generated `config.schema.json`, path resolution and containment, conservative safety fallback, shipped-config compatibility gate, backup inventory, and operator guidance.

@@ -1,7 +1,7 @@
 {
   "name": "infobroker",
   "version": "2026.12.9",
-  "description": "Infobroker MCP Server — multi-provider research & writing backend",
+  "description": "Infobroker MCP Server \u2014 multi-provider research & writing backend",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
@@ -27,6 +27,7 @@
     "dist",
     "bin",
     "config.json",
+    "config.schema.json",
     "skills",
     "instructions",
     "THIRD_PARTY_NOTICES.md"
@@ -59,6 +60,7 @@
     "session:close": "npx tsx scripts/session-close.ts",
     "check-shipped-kb-empty": "npx tsx scripts/check-shipped-kb-empty.ts",
     "check-third-party-register": "npx tsx scripts/check-third-party-register.ts",
+    "check-config-schema": "npx tsx scripts/check-config-schema.ts",
     "validate-report": "npx tsx scripts/validate-report.ts",
     "check-report-fixtures": "npx tsx scripts/check-report-fixtures.ts",
     "check-script-discipline": "npx tsx scripts/check-script-discipline.ts",
@@ -73,6 +75,7 @@
     "generate-auth": "npx tsx scripts/generate-provider-auth.ts",
     "generate-privacy": "npx tsx scripts/generate-provider-privacy.ts",
     "generate-provider-map": "npx tsx scripts/generate-provider-map.ts",
+    "generate-config-schema": "npx tsx scripts/generate-config-schema.ts",
     "version-bump": "npx tsx scripts/version.ts bump",
     "version-sync": "npx tsx scripts/version.ts check",
     "audit": "npm audit --audit-level=high",

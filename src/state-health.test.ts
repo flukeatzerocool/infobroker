@@ -149,6 +149,19 @@ describe("state health with a stale user layer (REQ-111)", () => {
     expect(notices.find((n) => n.code === "config_key_removed")?.severity).toBe("action_required");
   });
 
+  it("reports nested unrecognized keys through the drift notice", async () => {
+    writeFileSync(join(dir, "config.json"), JSON.stringify(BASE));
+    writeFileSync(join(dir, "config.local.json"), JSON.stringify({ output: { max_chars_typo: 1 } }));
+    process.env["INFOBROKER_CONFIG"] = join(dir, "config.json");
+    process.env["INFOBROKER_CONFIG_LOCAL"] = join(dir, "config.local.json");
+    vi.resetModules();
+    const config = await import("./config.js");
+    config.loadConfig();
+    const health = await import("./state-health.js");
+    const notice = health.collectNotices().find((n) => n.code === "config_key_unrecognized");
+    expect(notice?.message).toContain("output.max_chars_typo");
+  });
+
   it("surfaces a degraded startup through state health", async () => {
     writeFileSync(join(dir, "config.json"), JSON.stringify(BASE));
     writeFileSync(join(dir, "config.local.json"), JSON.stringify({ output: { fallback_depth: 0 } }));
