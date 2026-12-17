@@ -2,6 +2,13 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- The knowledge-base benchmark now snapshots a live SQLite store with
+  `VACUUM INTO` into a disposable temp directory, validates that the copy
+  probes ok with an identical chunk count, and reports schema-version-2
+  measurements for open, cold search, warm-up, warm queries, list/stats/get,
+  manual save/replace/delete, maintenance, auto-index (with drift), storage
+  size/freelist, and peak memory. Legacy seed mode remains available for
+  corpus runs. (REQ-108, REQ-060a)
 - `manage_kb` search/list/claims and `inspect_providers` list now name why a
   successful empty response is empty in `meta.no_results_reason`
   (`empty_store`, `no_matches`, or `no_active_providers`), routed through the
