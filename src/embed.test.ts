@@ -3,6 +3,8 @@ import { describe, it, expect } from "vitest";
 import {
   createModel,
   cosineSimilarity,
+  cosineSimilarityWithNorm,
+  vectorNorm,
   rankDocs,
   pairwiseSimilarity,
   embedQueryInto,
@@ -58,6 +60,7 @@ describe("embed (REQ-103)", () => {
     const v = model.embed("alpha gamma");
     expect(v.length).toBe(model.dims);
     expect(cosineSimilarity(v, v)).toBeCloseTo(1, 5);
+    expect(cosineSimilarityWithNorm(v, vectorNorm(v), v)).toBeCloseTo(1, 5);
   });
 
   it("lsa model serializes and reloads its basis", () => {

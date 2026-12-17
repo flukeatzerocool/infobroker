@@ -2,6 +2,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Knowledge-base search now computes the query vector norm once and uses a
+  pre-normed cosine helper for every candidate, preserving exact scores while
+  removing redundant query-vector work; post-C5 measurements kept worker/thread
+  and deep-cache changes deferred with recorded revisit triggers. (REQ-103,
+  REQ-108)
+
 - Academic `search_web` now starts citation/reference snowballing concurrently
   with provider fanout, and `fresh: "blend"` overlaps KB recall with external
   dispatch while default KB-first ordering is unchanged. (REQ-020f, REQ-076a)

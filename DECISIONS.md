@@ -2,6 +2,21 @@
 
 ## Active Decisions
 
+### D-186: Measure-Led Search CPU Follow-Up (REQ-103, REQ-108; 2026-12-17)
+
+The post-C3–C5 benchmark (D-177) put the deployed-store copy at 1,586 ms cold
+search, 167 ms warm mean p50, and keyword share 0.1022 (below the 0.15 rewrite
+threshold). The safe per-query win is adopted: `sqliteSearch` computes the query
+vector norm once and scores candidates with `cosineSimilarityWithNorm` (same
+cosine values, one fewer norm pass per candidate). Stored-vector normalization
+was rejected because it would require rewriting vectors for no query-time gain
+beyond the norm pass; a worker/chunked cold scan was deferred because the
+64k-chunk cold case (1.59 s) is a startup-only one-shot path and the C3 sparse
+payload already cut the scan; deep/research KB-cache reuse was rejected because
+REQ-028 deep reading expects live page reads. Revisit triggers: a cold scan
+blocking the event loop beyond 250 ms after a warm prefilter, or a query mix
+where keywordEvidence again exceeds 15% of search time.
+
 ### D-185: Search Tail Overlaps and the Batch Rate-Limit Floor (REQ-020f, REQ-076a, REQ-030; 2026-12-17)
 
 Academic search now starts `snowballFromSeed()` concurrently with the provider

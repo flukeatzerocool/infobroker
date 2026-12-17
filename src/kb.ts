@@ -52,7 +52,8 @@ import { isLikelyBinary } from "./content-sniff.js";
 import { audit } from "./audit-log.js";
 import {
   createModel,
-  cosineSimilarity,
+  cosineSimilarityWithNorm,
+  vectorNorm,
   pairwiseSimilarity,
   tokenize,
   identityTokens,
@@ -850,6 +851,7 @@ function sqliteSearch(
   syncModelState();
   const queryTokens = tokenize(query);
   const queryVec = activeModel.embed(query);
+  const queryNorm = vectorNorm(queryVec);
   const kwRegexes = queryTokens.map((t) => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"));
   const actualMax = Math.min(maxResults, kbConfig?.max_results ?? maxResults);
   // F-R6-E-4: retain only the best `actualMax` matches as the scan runs, so a
@@ -870,7 +872,7 @@ function sqliteSearch(
     // would otherwise turn every recall into a full-text character scan; the
     // full check runs at ingest.
     if (isLikelyBinary(chunk.text.slice(0, RECALL_SNIFF_CHARS))) return;
-    const vecSimilarity = cosineSimilarity(queryVec, chunk.embedding);
+    const vecSimilarity = cosineSimilarityWithNorm(queryVec, queryNorm, chunk.embedding);
     // REQ-076b: evidence counts distinct query tokens present in the stored
     // chunk. The snippet below is truncated at 200 characters, so it cannot
     // stand in for the chunk when the admission floor asks what was matched.
