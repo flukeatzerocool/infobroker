@@ -56,6 +56,8 @@ vi.mock("./kb.js", () => ({
   autoIndex: vi.fn(),
   kbIngest: vi.fn(),
   kbSearchAsync: (...args: unknown[]) => h.kbSearchAsyncImpl(...args),
+  resolveCollection: () => "default",
+  getKbStoreStatus: () => ({ state: "ready" }),
 }));
 vi.mock("./providers/index.js", () => ({
   PROVIDERS: {},

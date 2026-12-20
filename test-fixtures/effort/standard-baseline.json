@@ -24,6 +24,12 @@
   ],
   "meta": {
     "fallback_used": false,
+    "collection": "default",
+    "relevance": {
+      "band": "none",
+      "coverage": 0,
+      "weak_count": 2
+    },
     "direction": {
       "task_type": "general_web",
       "task_type_source": "supplied",
