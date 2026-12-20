@@ -103,7 +103,7 @@ and follows `analysis-loop`'s report contract.
 Default shape for reports, articles, documentation, and analysis.
 
 ```
-RECALL       Infobroker `search_web` KB-first (automatic); `manage_kb (action: search)` only for stored-only answers
+RECALL       Infobroker `search_web` KB-first (automatic); `manage_kb (action: search)` only for stored-only answers (report-filtered search with `source_type: "report"` and no collection recalls stored reports from `reports`; an explicit collection scopes it)
 SEARCH       Infobroker `search_web`; `verify_claims` for contested claims
 EXTRACT      Infobroker `fetch_page` on key URLs (Jina Reader for Markdown); when
              reading a page to answer a specific question, pass `question` to get
@@ -176,7 +176,7 @@ source grades from `references/confidence.md`. Do not invent a second scale.
 Use when the user wants to verify specific claims.
 
 ```
-RECALL       Infobroker `search_web` KB-first (automatic); `manage_kb (action: search)` only for stored-only answers
+RECALL       Infobroker `search_web` KB-first (automatic); `manage_kb (action: search)` only for stored-only answers (report-filtered search with `source_type: "report"` and no collection recalls stored reports from `reports`; an explicit collection scopes it)
 EXTRACT      claims from the user's input
 SEARCH       each claim with Infobroker `search_web` (per-claim queries)
 CROSS-CHECK  Infobroker `verify_claims` for multi-source verification

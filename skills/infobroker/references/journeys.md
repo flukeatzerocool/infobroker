@@ -47,7 +47,7 @@ when no shape is named (`decision-tree.md` §1.0).
 | Inspect the provider pool | `inspect_providers (action: pool)` / `inspect_providers (action: reset)` | circuit state, cooldown, success rate, p95, and masked key rows → clear circuit state for one provider or all |
 | Probe one provider | `inspect_providers (action: probe)` | live, quota-consuming health check with an audit record |
 | Report build and spec identity | `inspect_providers (action: spec)` | build version, provider counts, token footprint, state paths, state health (config drift, migrations, update status) |
-| Knowledge base search | `manage_kb (action: search)` | vector + keyword hybrid → freshness-adjusted score; pass `collection: "reports"` to recall stored reports (search/list default to the `default` collection) |
+| Knowledge base search | `manage_kb (action: search)` | vector + keyword hybrid → freshness-adjusted score; a report-filtered search (`source_type: "report"`) with no collection recalls stored reports from `reports`, and an explicit collection scopes the search (list defaults to the `default` collection); the response names the resolved collection |
 | Store a report | `manage_kb (action: ingest, source_type: report)` | index → `reports` collection with a receipt (manifest claims + Source Register `sources`) → require `meta.report_id` before declaring completion → revisit via list/get with `collection: "reports"` → `verify_report` before reuse |
 | List stored entries | `manage_kb (action: list)` | enumerate entries, optionally scoped to a collection |
 | Retrieve a stored entry | `manage_kb (action: get)` | fetch one entry by its source URL |

@@ -406,17 +406,19 @@ corroboration run is cached; `manage_kb` checks the cache before external
 providers, falling back when stale or irrelevant, and ingests, reports, or
 removes content. Content is age-scored, expired, and deduplicated. Lexical
 search warms its prefilter in the background.
-Retrieval is local and configurable; vectors use exact binary encoding, keeping content local. `manage_kb` list/get/stats read a versioned source index,
-rebuilt behind a backup and resealed when encrypted; an empty search, list, or
-claims answer names `meta.no_results_reason` (empty store or no matches), and
-compact output keeps it. `manage_kb` archives reports: ingest with `source_type: "report"` and
-a receipt returns a `report_id`. `search_web` scopes recall to a named `collection`, and
-`fresh: "blend"` keeps cached results beside fresh ones.
+Retrieval is local; binary vectors stay local. `manage_kb`
+list/get/stats read a versioned source index, rebuilt behind a backup and
+resealed when encrypted; empty answers name `meta.no_results_reason` (empty
+store or no matches), kept in compact output. `manage_kb` archives reports:
+ingest with `source_type: "report"` and a receipt returns a `report_id`.
+Report-filtered search defaults to `reports`, and `collection: "*"` spans
+collections while keeping the source-type filter; `search_web` recalls a named
+`collection`, `"*"`, or the default, and `fresh: "blend"` adds cached results.
 
 Corroboration results are kept as claim records, one per finding, linked to
-retrieval. Cited sources are copied in as retrievable,
-hashed snapshots, so a report can be rechecked after pages change. Deep reading reports a snapshot hash, freshness tier, basis (document or
-snippet), and truncation per page. An archived report carries a
+retrieval. Cited sources are copied as hashed snapshots, so a report can be
+rechecked after pages change. Deep reading reports a snapshot hash, freshness
+tier, basis (document or snippet), and truncation per page. An archived report carries a
 receipt, graded on structural failures plus the share of claims backed by a
 document rather than a snippet. No stored sources
 means ungraded, not ungrounded. Read them with `manage_kb` action=claims,

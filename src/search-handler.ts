@@ -16,7 +16,7 @@ import { recordAttempt } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
 import { filterBlocked, isBlocked, qualityScore } from "./source-quality.js";
 import { SsrRefusalError } from "./lib/url-guard.js";
-import { getKbStoreStatus, isKbConfigured, kbSearchAsync, autoIndex } from "./kb.js";
+import { getKbStoreStatus, isKbConfigured, kbSearchAsync, autoIndex, resolveCollection } from "./kb.js";
 import { partitionBySufficiency, sufficiencyThresholds } from "./kb-sufficiency.js";
 import { checkContent, disposition, policyMode, policyMeta } from "./content-policy.js";
 import { audit } from "./audit-log.js";
@@ -229,6 +229,8 @@ export async function doWebSearch(
   const direction = (providers: string[]) =>
     buildDirection({ taskType, taskTypeOverride, audience, language, maxResults, deep, research, providers });
   const parsedQuery = parseQuery(Array.isArray(query) ? query[0] ?? "" : String(query));
+  const kbCollection =
+    collection !== undefined && collection.length > 0 ? collection : resolveCollection(undefined);
 
   // REQ-076a: blend keeps the KB rows as a seed for the external response
   // instead of replacing it. `kbRecall` reports which path the request took.
@@ -369,6 +371,7 @@ export async function doWebSearch(
     const meta: Record<string, unknown> = {
       query_time_ms: args.elapsed,
       fallback_used: args.fallbackUsed ?? args.slug !== primarySlug,
+      collection: kbCollection,
       direction: args.directionBlock,
       processing,
       effort: effortMeta(resolvedEffort),
@@ -566,7 +569,7 @@ export async function doWebSearch(
       blendKbPromise = new Promise<SearchResult[]>((resolve) => {
         setImmediate(async () => {
           try {
-            const kbResults = await kbSearchAsync(query, maxResults, collection);
+            const kbResults = await kbSearchAsync(query, maxResults, kbCollection);
             const kbMapped = kbResults.map((r) => ({
               title: r.title,
               url: r.source_url,
@@ -584,7 +587,7 @@ export async function doWebSearch(
       });
     } else {
       try {
-        const kbResults = await kbSearchAsync(query, maxResults, collection);
+        const kbResults = await kbSearchAsync(query, maxResults, kbCollection);
         kbRecall = "miss";
         if (kbResults.length > 0) {
           // REQ-076: the admission predicate lives in src/kb-sufficiency.ts so the

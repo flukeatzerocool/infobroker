@@ -9,6 +9,13 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Knowledge-base collection scoping is unified: `collection: "*"` searches all
+  collections while keeping any `source_type` filter, a report-filtered search
+  without a collection defaults to `reports`, ordinary `search_web` recall and
+  manual search share the configured default collection, and responses report
+  `meta.collection` (lifted across batches only when all items agree).
+  (REQ-065, REQ-060a, REQ-083, REQ-020, REQ-020i)
+
 - Knowledge-base store lock state is now reported in state health (storage
   format, marker, supported format, and lock) and as a prepended
   `kb_store_locked` action-required notice on successful responses; locked

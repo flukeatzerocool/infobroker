@@ -212,6 +212,8 @@ export interface PerInputMeta {
   groups?: ResearchGroup[];
   /** Per-query task type reported by the item's response metadata. */
   task_type?: string;
+  /** Per-query resolved knowledge-base collection. */
+  collection?: string;
   /** Per-query knowledge-base recall state. */
   kb_recall?: string;
   /** Per-query knowledge-base result count. */
@@ -284,6 +286,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
         ? (env.meta["attempts"] as AttemptEntry[])
         : undefined;
       const envTaskType = env.meta?.["task_type"];
+      const envCollection = env.meta?.["collection"];
       const envKbRecall = env.meta?.["kb_recall"];
       const envKbResults = env.meta?.["kb_results"];
       const envKbDuplicates = env.meta?.["kb_duplicates"];
@@ -303,6 +306,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
           ? { no_results_reason: env.meta["no_results_reason"] as NoResultsReason }
           : {}),
         ...(typeof envTaskType === "string" ? { task_type: envTaskType } : {}),
+        ...(typeof envCollection === "string" ? { collection: envCollection } : {}),
         ...(typeof envKbRecall === "string" ? { kb_recall: envKbRecall } : {}),
         ...(typeof envKbResults === "number" && Number.isFinite(envKbResults) ? { kb_results: envKbResults } : {}),
         ...(typeof envKbDuplicates === "number" && Number.isFinite(envKbDuplicates)
@@ -419,6 +423,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
     return okRows.every((row) => JSON.stringify(row[key]) === expected) ? first : undefined;
   };
   const sharedTaskType = uniformValue("task_type");
+  const sharedCollection = uniformValue("collection");
   const sharedKbRecall = uniformValue("kb_recall");
   const sharedKbResults = uniformValue("kb_results");
   const sharedKbDuplicates = uniformValue("kb_duplicates");
@@ -450,6 +455,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
       ...(identicalAttempts ? { attempts: firstSequence } : {}),
       ...(topNoResultsReason ? { no_results_reason: topNoResultsReason } : {}),
       ...(sharedTaskType !== undefined ? { task_type: sharedTaskType } : {}),
+      ...(sharedCollection !== undefined ? { collection: sharedCollection } : {}),
       ...(sharedKbRecall !== undefined ? { kb_recall: sharedKbRecall } : {}),
       ...(sharedKbResults !== undefined ? { kb_results: sharedKbResults } : {}),
       ...(sharedKbDuplicates !== undefined ? { kb_duplicates: sharedKbDuplicates } : {}),

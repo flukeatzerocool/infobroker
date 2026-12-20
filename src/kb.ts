@@ -1045,8 +1045,9 @@ function createSearchCollector(
     (a, b) => a.score * a.freshness_score - b.score * b.freshness_score,
   );
   const now = Date.now();
+  const collectionFilter = collection === "*" ? undefined : collection;
   const collect = (chunk: KbChunk): void => {
-    if (collection && chunk.collection !== collection) return;
+    if (collectionFilter && chunk.collection !== collectionFilter) return;
     if (sourceType && chunk.source_type !== sourceType) return;
     // REQ-060b: a chunk already stored before the ingest guard existed is still
     // non-text content and must not be returned to a caller. The recall path
@@ -1100,6 +1101,7 @@ function sqliteSearch(
   profile?: { keywordMs: number }
 ): KbSearchResult[] {
   if (!sqliteStore) return [];
+  const scopeCollection = collection === "*" ? undefined : collection;
   const { ranker, collect, candidateIds } = createSearchCollector(
     query,
     maxResults,
@@ -1109,8 +1111,8 @@ function sqliteSearch(
     profile,
   );
   const chunks = candidateIds
-    ? sqliteStore.iterateChunksByIdsInScope(candidateIds, collection, sourceType)
-    : sqliteStore.iterateChunksByScope(collection, sourceType);
+    ? sqliteStore.iterateChunksByIdsInScope(candidateIds, scopeCollection, sourceType)
+    : sqliteStore.iterateChunksByScope(scopeCollection, sourceType);
   for (const chunk of chunks) collect(chunk);
   return ranker.values();
 }
@@ -1129,6 +1131,7 @@ export async function kbSearchAsync(
 ): Promise<KbSearchResult[]> {
   if (!kbConfig) throw new Error(CONFIG_ERROR_CODE);
   if (!sqliteStore) return [];
+  const scopeCollection = collection === "*" ? undefined : collection;
   const { ranker, collect, candidateIds } = createSearchCollector(
     query,
     maxResults,
@@ -1141,7 +1144,7 @@ export async function kbSearchAsync(
   for (;;) {
     const page = sqliteStore.searchChunksPage(
       candidateIds,
-      collection,
+      scopeCollection,
       sourceType,
       after,
       SEARCH_PAGE_SIZE,

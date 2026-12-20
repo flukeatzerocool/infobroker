@@ -24,7 +24,7 @@ const MANAGE_KB_INPUT = z.object({
       text: z.string().optional().describe("Raw text to index (for ingest action)"),
       url: z.string().optional().describe("URL to fetch and index (for ingest action)"),
       title: z.string().optional().describe("Document/report title"),
-      collection: z.string().optional().describe("Collection name"),
+      collection: z.string().optional().describe("Collection name; on search \"*\" scans all collections while keeping any source_type filter"),
       source_type: z.string().optional().describe("Source type (tag on ingest; filter on search/list)"),
       freshness_tier: z.string().optional().describe("Freshness tier tag on ingest (e.g. 'report', 'evergreen')"),
       last_updated: z.string().optional().describe("Source last-updated date to store (e.g. '2026-08-24'); auto-detected from fetched URLs when omitted"),
@@ -119,7 +119,7 @@ export function registerManageKb(ctx: ToolContext): void {
     "infobroker_manage_kb",
     {
       title: "Knowledge Base",
-      description: "Manage the local knowledge base: search cached content, ingest text or URLs, list/get/delete entries, view stats, read persisted claim records, and manage at-rest encryption. Use when you need to archive a generated report (ingest with source_type 'report' and save_to 'kb'), revisit stored content, or manage encryption keys. Do NOT use for fresh external search (use infobroker_search_web) or to fetch a new page (use infobroker_fetch_page). The delete action is destructive and cannot be undone; a lost encryption key makes the store unrecoverable by design. URL ingest dispatches the fetch chain, so it consumes that chain's quota, rate limits, and configured API keys. Parameter semantics: `action` selects the operation; `query` for search, `text`/`url` plus `title` and `collection` for ingest, `source_url` for get/delete, and `operation` with `key_file` for the encryption sub-actions; `source_type` and `freshness_tier` tag an ingest and filter search/list; `save_to` defaults to 'kb', `format` to 'markdown', `max_results` to 8; `last_updated` is auto-detected from fetched URLs when omitted; `receipt` attaches a claim-to-source manifest to a report ingest and `verify_report` rechecks it offline. Responses carry an [OK] or [ERROR] envelope: search/list/get return entries, stats returns counts, delete reports the chunks removed.",
+      description: "Manage the local knowledge base: search cached content, ingest text or URLs, list/get/delete entries, view stats, read persisted claim records, and manage at-rest encryption. Use when you need to archive a generated report (ingest with source_type 'report' and save_to 'kb'), revisit stored content, or manage encryption keys. Do NOT use for fresh external search (use infobroker_search_web) or to fetch a new page (use infobroker_fetch_page). The delete action is destructive and cannot be undone; a lost encryption key makes the store unrecoverable by design. URL ingest dispatches the fetch chain, so it consumes that chain's quota, rate limits, and configured API keys. Parameter semantics: `action` selects the operation; `query` for search, `text`/`url` plus `title` and `collection` for ingest, `source_url` for get/delete, and `operation` with `key_file` for the encryption sub-actions; `source_type` and `freshness_tier` tag an ingest and filter search/list; on search, `collection: '*'` searches all collections while keeping the source_type filter, and a `source_type: 'report'` search without a collection uses the `reports` collection; `save_to` defaults to 'kb', `format` to 'markdown', `max_results` to 8; `last_updated` is auto-detected from fetched URLs when omitted; `receipt` attaches a claim-to-source manifest to a report ingest and `verify_report` rechecks it offline. Responses carry an [OK] or [ERROR] envelope: search/list/get return entries, stats returns counts, delete reports the chunks removed.",
       inputSchema: MANAGE_KB_INPUT,
       annotations: {
         destructiveHint: true,
@@ -216,20 +216,34 @@ export function registerManageKb(ctx: ToolContext): void {
         }
 
         if (action === "search") {
+          // REQ-065: explicit collection wins (including "*" for all); a
+          // report-filtered search without a collection uses stored reports;
+          // otherwise the configured default-collection rule applies.
+          const requestedCollection = params.collection as string | undefined;
+          const sourceTypeFilter = params.source_type as string | undefined;
+          const collection =
+            requestedCollection && requestedCollection.length > 0
+              ? requestedCollection
+              : sourceTypeFilter === "report"
+                ? "reports"
+                : resolveCollection(requestedCollection);
           // REQ-076b: the internal evidence field never reaches a client payload.
           const results = publicSearchResults(
             await kbSearchAsync(
               String(params.query ?? ""),
               Number(params.max_results),
-              resolveCollection(params.collection as string | undefined),
-              params.source_type as string | undefined,
+              collection,
+              sourceTypeFilter,
               { admissionFloor: getConfig().kb?.search_min_relevance ?? 0.22 }
             )
           );
-          const meta = buildNoResultsMeta({
-            empty: results.length === 0,
-            reason: results.length === 0 ? kbStoreEmptyReason() : undefined,
-          });
+          const meta = {
+            collection,
+            ...buildNoResultsMeta({
+              empty: results.length === 0,
+              reason: results.length === 0 ? kbStoreEmptyReason() : undefined,
+            }),
+          };
           return {
             content: [{
               type: "text" as const,
@@ -237,7 +251,7 @@ export function registerManageKb(ctx: ToolContext): void {
                 status: "ok",
                 provider: "knowledge_base",
                 results,
-                ...(Object.keys(meta).length > 0 ? { meta } : {}),
+                meta,
               })}`,
             }],
           };
