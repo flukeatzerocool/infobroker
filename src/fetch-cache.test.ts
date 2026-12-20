@@ -1,9 +1,12 @@
 // @implements REQ-021g cache-hit
 // @implements REQ-021g stale-fallthrough
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cacheHitPayload, shouldAutoIndex, shouldUseKbCache } from "./fetch-cache.js";
+import { getKbStoreStatus, refreshKbStoreStatus } from "./kb.js";
+import type { KbConfig } from "./types.js";
 
 describe("fetch cache freshness (REQ-021g)", () => {
   const now = 1_000_000_000;
@@ -48,6 +51,28 @@ describe("requested cache bypass (REQ-021g)", () => {
 
   it("fresh bypasses the cache", () => {
     expect(shouldUseKbCache({ ingested_at: now - 1000 }, 60_000, now, true)).toBe(false);
+  });
+});
+
+// @implements REQ-021g skip-locked-store
+describe("locked store cache skip (REQ-021g)", () => {
+  it("skips cache reads when the knowledge base store is locked", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ib-fetch-lock-"));
+    try {
+      const kbDir = join(dir, "kb");
+      mkdirSync(kbDir, { recursive: true, mode: 0o700 });
+      const header = Buffer.alloc(100);
+      header.write("SQLite format 3\0", 0, "binary");
+      header.writeUInt32BE(99, 60);
+      writeFileSync(join(kbDir, "vector-store.sqlite"), header);
+      const config = JSON.parse(readFileSync(join(import.meta.dirname, "..", "config.json"), "utf8")) as {
+        kb: KbConfig;
+      };
+      refreshKbStoreStatus({ ...config.kb, storage_path: kbDir });
+      expect(getKbStoreStatus().state).toBe("locked");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -11,7 +11,7 @@ import { sessionStats } from "./session-stats.js";
 import { assertPublicUrl, assertHttpUrlProtocol, assertPublicUrlResolved, fetchFollowRedirects, SsrRefusalError, UnresolvableHostError, UnsupportedProtocolError, type FetchLike } from "./lib/url-guard.js";
 import { isBotChallenge } from "./lib/bot-challenge.js";
 import { withGuardedTarget } from "./lib/fetch-target.js";
-import { isKbConfigured, kbGet, autoIndex } from "./kb.js";
+import { getKbStoreStatus, isKbConfigured, kbGet, autoIndex } from "./kb.js";
 import { checkContent, disposition, policyMode, policyMeta } from "./content-policy.js";
 import { audit } from "./audit-log.js";
 import { recordProviderSuccess, recordProviderError } from "./provider-history.js";
@@ -192,7 +192,11 @@ export async function doFetchPage(
   // F-R4-C-5: a question is a request for the same URL, so it is served from
   // the copy too — the passages are ranked from the cached text instead of
   // being dropped from the cache path.
+  let kbCacheUnavailable = false;
   if (!crawl && !extract && config.fetch?.cache?.kb_read !== false && isKbConfigured()) {
+    if (getKbStoreStatus().state === "locked") {
+      kbCacheUnavailable = true;
+    } else {
     const cached = kbGet(url);
     const maxAgeMs = (config.fetch?.cache?.kb_max_age_hours ?? 24) * 3_600_000;
     if (cached && shouldUseKbCache(cached, maxAgeMs, Date.now(), fresh)) {
@@ -256,6 +260,7 @@ export async function doFetchPage(
             }
           : {}),
       })}`;
+    }
     }
   }
 
@@ -564,6 +569,7 @@ export async function doFetchPage(
         meta: {
           fallback_used: true,
           fallback_kind: "metadata",
+          ...(kbCacheUnavailable ? { cache: "unavailable" } : {}),
           doi: record.doi,
           ...(record.oa_url ? { oa_url: record.oa_url } : {}),
           ...(record.oa_status ? { oa_status: record.oa_status } : {}),
@@ -606,6 +612,7 @@ export async function doFetchPage(
             meta: {
               query_time_ms: fallback.fetched.elapsed,
               fallback_used: true,
+              ...(kbCacheUnavailable ? { cache: "unavailable" } : {}),
               fallback_kind: fallback.fallback_kind,
               fallback_url: fallback.fetched_url,
               ...(attempts.length > 0 ? { attempts } : {}),
@@ -623,6 +630,7 @@ export async function doFetchPage(
         meta: {
           query_time_ms: fallback.fetched.elapsed,
           fallback_used: true,
+          ...(kbCacheUnavailable ? { cache: "unavailable" } : {}),
           fallback_kind: fallback.fallback_kind,
           fallback_url: fallback.fetched_url,
           ...(attempts.length > 0 ? { attempts } : {}),
@@ -688,6 +696,7 @@ export async function doFetchPage(
         meta: {
           query_time_ms: elapsed,
           fallback_used: false,
+          ...(kbCacheUnavailable ? { cache: "unavailable" } : {}),
           ...(attempts.length > 0 ? { attempts } : {}),
           ...(policyNote ?? {}),
         },
@@ -702,6 +711,7 @@ export async function doFetchPage(
       meta: {
         query_time_ms: elapsed,
         fallback_used: false,
+        ...(kbCacheUnavailable ? { cache: "unavailable" } : {}),
         ...(attempts.length > 0 ? { attempts } : {}),
         ...(policyNote ?? {}),
       },
@@ -727,6 +737,7 @@ export async function doFetchPage(
     meta: {
       query_time_ms: elapsed,
       fallback_used: false,
+      ...(kbCacheUnavailable ? { cache: "unavailable" } : {}),
       passages_returned: 0,
       match_quality: matchQuality(undefined, 0),
       processing: buildProcessing([processingEntry({ url, truncated: truncated.truncated })]),

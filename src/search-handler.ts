@@ -16,7 +16,7 @@ import { recordAttempt } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
 import { filterBlocked, isBlocked, qualityScore } from "./source-quality.js";
 import { SsrRefusalError } from "./lib/url-guard.js";
-import { isKbConfigured, kbSearchAsync, autoIndex } from "./kb.js";
+import { getKbStoreStatus, isKbConfigured, kbSearchAsync, autoIndex } from "./kb.js";
 import { partitionBySufficiency, sufficiencyThresholds } from "./kb-sufficiency.js";
 import { checkContent, disposition, policyMode, policyMeta } from "./content-policy.js";
 import { audit } from "./audit-log.js";
@@ -553,7 +553,9 @@ export async function doWebSearch(
   }
 
   if (isKbConfigured()) {
-    if (deep || research) {
+    if (getKbStoreStatus().state === "locked") {
+      kbRecall = "unavailable";
+    } else if (deep || research) {
       kbRecall = "not_applicable";
     } else if (fresh === true) {
       kbRecall = "skipped";

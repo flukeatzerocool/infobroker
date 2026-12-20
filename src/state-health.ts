@@ -15,6 +15,7 @@ import {
 import type { ConfigDrift } from "./config-migrations.js";
 import {
   getKbEncryptionState,
+  getKbStoreStatus,
   isKbConfigured,
   kbSupportsClaims,
   kbSupportsReportReceipts,
@@ -46,6 +47,10 @@ export interface StateHealth {
     configured: boolean;
     backend: "sqlite" | null;
     encryption: "enabled" | "disabled" | "locked";
+    storage_format: "plaintext" | "encrypted" | "none" | "unknown";
+    format_marker: number | null;
+    supported_format: number;
+    lock: { code: string; message: string; remediation: string } | null;
     supports_claims: boolean;
     supports_report_receipts: boolean;
   };
@@ -65,6 +70,16 @@ function summarize(items: string[], limit = 3): string {
 function collect(bound: number): ToolNotice[] {
   const actionNotices: ToolNotice[] = [];
   const driftNotices: ToolNotice[] = [];
+  const kbStatus = getKbStoreStatus();
+  if (kbStatus.state === "locked" && kbStatus.lock) {
+    actionNotices.push({
+      code: "kb_store_locked",
+      severity: "action_required",
+      message: kbStatus.lock.message,
+      remediation: kbStatus.lock.remediation,
+      details: { reason: kbStatus.lock.message },
+    });
+  }
   const issue = getStartupConfigIssue();
   if (issue) {
     const preserved = issue.preserved_safety_keys ?? [];
@@ -283,6 +298,7 @@ function summarizeStateBackups(): { config: BackupSummary; kb: BackupSummary } {
 export function computeStateHealth(): StateHealth {
   const config = getConfig();
   const configured = isKbConfigured();
+  const kbStatus = getKbStoreStatus();
   const effectiveReport = getEffectiveOverrideReport();
   return {
     config: {
@@ -312,6 +328,10 @@ export function computeStateHealth(): StateHealth {
       configured,
       backend: configured ? "sqlite" : null,
       encryption: getKbEncryptionState(),
+      storage_format: kbStatus.storage_format,
+      format_marker: kbStatus.format_marker,
+      supported_format: kbStatus.supported_format,
+      lock: kbStatus.lock,
       supports_claims: kbSupportsClaims(),
       supports_report_receipts: kbSupportsReportReceipts(),
     },
@@ -345,8 +365,26 @@ export function injectNotices<T>(result: T, notices: ToolNotice[]): T {
   try {
     const payload = JSON.parse(item.text.slice(start)) as Record<string, unknown>;
     if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return result;
-    if (Array.isArray(payload["notices"]) && (payload["notices"] as unknown[]).length > 0) return result;
-    payload["notices"] = notices;
+    const existing = Array.isArray(payload["notices"])
+      ? (payload["notices"] as ToolNotice[]).filter(
+          (notice) => typeof notice === "object" && notice !== null && typeof (notice as ToolNotice).code === "string"
+        )
+      : [];
+    const ordered = [
+      ...notices.filter((notice) => notice.severity === "action_required"),
+      ...existing,
+      ...notices.filter((notice) => notice.severity !== "action_required"),
+    ];
+    const seen = new Set<string>();
+    const merged = ordered
+      .filter((notice) => {
+        if (seen.has(notice.code)) return false;
+        seen.add(notice.code);
+        return true;
+      })
+      .slice(0, MAX_NOTICES);
+    if (merged.length === existing.length && JSON.stringify(merged) === JSON.stringify(existing)) return result;
+    payload["notices"] = merged;
     const next = [...(content as unknown[])];
     next[index] = { ...item, text: `[OK] ${JSON.stringify(payload, null, 2)}` };
     return { ...(result as object), content: next } as T;

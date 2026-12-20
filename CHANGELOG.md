@@ -9,6 +9,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Knowledge-base store lock state is now reported in state health (storage
+  format, marker, supported format, and lock) and as a prepended
+  `kb_store_locked` action-required notice on successful responses; locked
+  stores skip KB recall and cache reads with `unavailable` states, and startup
+  logs and audits the lock. (REQ-111, REQ-076a, REQ-020i, REQ-021g)
+
 - Search now treats an author-year surname pair as an academic citation only
   with explicit citation context (a scholarly cue token or a by/as/
   according-to lead-in) or the et-al form, so entity-year, month-year, and

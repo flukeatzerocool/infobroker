@@ -66,7 +66,9 @@ import {
 import {
   KbStoreCorruptError,
   KbStoreFormatError,
+  SQLITE_FORMAT_VERSION,
   SqliteStore,
+  probeStoreFile,
   sqliteStoreFormat,
   type StorePragmas,
 } from "./kb-sqlite.js";
@@ -74,6 +76,7 @@ import { migrateLegacyJson } from "./kb-migrate.js";
 import {
   KbBackupError,
   KbIndexLockError,
+  LIVE_SQLITE_STORE,
   SNIPPET_SOURCE_TYPE,
   type KbMeta,
   type KbMetaDelta,
@@ -139,6 +142,23 @@ export function stopKbMaintenance(): void {
 }
 let resolvedKey: ResolvedKey | null = null;
 let lockError: { code: string; message: string; remediation: string } | null = null;
+
+export interface KbStoreStatus {
+  state: "ready" | "locked" | "none" | "unknown";
+  storage_format: "plaintext" | "encrypted" | "none" | "unknown";
+  format_marker: number | null;
+  supported_format: number;
+  lock: { code: string; message: string; remediation: string } | null;
+}
+
+let kbStoreStatus: KbStoreStatus = {
+  state: "none",
+  storage_format: "none",
+  format_marker: null,
+  supported_format: SQLITE_FORMAT_VERSION,
+  lock: null,
+};
+let lastProbeFailureAudited: string | null = null;
 /**
  * In-memory, capacity-bounded candidate filter for lexical search (REQ-108).
  * Warm-up builds it in a debounced background pass from stored embeddings;
@@ -793,6 +813,7 @@ export function initKb(config: KbConfig, overrides: KbInitOverrides = {}): void 
       remediation: `Check that the knowledge base storage path (${raw}) exists and is writable, then reload.`,
     };
   }
+  refreshKbStoreStatus(config);
 }
 
 export function flushKbWrites(): void {
@@ -807,6 +828,127 @@ export function isKbConfigured(): boolean {
 /** The lock state when the store could not be loaded (REQ-085), else null. */
 export function getKbLockError(): { code: string; message: string; remediation: string } | null {
   return lockError;
+}
+
+export function getKbStoreStatus(): KbStoreStatus {
+  return {
+    ...kbStoreStatus,
+    lock: kbStoreStatus.lock ? { ...kbStoreStatus.lock } : null,
+  };
+}
+
+function probeStoreStatus(path: string): KbStoreStatus {
+  const base = {
+    format_marker: null as number | null,
+    supported_format: SQLITE_FORMAT_VERSION,
+  };
+  const probe = probeStoreFile(path);
+  switch (probe.state) {
+    case "new":
+      return { ...base, state: "ready", storage_format: "none", lock: null };
+    case "ok":
+      return {
+        ...base,
+        state: "ready",
+        storage_format: sqliteStoreFormat(path),
+        format_marker: probe.marker ?? SQLITE_FORMAT_VERSION,
+        lock: null,
+      };
+    case "newer":
+      return {
+        ...base,
+        state: "locked",
+        storage_format: "unknown",
+        format_marker: probe.marker ?? null,
+        lock: {
+          code: "kb_store_newer_format",
+          message: `knowledge base store was written by a newer version (format ${probe.marker}); this build supports up to ${SQLITE_FORMAT_VERSION}`,
+          remediation: "Upgrade the server to a version that supports this store format; the store has not been modified.",
+        },
+      };
+    case "unrecognized":
+      return {
+        ...base,
+        state: "locked",
+        storage_format: "unknown",
+        lock: {
+          code: "kb_store_unrecognized_format",
+          message: `knowledge base store format is unrecognized: ${probe.detail ?? "unknown file layout"}`,
+          remediation:
+            "Inspect the knowledge-base directory; the file is not a knowledge-base store written by this server, and it has not been modified.",
+        },
+      };
+    case "corrupt":
+      return {
+        ...base,
+        state: "locked",
+        storage_format: "unknown",
+        format_marker: probe.marker ?? null,
+        lock: {
+          code: "config_error",
+          message: probe.detail ?? "knowledge base store is corrupt",
+          remediation: "Restore the knowledge base from backup, or remove the reported corrupt file and reload to start empty.",
+        },
+      };
+    case "locked":
+      return {
+        ...base,
+        state: "locked",
+        storage_format: "unknown",
+        format_marker: probe.marker ?? null,
+        lock: {
+          code: "config_error",
+          message: probe.detail ?? "knowledge base store is unavailable",
+          remediation: "Close other processes using the knowledge base, free disk space, and retry startup.",
+        },
+      };
+  }
+}
+
+export function refreshKbStoreStatus(kb: KbConfig | undefined): void {
+  if (!kb) {
+    kbStoreStatus = {
+      state: "none",
+      storage_format: "none",
+      format_marker: null,
+      supported_format: SQLITE_FORMAT_VERSION,
+      lock: null,
+    };
+    return;
+  }
+  try {
+    const raw = resolveConfiguredPath("kb.storage_path", kb.storage_path);
+    const probeStatus = probeStoreStatus(join(raw, LIVE_SQLITE_STORE));
+    let next = probeStatus;
+    if (lockError) {
+      const probeLock = probeStatus.lock;
+      const formatLock =
+        probeStatus.state === "locked" &&
+        (probeLock?.code === "kb_store_newer_format" || probeLock?.code === "kb_store_unrecognized_format")
+          ? { ...probeLock, message: lockError.message, remediation: lockError.remediation }
+          : null;
+      next = {
+        ...probeStatus,
+        state: "locked",
+        lock: formatLock ?? { ...lockError },
+      };
+    } else if (sqliteStore && raw === storagePath) {
+      next = {
+        ...probeStatus,
+        state: "ready",
+        storage_format: sqliteStore.format(),
+        format_marker: probeStatus.format_marker ?? SQLITE_FORMAT_VERSION,
+        lock: null,
+      };
+    }
+    kbStoreStatus = next;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    if (lastProbeFailureAudited !== message) {
+      lastProbeFailureAudited = message;
+      audit("kb_store_probe_failed", message);
+    }
+  }
 }
 
 export function getKbEncryptionState(): "enabled" | "disabled" | "locked" {

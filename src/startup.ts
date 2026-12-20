@@ -11,7 +11,7 @@ import { loadConfig, reloadConfig, getConfig, isSameKbConfig, getStartupConfigIs
 import { configureAllProviders } from "./rate-limiter.js";
 import { loadQuotaState } from "./quota.js";
 import { resolveProvider } from "./providers/index.js";
-import { initKb, flushKbWrites, stopKbMaintenance } from "./kb.js";
+import { initKb, flushKbWrites, getKbLockError, stopKbMaintenance } from "./kb.js";
 import { audit } from "./audit-log.js";
 import { configureUpdateCheck } from "./update-check.js";
 
@@ -137,7 +137,13 @@ async function main(server: McpServer): Promise<void> {
   const kbConfig = getConfig().kb;
   if (kbConfig) {
     initKb(kbConfig);
-    console.error("[infobroker] Knowledge base initialized");
+    const lock = getKbLockError();
+    if (lock) {
+      console.error("[infobroker] Knowledge base locked: " + lock.message);
+      audit("kb_store_locked", lock.message);
+    } else {
+      console.error("[infobroker] Knowledge base initialized");
+    }
   } else {
     console.error("[infobroker] Knowledge base not configured — KB tools disabled");
   }

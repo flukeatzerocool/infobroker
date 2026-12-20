@@ -152,13 +152,14 @@ describe("manage_kb handler lock refusal (REQ-084, REQ-060h, REQ-086)", () => {
 
       const status = JSON.parse(
         await toolText(server, "infobroker_manage_kb", { action: "encryption", operation: "status" }, "[OK] ")
-      ) as { results: Array<Record<string, unknown>> };
+      ) as { results: Array<Record<string, unknown>>; notices?: Array<{ code: string; severity: string }> };
       const encryption = status.results[0]!;
       expect(encryption.state).toBe("locked");
       expect(encryption.on_disk_format).toBe("encrypted");
       expect(encryption.key_source).toBe("none");
       expect(encryption.key_resolvable).toBe(false);
       expect(encryption.lock).not.toBeNull();
+      expect(status.notices?.[0]).toMatchObject({ code: "kb_store_locked", severity: "action_required" });
     } finally {
       await server.stop();
     }

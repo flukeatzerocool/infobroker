@@ -92,6 +92,82 @@ describe("notice injection (REQ-111)", () => {
     const text = `[OK] ${JSON.stringify({ status: "ok", provider: "x", results: [], notices: [notice] })}`;
     expect(injectText(text, [notice])).toBe(text);
   });
+
+  it("merges payload notices: action-required state first, then payload, deduped by code, capped at five", () => {
+    const action = { ...notice, code: "state_action", message: "state action" };
+    const infoA = { ...notice, code: "state_info_a", severity: "info" as const, message: "state info a" };
+    const infoB = { ...notice, code: "state_info_b", severity: "info" as const, message: "state info b" };
+    const payloadAction = { ...notice, code: "state_action", message: "payload action" };
+    const payloadInfo = { ...notice, code: "payload_info", severity: "info" as const, message: "payload info" };
+    const text = `[OK] ${JSON.stringify({ status: "ok", provider: "x", results: [], notices: [payloadAction, payloadInfo] })}`;
+    const parsed = JSON.parse(injectText(text, [infoA, action, infoB]).slice(5)) as { notices: Array<{ code: string; message: string }> };
+    expect(parsed.notices.map((n) => n.code)).toEqual(["state_action", "payload_info", "state_info_a", "state_info_b"]);
+    expect(parsed.notices[0]?.message).toBe("state action");
+  });
+
+  it("caps five merged notices by dropping the tail", () => {
+    const stateNotices = Array.from({ length: 6 }, (_, i) => ({
+      ...notice,
+      code: `state_${i}`,
+      severity: i === 0 ? ("action_required" as const) : ("info" as const),
+    }));
+    const payloadNotice = { ...notice, code: "payload", severity: "info" as const };
+    const text = `[OK] ${JSON.stringify({ status: "ok", provider: "x", results: [], notices: [payloadNotice] })}`;
+    const parsed = JSON.parse(injectText(text, stateNotices).slice(5)) as { notices: Array<{ code: string }> };
+    expect(parsed.notices.map((n) => n.code)).toEqual(["state_0", "payload", "state_1", "state_2", "state_3"]);
+  });
+});
+
+describe("knowledge-base lock visibility (REQ-111)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "ib-kb-lock-health-"));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    delete process.env["INFOBROKER_CONFIG"];
+    delete process.env["INFOBROKER_CONFIG_LOCAL"];
+    vi.resetModules();
+  });
+
+  it("reports a newer-format store as locked with marker and a prepended notice", async () => {
+    const kbDir = join(dir, "kb");
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(kbDir, { recursive: true, mode: 0o700 });
+    const header = Buffer.alloc(100);
+    header.write("SQLite format 3\0", 0, "binary");
+    header.writeUInt32BE(99, 60);
+    writeFileSync(join(kbDir, "vector-store.sqlite"), header);
+    const base = JSON.parse(JSON.stringify(BASE)) as typeof BASE;
+    base.kb = { ...base.kb!, storage_path: kbDir };
+    writeFileSync(join(dir, "config.json"), JSON.stringify(base));
+    process.env["INFOBROKER_CONFIG"] = join(dir, "config.json");
+    process.env["INFOBROKER_CONFIG_LOCAL"] = join(dir, "config.local.json");
+    vi.resetModules();
+    const config = await import("./config.js");
+    config.loadConfig();
+    const kb = await import("./kb.js");
+    kb.refreshKbStoreStatus(config.getConfig().kb);
+    const status = kb.getKbStoreStatus();
+    expect(status.state).toBe("locked");
+    expect(status.storage_format).toBe("unknown");
+    expect(status.format_marker).toBe(99);
+    expect(status.supported_format).toBe(2);
+    expect(status.lock?.code).toBe("kb_store_newer_format");
+    expect(status.lock?.message).toContain("newer version (format 99)");
+    expect(status.lock?.remediation).toMatch(/store has not been modified/);
+
+    const health = await import("./state-health.js");
+    const notices = health.collectNotices();
+    expect(notices[0]?.code).toBe("kb_store_locked");
+    expect(notices[0]?.severity).toBe("action_required");
+    expect(notices[0]?.details).toEqual({ reason: status.lock?.message });
+    const state = health.computeStateHealth();
+    expect(state.kb.storage_format).toBe("unknown");
+    expect(state.kb.format_marker).toBe(99);
+    expect(state.kb.supported_format).toBe(2);
+    expect(state.kb.lock?.code).toBe("kb_store_newer_format");
+  });
 });
 
 describe("state health with a stale user layer (REQ-111)", () => {

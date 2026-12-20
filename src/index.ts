@@ -6,6 +6,8 @@ import { collectNotices } from "./state-health.js";
 import { createInstrumentTool } from "./tool-registration.js";
 import { registerAllTools } from "./tools/index.js";
 import { bootstrap, installSignalHandlers, startServer } from "./startup.js";
+import { getConfig } from "./config.js";
+import { refreshKbStoreStatus } from "./kb.js";
 
 export { renderersForUrl } from "./fetch-handler.js";
 
@@ -15,6 +17,7 @@ const toolMetrics = createToolMetrics();
 
 const { buildVersion } = bootstrap();
 
+refreshKbStoreStatus(getConfig().kb);
 const startupNotices = collectNotices();
 const server = new McpServer({
   name: "infobroker",
