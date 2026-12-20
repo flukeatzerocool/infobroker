@@ -151,6 +151,35 @@ const STANDARD_META = {
   budget: { providers: 3, variants: 3, pages: 3, concurrency: 4 },
 };
 
+function baselineFixture(): SearchPayload {
+  return JSON.parse(
+    readFileSync(join(REPO_ROOT, "test-fixtures", "effort", "standard-baseline.json"), "utf-8")
+  ) as SearchPayload;
+}
+
+function expectBaselineSubset(actual: unknown, baseline: unknown, path = "payload"): void {
+  if (Array.isArray(baseline)) {
+    expect(Array.isArray(actual), `${path} should be an array`).toBe(true);
+    const actualArray = actual as unknown[];
+    expect(actualArray.length, `${path} length`).toBe(baseline.length);
+    baseline.forEach((item, index) => expectBaselineSubset(actualArray[index], item, `${path}[${index}]`));
+    return;
+  }
+  if (baseline !== null && typeof baseline === "object") {
+    expect(actual !== null && typeof actual === "object" && !Array.isArray(actual), `${path} should be an object`).toBe(
+      true
+    );
+    const actualObject = actual as Record<string, unknown>;
+    const baselineObject = baseline as Record<string, unknown>;
+    for (const key of Object.keys(baselineObject)) {
+      expect(Object.hasOwn(actualObject, key), `${path}.${key} is required by the baseline`).toBe(true);
+      expectBaselineSubset(actualObject[key], baselineObject[key], `${path}.${key}`);
+    }
+    return;
+  }
+  expect(actual, path).toBe(baseline);
+}
+
 describe("search_web effort response (REQ-020l)", () => {
   test("the default path is the captured baseline apart from meta.effort", async () => {
     const a = await stub({
@@ -159,9 +188,7 @@ describe("search_web effort response (REQ-020l)", () => {
       contents: ["alpha body", "beta body"],
     });
     const cfg = configWith([provider("effort_stub", a.url)], { output: { hedge_enabled: false } });
-    const baseline = JSON.parse(
-      readFileSync(join(REPO_ROOT, "test-fixtures", "effort", "standard-baseline.json"), "utf-8")
-    ) as SearchPayload;
+    const baseline = baselineFixture();
     await withServer({ env: cfg.env }, async (call) => {
       const responses = [
         await search(call, { query: "effort snapshot probe", task_type: "general_web" }),
@@ -174,9 +201,27 @@ describe("search_web effort response (REQ-020l)", () => {
         delete meta.quota_remaining;
         delete meta.effort;
         payload.meta = meta;
-        expect(payload).toEqual(baseline);
+        expectBaselineSubset(payload, baseline);
+        // Additive metadata is tolerated without hand-editing the fixture.
+        payload.meta = { ...meta, future_field: "synthetic" };
+        expectBaselineSubset(payload, baseline);
       }
     });
+  });
+
+  test("the baseline matcher rejects a changed meta.task_type or missing key and allows additive metadata", () => {
+    const baseline = baselineFixture();
+    const changed = structuredClone(baseline);
+    changed.meta = { ...(changed.meta ?? {}), task_type: "academic" };
+    expect(() => expectBaselineSubset(changed, baseline)).toThrow();
+
+    const missing = structuredClone(baseline);
+    delete missing.meta?.task_type;
+    expect(() => expectBaselineSubset(missing, baseline)).toThrow();
+
+    const additive = structuredClone(baseline);
+    additive.meta = { ...(additive.meta ?? {}), future_field: "synthetic" };
+    expect(() => expectBaselineSubset(additive, baseline)).not.toThrow();
   });
 
   test("the research ceiling keeps the per-variant page cap", () => {

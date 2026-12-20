@@ -1,12 +1,18 @@
 // @implements REQ-021g cache-hit
 // @implements REQ-021g stale-fallthrough
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cacheHitPayload, shouldAutoIndex, shouldUseKbCache } from "./fetch-cache.js";
 import { getKbStoreStatus, refreshKbStoreStatus } from "./kb.js";
+import { startStubProvider, writeHermeticConfig } from "./lib/stub-provider.js";
+import { withServer } from "./lib/mcp-stdio.js";
 import type { KbConfig } from "./types.js";
+
+afterEach(() => {
+  refreshKbStoreStatus(undefined);
+});
 
 describe("fetch cache freshness (REQ-021g)", () => {
   const now = 1_000_000_000;
@@ -71,6 +77,45 @@ describe("locked store cache skip (REQ-021g)", () => {
       refreshKbStoreStatus({ ...config.kb, storage_path: kbDir });
       expect(getKbStoreStatus().state).toBe("locked");
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("fetches over the network and reports meta.cache unavailable on a newer-format locked store", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ib-fetch-lock-spawn-"));
+    const stub = await startStubProvider({
+      pageBody: "<html><body><p>network content served while the cache store is locked</p></body></html>",
+    });
+    try {
+      const kbDir = join(dir, "kb");
+      mkdirSync(kbDir, { recursive: true, mode: 0o700 });
+      const header = Buffer.alloc(100);
+      header.write("SQLite format 3\0", 0, "binary");
+      header.writeUInt32BE(99, 60);
+      writeFileSync(join(kbDir, "vector-store.sqlite"), header);
+      const cfg = writeHermeticConfig("http://127.0.0.1:1", {
+        fetch: {
+          allow_private_urls: true,
+          cache: { kb_read: true, kb_max_age_hours: 24 },
+          detect_date: false,
+        },
+        kb: { storage_path: kbDir, auto_index: false },
+      });
+      const before = stub.requests;
+      await withServer({ env: cfg.env, clientName: "fetch-cache-locked-spawn-test" }, async (call) => {
+        const msg = await call("tools/call", {
+          name: "infobroker_fetch_page",
+          arguments: { url: `${stub.url}/page/1`, renderer: "native_fetch", detect_date: false },
+        });
+        const text =
+          ((msg.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? "");
+        expect(text.startsWith("[OK] "), text.slice(0, 200)).toBe(true);
+        const body = JSON.parse(text.slice("[OK] ".length)) as { meta?: { cache?: string } };
+        expect(body.meta?.cache).toBe("unavailable");
+      });
+      expect(stub.requests).toBeGreaterThan(before);
+    } finally {
+      await stub.close();
       rmSync(dir, { recursive: true, force: true });
     }
   });
