@@ -162,7 +162,9 @@ function expectBaselineSubset(actual: unknown, baseline: unknown, path = "payloa
     expect(Array.isArray(actual), `${path} should be an array`).toBe(true);
     const actualArray = actual as unknown[];
     expect(actualArray.length, `${path} length`).toBe(baseline.length);
-    baseline.forEach((item, index) => expectBaselineSubset(actualArray[index], item, `${path}[${index}]`));
+    for (let index = 0; index < baseline.length; index++) {
+      expectBaselineSubset(actualArray[index], baseline[index], `${path}[${index}]`);
+    }
     return;
   }
   if (baseline !== null && typeof baseline === "object") {
