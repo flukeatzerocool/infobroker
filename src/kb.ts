@@ -1096,6 +1096,39 @@ export function resolveCollection(explicit?: string): string {
   return "default";
 }
 
+export interface ResolvedCollectionScope {
+  /** Collection filter for the storage search layer; undefined means every collection. */
+  filter: string | undefined;
+  /** Value reported in `meta.collection`. */
+  reported: string;
+}
+
+/**
+ * REQ-065: resolve the collection scope once at the tool boundary. Any
+ * wildcard specifier — explicit `"*"` or an env/config default equal to `"*"`
+ * — becomes an absent filter reported as `"*"`. An explicit name scopes to
+ * that collection, a report-filtered search without a collection uses
+ * `reports`, and otherwise the configured default precedence applies.
+ */
+export function resolveCollectionScope(
+  explicit?: string,
+  options: { sourceType?: string } = {},
+): ResolvedCollectionScope {
+  const requested = explicit && explicit.length > 0 ? explicit : undefined;
+  if (requested !== undefined) {
+    return requested === "*"
+      ? { filter: undefined, reported: "*" }
+      : { filter: requested, reported: requested };
+  }
+  if (options.sourceType === "report") {
+    return { filter: "reports", reported: "reports" };
+  }
+  const resolved = resolveCollection(undefined);
+  return resolved === "*"
+    ? { filter: undefined, reported: "*" }
+    : { filter: resolved, reported: resolved };
+}
+
 /**
  * REQ-060b: how much of a stored chunk the recall path inspects for binary
  * content. The PDF magic sits at the head and binary density is uniform, so a
@@ -1143,9 +1176,8 @@ function createSearchCollector(
     (a, b) => a.score * a.freshness_score - b.score * b.freshness_score,
   );
   const now = Date.now();
-  const collectionFilter = collection === "*" ? undefined : collection;
   const collect = (chunk: KbChunk): void => {
-    if (collectionFilter && chunk.collection !== collectionFilter) return;
+    if (collection && chunk.collection !== collection) return;
     if (sourceType && chunk.source_type !== sourceType) return;
     // REQ-060b: a chunk already stored before the ingest guard existed is still
     // non-text content and must not be returned to a caller. The recall path
@@ -1199,7 +1231,6 @@ function sqliteSearch(
   profile?: { keywordMs: number }
 ): KbSearchResult[] {
   if (!sqliteStore) return [];
-  const scopeCollection = collection === "*" ? undefined : collection;
   const { ranker, collect, candidateIds } = createSearchCollector(
     query,
     maxResults,
@@ -1209,8 +1240,8 @@ function sqliteSearch(
     profile,
   );
   const chunks = candidateIds
-    ? sqliteStore.iterateChunksByIdsInScope(candidateIds, scopeCollection, sourceType)
-    : sqliteStore.iterateChunksByScope(scopeCollection, sourceType);
+    ? sqliteStore.iterateChunksByIdsInScope(candidateIds, collection, sourceType)
+    : sqliteStore.iterateChunksByScope(collection, sourceType);
   for (const chunk of chunks) collect(chunk);
   return ranker.values();
 }
@@ -1229,7 +1260,6 @@ export async function kbSearchAsync(
 ): Promise<KbSearchResult[]> {
   if (!kbConfig) throw new Error(CONFIG_ERROR_CODE);
   if (!sqliteStore) return [];
-  const scopeCollection = collection === "*" ? undefined : collection;
   const { ranker, collect, candidateIds } = createSearchCollector(
     query,
     maxResults,
@@ -1242,7 +1272,7 @@ export async function kbSearchAsync(
   for (;;) {
     const page = sqliteStore.searchChunksPage(
       candidateIds,
-      scopeCollection,
+      collection,
       sourceType,
       after,
       SEARCH_PAGE_SIZE,

@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testTmpDir } from "./lib/test-tmp.js";
-import { initKb, kbIngest, kbSearch, kbSearchProfile, kbStats, kbList, kbGet, kbDelete, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, flushKbWrites } from "./kb.js";
+import { initKb, kbIngest, kbSearch, kbSearchProfile, kbStats, kbList, kbGet, kbDelete, resolveReportIdentity, resolveTextIdentity, resolveCollection, resolveCollectionScope, ingestDestinations, flushKbWrites } from "./kb.js";
 import { NEUTRAL_FILLER } from "./kb-sufficiency-benchmark.js";
 import type { KbConfig } from "./types.js";
 
@@ -253,6 +253,39 @@ describe("report storage and retrieval (REQ-060e, REQ-060f)", () => {
       // An empty configured default is falsy, so the literal tier is reached.
       initKb(makeConfig({ default_collection: "", storage_path: join(dir, "collection-literal") }));
       expect(resolveCollection(undefined)).toBe("default");
+    } finally {
+      if (prevEnv === undefined) delete process.env["INFOBROKER_KB_COLLECTION"];
+      else process.env["INFOBROKER_KB_COLLECTION"] = prevEnv;
+      initKb(makeConfig());
+    }
+  });
+
+  it("normalizes collection scope at the boundary (REQ-065)", () => {
+    const prevEnv = process.env["INFOBROKER_KB_COLLECTION"];
+    try {
+      initKb(makeConfig({ default_collection: "config-col", storage_path: join(dir, "scope-config") }));
+      expect(resolveCollectionScope("*")).toEqual({ filter: undefined, reported: "*" });
+      expect(resolveCollectionScope("archive")).toEqual({ filter: "archive", reported: "archive" });
+      expect(resolveCollectionScope(undefined, { sourceType: "report" })).toEqual({
+        filter: "reports",
+        reported: "reports",
+      });
+      expect(resolveCollectionScope(undefined)).toEqual({ filter: "config-col", reported: "config-col" });
+
+      process.env["INFOBROKER_KB_COLLECTION"] = "*";
+      expect(resolveCollectionScope(undefined)).toEqual({ filter: undefined, reported: "*" });
+      expect(resolveCollectionScope(undefined, { sourceType: "report" })).toEqual({
+        filter: "reports",
+        reported: "reports",
+      });
+
+      process.env["INFOBROKER_KB_COLLECTION"] = "env-col";
+      expect(resolveCollectionScope(undefined)).toEqual({ filter: "env-col", reported: "env-col" });
+      expect(resolveCollectionScope("explicit")).toEqual({ filter: "explicit", reported: "explicit" });
+
+      initKb(makeConfig({ default_collection: "*", storage_path: join(dir, "scope-wild-config") }));
+      delete process.env["INFOBROKER_KB_COLLECTION"];
+      expect(resolveCollectionScope(undefined)).toEqual({ filter: undefined, reported: "*" });
     } finally {
       if (prevEnv === undefined) delete process.env["INFOBROKER_KB_COLLECTION"];
       else process.env["INFOBROKER_KB_COLLECTION"] = prevEnv;

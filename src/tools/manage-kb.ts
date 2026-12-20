@@ -8,7 +8,7 @@ import { getConfig, resolveConfiguredPath } from "../config.js";
 import { json, slugify } from "../tool-responses.js";
 import { err } from "../error-envelope.js";
 import { fetchPageForIngest } from "../fetch-handler.js";
-import { isKbConfigured, kbSearchAsync, publicSearchResults, kbIngest, kbStats, kbDelete, kbList, kbGet, kbGetReportSources, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, kbPutReportReceipt, kbVerifyReport, kbClaims, kbFindClaimByText, getKbLockError, sealReportBytes, generateKeyFile, verifyStoreKey, backupKeyFile, kbEncryptionStatus, rekeyStoreTo, resolveKeyFile } from "../kb.js";
+import { isKbConfigured, kbSearchAsync, publicSearchResults, kbIngest, kbStats, kbDelete, kbList, kbGet, kbGetReportSources, resolveReportIdentity, resolveTextIdentity, resolveCollection, resolveCollectionScope, ingestDestinations, kbPutReportReceipt, kbVerifyReport, kbClaims, kbFindClaimByText, getKbLockError, sealReportBytes, generateKeyFile, verifyStoreKey, backupKeyFile, kbEncryptionStatus, rekeyStoreTo, resolveKeyFile } from "../kb.js";
 import { verificationSummary } from "../kb-receipt.js";
 import { KbStaleWriteError } from "../kb-store.js";
 import { readKeyFile, type ResolvedKey } from "../kb-crypto.js";
@@ -220,29 +220,22 @@ export function registerManageKb(ctx: ToolContext): void {
         }
 
         if (action === "search") {
-          // REQ-065: explicit collection wins (including "*" for all); a
-          // report-filtered search without a collection uses stored reports;
-          // otherwise the configured default-collection rule applies.
+          // REQ-065: normalize the scope once at the tool boundary.
           const requestedCollection = params.collection as string | undefined;
           const sourceTypeFilter = params.source_type as string | undefined;
-          const collection =
-            requestedCollection && requestedCollection.length > 0
-              ? requestedCollection
-              : sourceTypeFilter === "report"
-                ? "reports"
-                : resolveCollection(requestedCollection);
+          const scope = resolveCollectionScope(requestedCollection, { sourceType: sourceTypeFilter });
           // REQ-076b: the internal evidence field never reaches a client payload.
           const results = publicSearchResults(
             await kbSearchAsync(
               String(params.query ?? ""),
               Number(params.max_results),
-              collection,
+              scope.filter,
               sourceTypeFilter,
               { admissionFloor: getConfig().kb?.search_min_relevance ?? 0.22 }
             )
           );
           const meta = {
-            collection,
+            collection: scope.reported,
             ...buildNoResultsMeta({
               empty: results.length === 0,
               reason: results.length === 0 ? kbStoreEmptyReason() : undefined,

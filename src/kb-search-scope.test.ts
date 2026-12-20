@@ -157,6 +157,26 @@ describe("manage_kb collection matrix (REQ-065, REQ-060a, REQ-083)", () => {
       expect(urls(payload)).toEqual(["https://example.com/archive-report"]);
     });
   });
+
+  test("manage_kb search honors an env wildcard across collections and reports it", async () => {
+    const cfg = await seedScopeFixture();
+    cfg.env["INFOBROKER_KB_COLLECTION"] = "*";
+    await withServer({ env: cfg.env }, async (call) => {
+      const payload = await callOk(call, "infobroker_manage_kb", {
+        action: "search",
+        query: "quantum",
+      });
+      expect(payload.meta?.collection).toBe("*");
+      expect(urls(payload)).toEqual(
+        expect.arrayContaining([
+          "https://example.com/default-doc",
+          "https://example.com/report-doc",
+          "https://example.com/archive-report",
+          "https://example.com/other-doc",
+        ]),
+      );
+    });
+  });
 });
 
 describe("search_web collection matrix (REQ-020, REQ-020i)", () => {

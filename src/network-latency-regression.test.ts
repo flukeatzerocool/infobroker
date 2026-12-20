@@ -57,6 +57,12 @@ vi.mock("./kb.js", () => ({
   kbIngest: vi.fn(),
   kbSearchAsync: (...args: unknown[]) => h.kbSearchAsyncImpl(...args),
   resolveCollection: () => "default",
+  resolveCollectionScope: (explicit?: string) => {
+    const requested = explicit && explicit.length > 0 ? explicit : "default";
+    return requested === "*"
+      ? { filter: undefined, reported: "*" }
+      : { filter: requested, reported: requested };
+  },
   getKbStoreStatus: () => ({ state: "ready" }),
 }));
 vi.mock("./providers/index.js", () => ({

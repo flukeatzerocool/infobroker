@@ -52,6 +52,7 @@ vi.mock("../src/kb.js", () => ({
   isKbConfigured: vi.fn(),
   kbSearch: vi.fn(),
   kbSearchAsync: vi.fn(),
+  resolveCollectionScope: vi.fn(() => ({ filter: "default", reported: "default" })),
 }));
 
 vi.mock("../src/preservation.js", () => ({
@@ -2752,7 +2753,7 @@ describe("KB recall bounds and ordering (F-R5-D-4/D-6/D-7)", () => {
     });
 
     // The cap is the configured first-pass count, not a hardcoded default.
-    expect(vi.mocked(kbSearch).mock.calls[0]).toEqual(["topic", 3]);
+    expect(vi.mocked(kbSearch).mock.calls[0]).toEqual(["topic", 3, "default"]);
   });
 
   it("recalls from the knowledge base before any external search runs", async () => {
