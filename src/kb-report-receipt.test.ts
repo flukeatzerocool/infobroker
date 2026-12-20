@@ -980,6 +980,21 @@ describe("receipt validation messages (REQ-002, REQ-110)", () => {
       `Set receipt.claims[0].confidence to "High", "Medium", or "Low"`
     );
     expectNormalizedError(
+      { claims: [{ claim: "x", modality: "rumoured", sources: [] }] },
+      "receipt.claims[0].modality must be asserted, reported, or speculative",
+      `Set receipt.claims[0].modality to "asserted", "reported", or "speculative"`
+    );
+    expectNormalizedError(
+      { claims: [{ claim: "x", attribution: 7, sources: [] }] },
+      "receipt.claims[0].attribution must be a string of at most 200 characters; blank values are ignored",
+      "Set receipt.claims[0].attribution to a string of at most 200 characters, or leave it blank to omit it"
+    );
+    expectNormalizedError(
+      { claims: [{ claim: "x", support_span: "s".repeat(2001), sources: [] }] },
+      "receipt.claims[0].support_span must be a string of at most 2000 characters; blank values are ignored",
+      "Set receipt.claims[0].support_span to a string of at most 2000 characters, or leave it blank to omit it"
+    );
+    expectNormalizedError(
       { claims: [claim], sources: {} },
       "receipt.sources must be an array",
       "Set receipt.sources to an array of { url, title?, retrieved_at?, snippet? } objects"
@@ -1262,6 +1277,61 @@ describe("receipt claim context fields and digest compatibility (REQ-110, REQ-11
     expect(reread.modality).toBe("reported");
     expect(reread.attribution).toBe("according to S1");
     expect(reread.support_span).toBe("the bridge inspection found the structure sound");
+  });
+
+  it("applies the shared optional-field helper rows for absent, blank, wrong-type, over-limit, and invalid-enum values", () => {
+    const absent = normalizeReceiptInput({ claims: [{ claim: "x", sources: [] }] });
+    expect(absent.ok).toBe(true);
+    if (!absent.ok) throw new Error("unreachable");
+    expect(absent.value.claims[0]).not.toHaveProperty("modality");
+    expect(absent.value.claims[0]).not.toHaveProperty("attribution");
+    expect(absent.value.claims[0]).not.toHaveProperty("support_span");
+
+    const blank = normalizeReceiptInput({
+      claims: [{ claim: "x", modality: "   ", attribution: "\t", support_span: " ", sources: [] }],
+    });
+    expect(blank.ok).toBe(true);
+    if (!blank.ok) throw new Error("unreachable");
+    expect(blank.value.claims[0]).not.toHaveProperty("modality");
+    expect(blank.value.claims[0]).not.toHaveProperty("attribution");
+    expect(blank.value.claims[0]).not.toHaveProperty("support_span");
+
+    const wrongTypeRows: Array<[string, unknown, string]> = [
+      ["modality", 1, "receipt.claims[0].modality"],
+      ["attribution", [], "receipt.claims[0].attribution"],
+      ["support_span", {}, "receipt.claims[0].support_span"],
+    ];
+    for (const [field, value, path] of wrongTypeRows) {
+      const result = normalizeReceiptInput({ claims: [{ claim: "x", [field]: value, sources: [] }] });
+      expect(result.ok, field).toBe(false);
+      if (result.ok) throw new Error("unreachable");
+      expect(result.error.code).toBe("invalid_input");
+      expect(result.error.message).toContain(path);
+    }
+
+    const overLimitRows: Array<[string, number, number]> = [
+      ["attribution", RECEIPT_LIMITS.attributionChars, 200],
+      ["support_span", RECEIPT_LIMITS.supportSpanChars, 2000],
+    ];
+    for (const [field, limit, expectedLimit] of overLimitRows) {
+      const result = normalizeReceiptInput({
+        claims: [{ claim: "x", [field]: "a".repeat(limit + 1), sources: [] }],
+      });
+      expect(result.ok, field).toBe(false);
+      if (result.ok) throw new Error("unreachable");
+      expect(result.error.code).toBe("invalid_input");
+      expect(result.error.message).toContain(`receipt.claims[0].${field}`);
+      expect(result.error.message).toContain(String(expectedLimit));
+    }
+
+    const invalidEnum = normalizeReceiptInput({
+      claims: [{ claim: "x", modality: "rumoured", sources: [] }],
+    });
+    expect(invalidEnum.ok).toBe(false);
+    if (invalidEnum.ok) throw new Error("unreachable");
+    expect(invalidEnum.error.code).toBe("invalid_input");
+    expect(invalidEnum.error.message).toContain("receipt.claims[0].modality");
+    expect(invalidEnum.error.message).toContain("asserted");
   });
 
   it("validates modality, attribution, and support_span in fixed order with exact fields", () => {

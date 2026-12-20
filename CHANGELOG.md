@@ -38,6 +38,11 @@
   ledger's values.
   (REQ-110, REQ-114, REQ-134, REQ-060b, REQ-060i)
 
+- Report receipt optional `modality`, `attribution`, and `support_span`
+  validation now shares one helper that keeps the fixed field order, treats
+  blank values as absent, and uses error wording that no longer contradicts
+  blank-ignored behavior. (REQ-110)
+
 - Knowledge-base collection scoping is unified: `collection: "*"` searches all
   collections while keeping any `source_type` filter, a report-filtered search
   without a collection defaults to `reports`, ordinary `search_web` recall,
