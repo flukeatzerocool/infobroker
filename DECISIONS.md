@@ -962,6 +962,12 @@ next live-query measurement is the gate before anyone enables it. Reversal: set
 `search.rerank.enabled` to `false`, or revert the commit; no stored state,
 schema, or migration is involved.
 
+Fixture re-record note (2026-12-20): Increment 5 of the Jensen session
+remediation re-runs `npm run benchmark-rerank` and `npm run benchmark-answers`
+to record the current fixture benchmark results alongside the advisory
+relevance band. This re-records fixture benchmarks and does not satisfy
+D-154's live-query gate; `search.rerank.enabled` remains `false`.
+
 ### D-153: Abstracts Stay, With Attribution (2026.12.02)
 
 Scholarly results keep returning `abstract` by default. The field is optional

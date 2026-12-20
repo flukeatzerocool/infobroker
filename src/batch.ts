@@ -3,6 +3,7 @@ import { canonicalAttemptSequence } from "./diagnostic-contract.js";
 import { matchQuality, type MatchQuality } from "./rerank.js";
 import { canonicalUrl } from "./source-family.js";
 import type { ResearchGroup } from "./research.js";
+import type { SearchRelevance } from "./search-relevance.js";
 import type { AttemptEntry, NoResultsReason, SearchResult } from "./types.js";
 export const MAX_BATCH_INPUTS = 5;
 
@@ -214,6 +215,8 @@ export interface PerInputMeta {
   task_type?: string;
   /** Per-query resolved knowledge-base collection. */
   collection?: string;
+  /** REQ-141: per-query relevance band summary. */
+  relevance?: SearchRelevance;
   /** Per-query knowledge-base recall state. */
   kb_recall?: string;
   /** Per-query knowledge-base result count. */
@@ -287,6 +290,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
         : undefined;
       const envTaskType = env.meta?.["task_type"];
       const envCollection = env.meta?.["collection"];
+      const envRelevance = env.meta?.["relevance"];
       const envKbRecall = env.meta?.["kb_recall"];
       const envKbResults = env.meta?.["kb_results"];
       const envKbDuplicates = env.meta?.["kb_duplicates"];
@@ -307,6 +311,9 @@ export function mergeItems(items: BatchItem[]): Envelope {
           : {}),
         ...(typeof envTaskType === "string" ? { task_type: envTaskType } : {}),
         ...(typeof envCollection === "string" ? { collection: envCollection } : {}),
+        ...(typeof envRelevance === "object" && envRelevance !== null && !Array.isArray(envRelevance)
+          ? { relevance: envRelevance as SearchRelevance }
+          : {}),
         ...(typeof envKbRecall === "string" ? { kb_recall: envKbRecall } : {}),
         ...(typeof envKbResults === "number" && Number.isFinite(envKbResults) ? { kb_results: envKbResults } : {}),
         ...(typeof envKbDuplicates === "number" && Number.isFinite(envKbDuplicates)
@@ -424,6 +431,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
   };
   const sharedTaskType = uniformValue("task_type");
   const sharedCollection = uniformValue("collection");
+  const sharedRelevance = uniformValue("relevance");
   const sharedKbRecall = uniformValue("kb_recall");
   const sharedKbResults = uniformValue("kb_results");
   const sharedKbDuplicates = uniformValue("kb_duplicates");
@@ -456,6 +464,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
       ...(topNoResultsReason ? { no_results_reason: topNoResultsReason } : {}),
       ...(sharedTaskType !== undefined ? { task_type: sharedTaskType } : {}),
       ...(sharedCollection !== undefined ? { collection: sharedCollection } : {}),
+      ...(sharedRelevance !== undefined ? { relevance: sharedRelevance } : {}),
       ...(sharedKbRecall !== undefined ? { kb_recall: sharedKbRecall } : {}),
       ...(sharedKbResults !== undefined ? { kb_results: sharedKbResults } : {}),
       ...(sharedKbDuplicates !== undefined ? { kb_duplicates: sharedKbDuplicates } : {}),

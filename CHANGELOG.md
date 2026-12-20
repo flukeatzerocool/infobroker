@@ -9,6 +9,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Successful `search_web` responses with non-empty top-level results now carry
+  an advisory `meta.relevance` band, coverage, and weak-result count without
+  dropping results or changing outbound calls; batch items report it
+  individually and lift it only when all agree. Fixture benchmark results were
+  re-recorded while reranking stays off by default. (REQ-141)
+
 - Report receipts preserve optional per-claim `modality`, `attribution`, and
   `support_span` fields (omitting absent keys so existing manifests keep
   identical digests), and report ingest and `verify_report` now return the

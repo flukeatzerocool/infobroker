@@ -65,6 +65,7 @@ import { applyDomainPolicy, matchesPolicy, type DomainPolicy } from "./source-qu
 import { isCancellation } from "./fetch-fallback.js";
 import { fetchPageContent, detectPageDate, renderersForUrl } from "./fetch-handler.js";
 import { buildNoResultsMeta } from "./diagnostic-contract.js";
+import { searchRelevance } from "./search-relevance.js";
 
 // Server-side content-type classification by URL pattern. Providers cannot all
 // honor a content_type filter natively, so Infobroker applies it as a
@@ -368,10 +369,15 @@ export async function doWebSearch(
     const languageUnsupported = languageUnsupportedProviders(args.languageChain ?? [], args.slug, language);
     const includeAttempts =
       args.slug !== primarySlug || attemptTrail.some((entry) => entry.outcome !== "ok");
+    const relevance =
+      !suggest && !expand && !research && args.results.length > 0
+        ? searchRelevance(String(query), args.results)
+        : undefined;
     const meta: Record<string, unknown> = {
       query_time_ms: args.elapsed,
       fallback_used: args.fallbackUsed ?? args.slug !== primarySlug,
       collection: kbCollection,
+      ...(relevance ? { relevance } : {}),
       direction: args.directionBlock,
       processing,
       effort: effortMeta(resolvedEffort),
