@@ -6,6 +6,7 @@ import {
   classifyTaskType,
   resolveTaskType,
   isSearchableTaskType,
+  isExplicitAuthorYearCitation,
   TASK_TYPE_KEYWORDS,
   SEARCHABLE_TASK_TYPES,
   MIN_SIGNAL_SCORE,
@@ -30,16 +31,84 @@ describe("classifyTaskType (REQ-020a)", () => {
     expect(classifyTaskType("gold standard history")).toBe("general_web"); // "old" in gold
   });
 
-  // REQ-020a scholarly-signals: DOI, author–year, and cited work.
+  // REQ-020a scholarly-signals: DOI, explicit author–year citation, and cited work.
   it("recognises scholarly signals", () => {
     expect(classifyTaskType("10.1038/nature12373")).toBe("academic");
-    expect(classifyTaskType("Smith 2020 attention mechanisms")).toBe("academic");
     expect(classifyTaskType("Smith et al. 2020 attention mechanisms")).toBe("academic");
-    expect(classifyTaskType("Van der Berg 2020 citation networks")).toBe("academic");
+    expect(classifyTaskType("Smith (2020) paper on attention mechanisms")).toBe("academic");
+    expect(classifyTaskType("Smith, 2020 paper on attention mechanisms")).toBe("academic");
     expect(classifyTaskType("as Smith 2020 shows")).toBe("academic");
+    expect(classifyTaskType("Van der Berg (2020) paper on citation networks")).toBe("academic");
     expect(classifyTaskType("peer-reviewed studies on sleep deprivation")).toBe("academic");
     expect(classifyTaskType('Sharon Mazer "Donald Trump Shoots the Match" TDR Drama Review')).toBe("academic");
     expect(classifyTaskType('Abraham Riesman "Trump Is a Pro Wrestler"')).toBe("academic");
+  });
+
+  // REQ-020a explicit-author-year: the pure grammar branches accept only
+  // citation context, never a bare entity-year or month-year pair.
+  it("matches explicit author year citation context only", () => {
+    for (const query of [
+      "Smith et al. 2020 attention mechanisms",
+      "Smith (2020) paper on attention mechanisms",
+      "Smith, 2020 paper on attention mechanisms",
+      "as Smith 2020 shows",
+      "by Smith 2020",
+      "according to Smith 2020",
+      "Van der Berg (2020) paper on citation networks",
+      "Smith 2020 paper on attention mechanisms",
+      "Smith 2020 study of attention",
+    ]) {
+      expect(isExplicitAuthorYearCitation(query), query).toBe(true);
+    }
+    for (const query of [
+      "November 2026",
+      "Nvidia 2026",
+      "Taiwan 2025",
+      "in Taiwan 2025",
+      "Nvidia, 2024",
+      "Smith 2020 attention mechanisms",
+      "Mazer 1997",
+      "Taylor Swift 2024 tour",
+      "Jensen Huang stepped down Nvidia 2026",
+      "Jensen Huang reinstated Nvidia board November 2026",
+      "Jensen Huang night market Taiwan 2026 food stalls",
+      "Jensen Huang resigns November 2026 timeline",
+      "Jensen Huang leather jacket blue cotton CBS interview November 2026",
+      "Nvidia board reinstatement Huang conditions governance November 2026",
+      "Jensen Huang would not build Nvidia again knowing the cost April 2026 How I Built This",
+      "why Nvidia board reinstated Jensen Huang strategic dependence irreplaceable November 2026",
+    ]) {
+      expect(isExplicitAuthorYearCitation(query), query).toBe(false);
+    }
+  });
+
+  // REQ-020a session-banner-queries: the eight review queries plus entity-year
+  // and month-year controls stay on the general_web chain.
+  it("keeps session banner queries and entity year controls off academic", () => {
+    for (const query of [
+      "Jensen Huang stepped down Nvidia 2026",
+      "Jensen Huang reinstated Nvidia board November 2026",
+      "Jensen Huang night market Taiwan 2026 food stalls",
+      "Jensen Huang resigns November 2026 timeline",
+      "Jensen Huang leather jacket blue cotton CBS interview November 2026",
+      "Nvidia board reinstatement Huang conditions governance November 2026",
+      "Jensen Huang would not build Nvidia again knowing the cost April 2026 How I Built This",
+      "why Nvidia board reinstated Jensen Huang strategic dependence irreplaceable November 2026",
+      "November 2026",
+      "Nvidia 2026",
+      "Taiwan 2026",
+      "April 2026",
+      "Nvidia 2024",
+      "Tesla 2024",
+      "Taiwan 2025",
+      "Taylor Swift 2024 tour",
+      "in Taiwan 2025",
+      "Nvidia, 2024",
+      "Smith 2020 attention mechanisms",
+      "Mazer 1997",
+    ]) {
+      expect(classifyTaskType(query, () => []), query).toBe("general_web");
+    }
   });
 
   it("does not treat a bare quoted phrase as a cited work", () => {
@@ -281,11 +350,17 @@ describe("routing regressions (CR-3, CR-15)", () => {
     });
   }
 
-  // Author–year: a literal signal fires, so the exact route is stable.
-  it("keeps a capitalized author–year citation on the academic chain", () => {
-    expect(classifyTaskType("Smith 2020 attention mechanisms")).toBe("academic");
+  // Author–year: only explicit citation context fires; bare surname-year pairs
+  // stay on the general_web chain.
+  it("keeps an explicit author–year citation on the academic chain", () => {
     expect(classifyTaskType("Smith et al. 2020 attention mechanisms")).toBe("academic");
-    expect(classifyTaskType("Mazer 1997")).toBe("academic");
+    expect(classifyTaskType("Smith (2020) paper on attention mechanisms")).toBe("academic");
+    expect(classifyTaskType("as Smith 2020 shows")).toBe("academic");
+  });
+
+  it("keeps a bare surname year off the academic chain", () => {
+    expect(classifyTaskType("Mazer 1997", () => [])).toBe("general_web");
+    expect(classifyTaskType("Smith 2020 attention mechanisms", () => [])).toBe("general_web");
   });
 
   // Title-plus-year with a measurable attribute: the attribute outweighs the

@@ -9,6 +9,11 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Search now treats an author-year surname pair as an academic citation only
+  with explicit citation context (a scholarly cue token or a by/as/
+  according-to lead-in) or the et-al form, so entity-year, month-year, and
+  session-banner queries stay on `general_web`. (REQ-020a)
+
 - Documented configuration override, path resolution, migration preview,
   backup cleanup, deprecation window, and compatibility-gate guidance in
   `docs/upgrade.md` and the README, and removed the shipped roadmap item.

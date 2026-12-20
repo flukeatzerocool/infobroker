@@ -271,19 +271,98 @@ export const MIN_SIGNAL_SCORE = 2;
 // biography query). Narrow chains need a literal signal (REQ-020a).
 const NARROW_CHAINS = new Set<string>(["location", "structured_fact", "financial", "definition", "code", "academic", "books", "clinical_trials", "quotations", "primary_text"]);
 
-// A DOI (10.NNNN/suffix), an author–year citation ("Smith 2020",
-// "Smith et al., 2020"), or a cited work title ("Mazer "Donald Trump Shoots
+// A DOI (10.NNNN/suffix) or a cited work title ("Mazer "Donald Trump Shoots
 // the Match"" — a capitalized name followed by a >=3-word quoted title).
 const DOI_RE = /\b10\.\d{4,9}\/\S+/;
-// The author–year form requires a real surname: one capitalized proper-noun
-// token immediately before the year, with no capitalized word before it. A
-// lowercase word ("election results 2024") or a multi-word title ("The Great
-// Gatsby 1925") is not an author, so it must not select the academic chain.
-// Deliberately case-sensitive: `i` would make `\p{Lu}` match lowercase and
-// silently restore the false positive.
-const AUTHOR_YEAR_RE =
-  /(?<![\p{L}\p{N}])(?<!\p{Lu}[\p{L}'’-]*\s)\p{Lu}[\p{L}'’-]+\s+(?:et\s+al\.?,?\s+)?(?:19|20)\d{2}\b/u;
 const CITED_WORK_RE = /\b[A-Z][a-z'’-]+\s+["“]([^"”]{12,})["”]/;
+
+// Explicit author-year citation grammar (REQ-020a). A surname is one
+// capitalized ASCII token, optionally expanded to a particle chain such as
+// "Van der Berg". Month and weekday names are never surnames.
+const NAME_TOKEN = "[A-Z][A-Za-z'’-]+";
+const NAME_PARTICLE = "(?:van|von|de|der|del|di|da|la|le|bin|al)";
+const NAME_PATTERN = `${NAME_TOKEN}(?:(?:\\s+${NAME_PARTICLE})+\\s+${NAME_TOKEN})*`;
+const YEAR_PATTERN = "(?:19|20)\\d{2}";
+const ET_AL_CITATION_RE = new RegExp(
+  `(?<![A-Za-z0-9])(${NAME_PATTERN})\\s+et\\s+al\\.?,?\\s+(${YEAR_PATTERN})\\b`,
+  "u",
+);
+const PAREN_CITATION_RE = new RegExp(
+  `(?<![A-Za-z0-9])(${NAME_PATTERN})\\s*\\(\\s*(${YEAR_PATTERN})\\s*\\)`,
+  "u",
+);
+const COMMA_CITATION_RE = new RegExp(
+  `(?<![A-Za-z0-9])(${NAME_PATTERN})\\s*,\\s*(${YEAR_PATTERN})\\b`,
+  "u",
+);
+const SPACE_CITATION_RE = new RegExp(
+  `(?<![A-Za-z0-9])(${NAME_PATTERN})\\s+(${YEAR_PATTERN})\\b`,
+  "u",
+);
+const MONTH_DAY_TOKENS = new Set([
+  "january", "february", "march", "april", "may", "june", "july", "august",
+  "september", "october", "november", "december",
+  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+  "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+  "mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun",
+]);
+const SCHOLARLY_CUE_TOKENS = new Set([
+  "paper", "study", "journal", "arxiv", "doi", "preprint", "thesis", "citation", "review",
+]);
+const SCHOLARLY_CUE_RE =
+  /(?<![A-Za-z0-9])(?:paper|study|journal|arxiv|doi|preprint|thesis|citation|review)(?![A-Za-z0-9])/i;
+const LEAD_IN_RE = /(?:(?<![A-Za-z0-9])by|(?<![A-Za-z0-9])as|(?<![A-Za-z0-9])according\s+to)\s*$/i;
+
+function isMonthOrDayName(name: string): boolean {
+  return name
+    .split(/\s+/)
+    .some((token) => MONTH_DAY_TOKENS.has(token.toLowerCase()));
+}
+
+function hasLeadInBefore(query: string, nameStart: number): boolean {
+  return LEAD_IN_RE.test(query.slice(0, nameStart));
+}
+
+function hasOtherCapitalizedTokenBeforeYear(
+  query: string,
+  nameStart: number,
+  nameEnd: number,
+  yearStart: number,
+): boolean {
+  const prefix = query.slice(0, nameStart);
+  const leadMatch = prefix.match(LEAD_IN_RE);
+  const beforeName = leadMatch ? prefix.slice(0, prefix.length - leadMatch[0].length) : prefix;
+  const remainder = `${beforeName} ${query.slice(nameEnd, yearStart)}`;
+  for (const match of remainder.matchAll(/[A-Z][A-Za-z'’-]+/g)) {
+    if (!SCHOLARLY_CUE_TOKENS.has(match[0].toLowerCase())) return true;
+  }
+  return false;
+}
+
+export function isExplicitAuthorYearCitation(query: string): boolean {
+  // Et al. form: Name et al. YYYY always carries citation context.
+  for (const match of query.matchAll(new RegExp(ET_AL_CITATION_RE.source, "gu"))) {
+    const name = match[1] ?? "";
+    if (!isMonthOrDayName(name)) return true;
+  }
+
+  // Name YYYY, Name (YYYY), and Name, YYYY require an explicit scholarly cue
+  // token or a citation lead-in, and no other capitalized token before the year.
+  for (const pattern of [PAREN_CITATION_RE, COMMA_CITATION_RE, SPACE_CITATION_RE]) {
+    for (const match of query.matchAll(new RegExp(pattern.source, "gu"))) {
+      const name = match[1] ?? "";
+      if (isMonthOrDayName(name)) continue;
+      const nameStart = match.index ?? 0;
+      const nameEnd = nameStart + name.length;
+      const year = match[2] ?? "";
+      const yearStart = nameStart + match[0].indexOf(year, name.length);
+      const hasContext = SCHOLARLY_CUE_RE.test(query) || hasLeadInBefore(query, nameStart);
+      if (!hasContext) continue;
+      if (!hasOtherCapitalizedTokenBeforeYear(query, nameStart, nameEnd, yearStart)) return true;
+    }
+  }
+  return false;
+}
 const SCHOLARLY_WEIGHT = 3;
 // An NCT accession is a structured registry identifier: like a DOI, it is
 // decisive on its own for the trial chain.
@@ -338,7 +417,7 @@ function scoreType(type: SearchableTaskType, lower: string, raw: string): TypeSc
   // Structured scholarly evidence is decisive on its own and strengthens an
   // existing keyword hit. The author–year signal reads the raw query because
   // the surname's capitalization is part of the evidence; the DOI is folded.
-  if (type === "academic" && (DOI_RE.test(lower) || AUTHOR_YEAR_RE.test(raw) || citedWorkMatches(raw))) {
+  if (type === "academic" && (DOI_RE.test(lower) || isExplicitAuthorYearCitation(raw) || citedWorkMatches(raw))) {
     score += SCHOLARLY_WEIGHT;
     maxWeight = Math.max(maxWeight, SCHOLARLY_WEIGHT);
   }
