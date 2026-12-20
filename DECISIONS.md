@@ -2,6 +2,20 @@
 
 ## Active Decisions
 
+### D-206: Keep Nested Unknown Keys Reporting-Only (REQ-143; 2026-12-17)
+
+Nested unknown configuration keys under static sections are reported as drift
+with full dot paths and remain reporting-only by operator decision; the server
+ignores and preserves them rather than rejecting the user layer, and never
+rewrites the file. No `config_version` bump or future enforcement is scheduled.
+The rejected alternative was rejecting the file at a future format version,
+which would have left misspelled settings stuck in a layer that no longer
+loads. The `config_key_unrecognized` notice keeps its shared `action_required`
+severity and wording that says keys are retained and ignored without rejecting
+the configuration. REQ-143, the §9.2 scenario, `docs/upgrade.md`, and the
+changelog state reporting-only as settled, and the deferred nested-enforcement
+item is removed from `ROADMAP.md`.
+
 ### D-205: Document the Configuration Upgrade and Deprecation Window (REQ-054, REQ-105, REQ-143, REQ-144, REQ-148; 2026-12-17)
 
 Operator guidance now lives in `docs/upgrade.md` and the README Operational
@@ -12,7 +26,7 @@ Deprecation follows a three-release window (announce N, report through N+1,
 remove at a `config_version` bump in N+2 or later) and default-changing
 releases carry the REQ-cited CHANGELOG note template. The shipped
 Configuration upgrade hardening roadmap item is removed; the deferred
-nested-key enforcement item remains with its trigger.
+nested-key enforcement item is retired by D-206 (reporting-only is settled).
 
 ### D-204: Keep Backups Manual and Report a Read-Only Inventory (REQ-148; 2026-12-17)
 
@@ -76,8 +90,9 @@ paths are filtered out before nested detection so each reports once through its
 own category. The generated schema describes the partial user-layer file with
 closed static objects, omits required arrays, and documents cross-field rules
 enforced at runtime; `check-config-schema` fails when the committed artifact
-drifts from the tables. Enforcement remains reporting-only and is deferred to a
-future `config_version` bump with advance notice, recorded on `ROADMAP.md`.
+drifts from the tables. Nested unknown-key reporting is settled as
+reporting-only by D-206: keys are reported without rejection or rewrite, and no
+enforcement bump is scheduled.
 
 ### D-199: Report Effective Override Provenance with Redaction and Bounds (REQ-142a; 2026-12-17)
 

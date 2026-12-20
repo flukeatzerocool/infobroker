@@ -1764,7 +1764,8 @@ describe("upgrade regression fixtures (REQ-143, REQ-043)", () => {
     process.env["INFOBROKER_CONFIG_LOCAL"] = join(dir, "config.local.json");
     vi.resetModules();
     const mod = await import("./config.js");
-    mod.loadConfig();
+    const cfg = mod.loadConfig();
+    expect(cfg.output.max_chars).toBe(50000);
     expect(mod.getUserConfigDrift()?.nestedUnrecognized).toEqual(["output.max_chars_typo"]);
     expect(readFileSync(join(dir, "config.local.json"), "utf-8")).toBe(layer);
   });

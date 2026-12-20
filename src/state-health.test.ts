@@ -126,9 +126,13 @@ describe("state health with a stale user layer (REQ-111)", () => {
     const config = await import("./config.js");
     config.loadConfig();
     const health = await import("./state-health.js");
-    const codes = health.collectNotices().map((n) => n.code);
+    const notices = health.collectNotices();
+    const codes = notices.map((n) => n.code);
     expect(codes).toContain("config_migration_pending");
     expect(codes).toContain("config_key_unrecognized");
+    const unrecognized = notices.find((n) => n.code === "config_key_unrecognized");
+    expect(unrecognized?.remediation).toContain("without rejecting the configuration");
+    expect(unrecognized?.remediation).not.toMatch(/deferred|future config_version/);
   });
 
   it("reports an obsolete kb.store_backend option", async () => {
@@ -160,6 +164,8 @@ describe("state health with a stale user layer (REQ-111)", () => {
     const health = await import("./state-health.js");
     const notice = health.collectNotices().find((n) => n.code === "config_key_unrecognized");
     expect(notice?.message).toContain("output.max_chars_typo");
+    expect(notice?.remediation).toContain("without rejecting the configuration");
+    expect(notice?.remediation).not.toMatch(/deferred|future config_version/);
   });
 
   it("surfaces a degraded startup through state health", async () => {

@@ -41,8 +41,8 @@
 
 - Added static nested configuration drift reporting with full dot paths and a
   generated `config.schema.json` artifact checked by a new `check-config-schema`
-  gate; enforcement of nested unknown keys is deferred to a future schema
-  version. (REQ-143)
+  gate; nested unknown keys remain reporting-only by operator decision, and
+  the deferred nested-enforcement roadmap item is removed. (REQ-143)
 
 - Added effective configuration provenance and array-replacement notices with
   redaction, home/repo path scrubbing, a 50-entry exposed bound, and bounded

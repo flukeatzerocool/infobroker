@@ -119,7 +119,7 @@ function collect(bound: number): ToolNotice[] {
         severity: "action_required",
         message: `Unrecognized user config key(s): ${summarize(paths, 5)}.`,
         remediation:
-          "Remove or correct these keys in config.local.json; they are retained but ignored, and enforcement of nested unknown keys is deferred to a future config_version.",
+          "Remove or correct these keys in config.local.json; they are retained and ignored without rejecting the configuration.",
       });
     }
   }

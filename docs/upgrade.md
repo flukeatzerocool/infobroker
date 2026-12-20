@@ -117,10 +117,9 @@ objects are closed so a misspelled nested setting is reported as
 configuration drift in state health without rewriting the user layer; dynamic
 maps (provider slugs, dispatch task types, field mappings, authority weights
 and overrides, pattern categories, and freshness tiers) remain open. Nested
-unknown-key enforcement is deferred: a nested unknown key is announced in
-release N, reported through release N+1, and removal is allowed only at a
-`config_version` bump in release N+2 or later while migration retains unknown
-entries (REQ-105, REQ-143).
+unknown keys are reported as drift and are not rejected or rewritten;
+migration retains them, and reporting-only is the settled policy with no
+`config_version` bump scheduled (REQ-105, REQ-143).
 
 ## Configuration paths
 

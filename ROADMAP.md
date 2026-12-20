@@ -14,13 +14,6 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
-## Nested configuration key enforcement
-
-- Report nested unknown keys as configuration drift without rewriting the layer; enforcement is deferred to a future `config_version` bump with at least one release of advance notice.
-- Announce in release N, report through release N+1, and allow removal only at a `config_version` bump in release N+2 or later while migration retains unknown entries (REQ-105, REQ-143).
-
-**Trigger:** a future `config_version` bump with operator-reviewed enforcement evidence, or an operator decision to keep reporting-only behavior.
-
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`
