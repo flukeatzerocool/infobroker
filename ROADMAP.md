@@ -14,6 +14,13 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
+## Review follow-up remediation
+
+- Execute the accepted seven-increment plan at `plans/2026-12-20-review-remediation/plan.md` to fix archive fallback wiring and embedded HTML boilerplate, map receipt verdicts and confidence to the claim ledger, make knowledge-base lock status truthful, harden request-path tests and baseline fixtures, normalize collection scope at the tool boundary, share receipt field validation, and record the four test-and-contract habits.
+- Land the increments as local commits with targeted tests, typecheck, spec validation, and the named documentation gates per increment; finish with a green full `npm run check`, a `LOOP PAUSED` AAR, and no push.
+
+**Trigger:** the review follow-up plan lands as local commits, `npm run check` passes, and the increment AAR ends `LOOP PAUSED`; remove this section when it ships.
+
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`
