@@ -12,6 +12,7 @@ import { configureAllProviders } from "./rate-limiter.js";
 import { loadQuotaState } from "./quota.js";
 import { resolveProvider } from "./providers/index.js";
 import { initKb, flushKbWrites, getKbLockError, stopKbMaintenance } from "./kb.js";
+import { collectNotices } from "./state-health.js";
 import { audit } from "./audit-log.js";
 import { configureUpdateCheck } from "./update-check.js";
 
@@ -138,18 +139,29 @@ async function main(server: McpServer): Promise<void> {
   if (kbConfig) {
     initKb(kbConfig);
     const lock = getKbLockError();
-    if (lock) {
-      console.error("[infobroker] Knowledge base locked: " + lock.message);
-      audit("kb_store_locked", lock.message);
-    } else {
-      console.error("[infobroker] Knowledge base initialized");
-    }
+    if (lock) audit("kb_store_locked", lock.message);
   } else {
     console.error("[infobroker] Knowledge base not configured — KB tools disabled");
+  }
+  const notices = collectNotices();
+  for (const notice of notices) {
+    const remediation = notice.remediation ? ` (${notice.remediation})` : "";
+    console.error(`[infobroker] ${notice.code}: ${notice.message}${remediation}`);
+  }
+  if (kbConfig && !getKbLockError() && notices.length === 0) {
+    console.error("[infobroker] Knowledge base initialized");
   }
 }
 
 export function startServer(server: McpServer): void {
+  // The composition root builds the McpServer without the SDK options object;
+  // expose the same pre-handshake notices as MCP initialize instructions on
+  // the underlying protocol server before the transport connects.
+  const startupNotices = collectNotices();
+  if (startupNotices.length > 0) {
+    (server.server as unknown as { _instructions?: string })._instructions =
+      `Infobroker state needs attention: ${startupNotices.map((notice) => notice.message).join(" ")}`;
+  }
   main(server).catch((e) => {
     console.error("Infobroker failed to start:", e);
     process.exit(1);

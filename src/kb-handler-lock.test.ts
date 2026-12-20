@@ -3,6 +3,7 @@
 // @implements REQ-086 locked-encryption-reachable
 // @implements REQ-060h claims-locked-refusal
 // @implements REQ-085 store-unchanged-while-locked
+// @implements REQ-111 missing-key-lock
 // A locked store is refused at the `manage_kb` handler, not only inside the KB
 // module: `claims` and `stats` return an [ERROR] envelope while the `encryption`
 // action stays reachable and reports the state, the on-disk format, and the
@@ -132,7 +133,59 @@ function envWithoutKeys(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return env;
 }
 
-describe("manage_kb handler lock refusal (REQ-084, REQ-060h, REQ-086)", () => {
+interface InitializeResult {
+  instructions?: string;
+}
+
+describe("manage_kb handler lock refusal (REQ-084, REQ-060h, REQ-086, REQ-111)", () => {
+  test("pre-handshake instructions and post-handshake startup report a missing-key lock", async () => {
+    const iso = makeIsolatedConfig();
+    dirs.push(iso.root);
+    const configMissingKey = writeConfig(iso.root, storagePath, { enabled: true });
+    const env = { ...envWithoutKeys(iso.env), INFOBROKER_CONFIG: configMissingKey };
+    const server = await startMcpServer({
+      env,
+      clientName: "kb-handler-lock-handshake-test",
+      initialize: false,
+    });
+    try {
+      const reply = await server.call("initialize", {
+        protocolVersion: "2024-11-05",
+        capabilities: {},
+        clientInfo: { name: "kb-handler-lock-handshake-test", version: "1.0.0" },
+      });
+      expect(reply.error).toBeUndefined();
+      const instructions = ((reply.result as InitializeResult | undefined)?.instructions ?? "");
+      expect(instructions).toContain("Knowledge base encryption is enabled but no key is available");
+
+      server.notify("notifications/initialized");
+      let noticeCode: string | undefined;
+      let lastText = "";
+      const expectedStderr = "[infobroker] kb_store_locked: Knowledge base encryption is enabled but no key is available";
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const response = await server.call("tools/call", {
+          name: "infobroker_inspect_providers",
+          arguments: { action: "list" },
+        });
+        expect(response.error).toBeUndefined();
+        lastText = (response.result as ToolResult).content[0]?.text ?? "";
+        if (lastText.startsWith("[OK] ")) {
+          const body = JSON.parse(lastText.slice(5)) as {
+            notices?: Array<{ code: string; severity: string }>;
+          };
+          noticeCode = body.notices?.[0]?.code;
+        }
+        if (noticeCode === "kb_store_locked" && server.stderr().includes(expectedStderr)) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(lastText.startsWith("[OK] "), lastText.slice(0, 200)).toBe(true);
+      expect(noticeCode).toBe("kb_store_locked");
+      expect(server.stderr()).toContain(expectedStderr);
+    } finally {
+      await server.stop();
+    }
+  }, 60_000);
+
   test("a locked store refuses claims and stats while the encryption action stays reachable", async () => {
     const iso = makeIsolatedConfig();
     dirs.push(iso.root);

@@ -141,15 +141,24 @@ export function stopKbMaintenance(): void {
   }
   resetAutoIndexQueue();
 }
+type KbLockInfo = { code: string; message: string; remediation: string };
+type KbStoreFormatCode = "kb_store_newer_format" | "kb_store_unrecognized_format";
+type InternalKbLockError = KbLockInfo & { formatCode?: KbStoreFormatCode };
+
+function publicLock(lock: InternalKbLockError | null): KbLockInfo | null {
+  if (!lock) return null;
+  return { code: lock.code, message: lock.message, remediation: lock.remediation };
+}
+
 let resolvedKey: ResolvedKey | null = null;
-let lockError: { code: string; message: string; remediation: string } | null = null;
+let lockError: InternalKbLockError | null = null;
 
 export interface KbStoreStatus {
   state: "ready" | "locked" | "none" | "unknown";
   storage_format: "plaintext" | "encrypted" | "none" | "unknown";
   format_marker: number | null;
   supported_format: number;
-  lock: { code: string; message: string; remediation: string } | null;
+  lock: KbLockInfo | null;
 }
 
 let kbStoreStatus: KbStoreStatus = {
@@ -194,6 +203,31 @@ function safeResolveKeySource(keyFile?: string): { key: ResolvedKey | null; erro
   } catch (e) {
     return { key: null, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+// Resolve the KB encryption key with the configured precedence: the explicit
+// key file, then INFOBROKER_KB_KEY, then INFOBROKER_KB_PASSPHRASE. Shared by
+// startup initialization and the read-only pre-handshake status probe so the
+// two cannot disagree about key availability.
+function resolveKbKey(config: KbConfig): { key: ResolvedKey | null; error: string | null } {
+  const keyResult = config.encryption?.key_file
+    ? safeResolveKeySource(config.encryption.key_file)
+    : { key: null, error: null };
+  let secret = keyResult.key;
+  let error = keyResult.error;
+  if (!secret && config.encryption?.enabled) {
+    try {
+      const configuredKeyFile = config.encryption.key_file
+        ? resolveConfiguredPath("kb.encryption.key_file", config.encryption.key_file)
+        : undefined;
+      secret = resolveKeySource(configuredKeyFile);
+      error = null;
+    } catch (e) {
+      secret = null;
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  return { key: secret, error };
 }
 
 // REQ-083: the caller's save destination selects the stores. "disk" writes a
@@ -657,20 +691,8 @@ export function initKb(config: KbConfig, overrides: KbInitOverrides = {}): void 
   try {
     if (!existsSync(raw)) mkdirSync(raw, { recursive: true, mode: 0o700 });
 
-    const keyResult = config.encryption?.key_file
-      ? safeResolveKeySource(config.encryption.key_file)
-      : { key: null, error: null };
+    const keyResult = resolveKbKey(config);
     let secret = keyResult.key;
-    if (!secret && config.encryption?.enabled) {
-      try {
-        const configuredKeyFile = config.encryption.key_file
-          ? resolveConfiguredPath("kb.encryption.key_file", config.encryption.key_file)
-          : undefined;
-        secret = resolveKeySource(configuredKeyFile);
-      } catch {
-        secret = null;
-      }
-    }
     if (config.encryption?.enabled && !secret) {
       lockError = {
         code: "config_error",
@@ -736,6 +758,7 @@ export function initKb(config: KbConfig, overrides: KbInitOverrides = {}): void 
                 e.code === "kb_store_newer_format"
                   ? "Upgrade the server to a version that supports this store format; the store has not been modified."
                   : "Inspect the knowledge-base directory; the file is not a knowledge-base store written by this server, and it has not been modified.",
+              formatCode: e.code,
             };
           } else if (e instanceof KbStoreCorruptError) {
             // REQ-108: recovery was attempted and did not complete, or it is
@@ -828,7 +851,7 @@ export function isKbConfigured(): boolean {
 
 /** The lock state when the store could not be loaded (REQ-085), else null. */
 export function getKbLockError(): { code: string; message: string; remediation: string } | null {
-  return lockError;
+  return publicLock(lockError);
 }
 
 export function getKbStoreStatus(): KbStoreStatus {
@@ -906,6 +929,88 @@ function probeStoreStatus(path: string): KbStoreStatus {
   }
 }
 
+function deriveKbStoreStatus(
+  config: KbConfig,
+  probeStatus: KbStoreStatus,
+  keyResolution: { key: ResolvedKey | null; error: string | null },
+  initLockError: InternalKbLockError | null,
+  openedFormat?: "encrypted" | "plaintext" | "none",
+): KbStoreStatus {
+  const probeLock = probeStatus.lock;
+  const probeFormatCode: KbStoreFormatCode | null =
+    probeStatus.state === "locked" &&
+    (probeLock?.code === "kb_store_newer_format" || probeLock?.code === "kb_store_unrecognized_format")
+      ? (probeLock.code as KbStoreFormatCode)
+      : null;
+  if (probeFormatCode && probeLock) {
+    const useInit = initLockError?.formatCode === probeFormatCode;
+    return {
+      ...probeStatus,
+      state: "locked",
+      lock:
+        useInit && initLockError
+          ? { code: probeLock.code, message: initLockError.message, remediation: initLockError.remediation }
+          : { code: probeLock.code, message: probeLock.message, remediation: probeLock.remediation },
+    };
+  }
+  if (probeStatus.state === "locked") {
+    return {
+      ...probeStatus,
+      state: "locked",
+      lock: probeLock
+        ? { code: probeLock.code, message: probeLock.message, remediation: probeLock.remediation }
+        : {
+            code: CONFIG_ERROR_CODE,
+            message: "Knowledge base store is unavailable",
+            remediation: "Inspect the knowledge-base directory and its permissions, then reload.",
+          },
+    };
+  }
+  if (config.encryption?.enabled && !keyResolution.key) {
+    return {
+      ...probeStatus,
+      state: "locked",
+      lock: {
+        code: CONFIG_ERROR_CODE,
+        message: "Knowledge base encryption is enabled but no key is available",
+        remediation: "Set INFOBROKER_KB_KEY / INFOBROKER_KB_PASSPHRASE or kb.encryption.key_file, then reload.",
+      },
+    };
+  }
+  if (probeStatus.storage_format === "encrypted" && !keyResolution.key) {
+    return {
+      ...probeStatus,
+      state: "locked",
+      lock: {
+        code: CONFIG_ERROR_CODE,
+        message: "Knowledge base is encrypted but no key is available",
+        remediation:
+          "Provide the key and reload. If the key is lost, restore it from your backup; without the key the store is unrecoverable by design.",
+      },
+    };
+  }
+  if (initLockError) {
+    return {
+      ...probeStatus,
+      state: "locked",
+      lock: publicLock(initLockError),
+    };
+  }
+  if (openedFormat !== undefined) {
+    return {
+      ...probeStatus,
+      state: "ready",
+      storage_format: openedFormat,
+      format_marker: probeStatus.format_marker ?? SQLITE_FORMAT_VERSION,
+      lock: null,
+    };
+  }
+  return {
+    ...probeStatus,
+    lock: probeStatus.lock ? { ...probeStatus.lock } : null,
+  };
+}
+
 export function refreshKbStoreStatus(kb: KbConfig | undefined): void {
   if (!kb) {
     kbStoreStatus = {
@@ -915,45 +1020,37 @@ export function refreshKbStoreStatus(kb: KbConfig | undefined): void {
       supported_format: SQLITE_FORMAT_VERSION,
       lock: null,
     };
+    lastProbeFailureAudited = null;
     return;
   }
   try {
     const raw = resolveConfiguredPath("kb.storage_path", kb.storage_path);
     const probeStatus = probeStoreStatus(join(raw, LIVE_SQLITE_STORE));
-    let next = probeStatus;
-    if (lockError) {
-      const probeLock = probeStatus.lock;
-      const formatLock =
-        probeStatus.state === "locked" &&
-        (probeLock?.code === "kb_store_newer_format" || probeLock?.code === "kb_store_unrecognized_format")
-          ? { ...probeLock, message: lockError.message, remediation: lockError.remediation }
-          : null;
-      next = {
-        ...probeStatus,
-        state: "locked",
-        lock: formatLock ?? { ...lockError },
-      };
-    } else if (sqliteStore && raw === storagePath) {
-      next = {
-        ...probeStatus,
-        state: "ready",
-        storage_format: sqliteStore.format(),
-        format_marker: probeStatus.format_marker ?? SQLITE_FORMAT_VERSION,
-        lock: null,
-      };
-    }
-    kbStoreStatus = next;
+    const keyResolution = resolveKbKey(kb);
+    const openedFormat: "encrypted" | "plaintext" | "none" | undefined = sqliteStore && raw === storagePath ? sqliteStore.format() : undefined;
+    kbStoreStatus = deriveKbStoreStatus(kb, probeStatus, keyResolution, lockError, openedFormat);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (lastProbeFailureAudited !== message) {
       lastProbeFailureAudited = message;
       audit("kb_store_probe_failed", message);
     }
+    kbStoreStatus = {
+      state: "locked",
+      storage_format: "unknown",
+      format_marker: null,
+      supported_format: SQLITE_FORMAT_VERSION,
+      lock: {
+        code: CONFIG_ERROR_CODE,
+        message: `Knowledge base store probe failed: ${message}`,
+        remediation: "Check the knowledge base storage path and its permissions, then reload.",
+      },
+    };
   }
 }
 
 export function getKbEncryptionState(): "enabled" | "disabled" | "locked" {
-  if (lockError) return "locked";
+  if (lockError || kbStoreStatus.state === "locked") return "locked";
   if (sqliteStore) return sqliteStore.format() === "encrypted" ? "enabled" : "disabled";
   return "disabled";
 }

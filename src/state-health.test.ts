@@ -1,10 +1,14 @@
-// @implements REQ-111
+// @implements REQ-111 probe-failure missing-key-lock
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Config } from "./types.js";
 import { injectNotices } from "./state-health.js";
+import { getKbEncryptionState, getKbStoreStatus, refreshKbStoreStatus } from "./kb.js";
+
+const auditMock = vi.hoisted(() => ({ audit: vi.fn() }));
+vi.mock("./audit-log.js", () => auditMock);
 
 const BASE: Config = {
   config_version: 2,
@@ -167,6 +171,58 @@ describe("knowledge-base lock visibility (REQ-111)", () => {
     expect(state.kb.format_marker).toBe(99);
     expect(state.kb.supported_format).toBe(2);
     expect(state.kb.lock?.code).toBe("kb_store_newer_format");
+  });
+});
+
+describe("knowledge-base lock probe and pre-handshake status (REQ-111)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "ib-kb-probe-lock-"));
+    auditMock.audit.mockClear();
+    delete process.env["INFOBROKER_KB_KEY"];
+    delete process.env["INFOBROKER_KB_PASSPHRASE"];
+  });
+  afterEach(() => {
+    refreshKbStoreStatus(undefined);
+    auditMock.audit.mockClear();
+    rmSync(dir, { recursive: true, force: true });
+    delete process.env["INFOBROKER_CONFIG"];
+    delete process.env["INFOBROKER_CONFIG_LOCAL"];
+  });
+
+  it("reports a thrown probe/path error as locked/unknown with config_error and audits once per message", () => {
+    const kb = { ...BASE.kb!, storage_path: "bad\npath" };
+    refreshKbStoreStatus(kb);
+    const status = getKbStoreStatus();
+    expect(status.state).toBe("locked");
+    expect(status.storage_format).toBe("unknown");
+    expect(status.format_marker).toBeNull();
+    expect(status.supported_format).toBe(2);
+    expect(status.lock?.code).toBe("config_error");
+    expect(status.lock?.message).toContain("probe failed");
+    expect(status.lock?.remediation).toMatch(/storage path|permissions/i);
+
+    refreshKbStoreStatus(kb);
+    expect(getKbStoreStatus().state).toBe("locked");
+    const probeAudits = auditMock.audit.mock.calls.filter(([event]) => event === "kb_store_probe_failed");
+    expect(probeAudits).toHaveLength(1);
+  });
+
+  it("reports a pre-handshake missing-key lock and marks encryption locked before initKb", () => {
+    const kb = {
+      ...BASE.kb!,
+      storage_path: join(dir, "kb-missing-key"),
+      encryption: { enabled: true },
+    };
+    refreshKbStoreStatus(kb);
+    const status = getKbStoreStatus();
+    expect(status.state).toBe("locked");
+    expect(status.lock?.code).toBe("config_error");
+    expect(status.lock?.message).toBe("Knowledge base encryption is enabled but no key is available");
+    expect(status.lock?.remediation).toBe(
+      "Set INFOBROKER_KB_KEY / INFOBROKER_KB_PASSPHRASE or kb.encryption.key_file, then reload."
+    );
+    expect(getKbEncryptionState()).toBe("locked");
   });
 });
 

@@ -47,9 +47,13 @@
 
 - Knowledge-base store lock state is now reported in state health (storage
   format, marker, supported format, and lock) and as a prepended
-  `kb_store_locked` action-required notice on successful responses; locked
-  stores skip KB recall and cache reads with `unavailable` states, and startup
-  logs and audits the lock. (REQ-111, REQ-076a, REQ-020i, REQ-021g)
+  `kb_store_locked` action-required notice on successful responses; the
+  read-only pre-handshake probe detects newer-format, unrecognized, corrupt,
+  probe-failure, and missing-key locks, initialization instructions and startup
+  diagnostics carry the notices (remediation included), probe failures report
+  locked rather than a stale healthy snapshot, and locked stores skip KB recall
+  and cache reads with `unavailable` states. (REQ-111, REQ-076a, REQ-020i,
+  REQ-021g)
 
 - Search now treats an author-year surname pair as an academic citation only
   with explicit citation context (a scholarly cue token or a by/as/
