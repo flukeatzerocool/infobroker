@@ -9,6 +9,12 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- HTML extraction now strips navigation, header, footer, form, dialog, and
+  other boilerplate outside `<main>`/`<article>` while preserving every
+  descendant of those landmarks; the Internet Archive fallback is capped at one
+  dispatch attempt without retry and skipped while cooling down or
+  quota-exhausted. (REQ-021, REQ-021h)
+
 - Successful `search_web` responses with non-empty top-level results now carry
   an advisory `meta.relevance` band, coverage, and weak-result count without
   dropping results or changing outbound calls; batch items report it

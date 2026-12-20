@@ -829,9 +829,10 @@ export async function fetchPageContent(
   cleanHtml = false,
   onFailure?: (failure: FetchFailure) => void,
   onAttempt?: (entry: AttemptEntry) => void,
+  opts?: { maxAttempts?: number },
 ): Promise<{ slug: string; content: string; truncated: ReturnType<typeof maybeTruncate>; elapsed: number } | null> {
   return withGuardedTarget(url, allowPrivate, () =>
-    fetchPageContentInner(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure, onAttempt)
+    fetchPageContentInner(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure, onAttempt, opts)
   );
 }
 
@@ -843,11 +844,12 @@ async function fetchPageContentInner(
   cleanHtml = false,
   onFailure?: (failure: FetchFailure) => void,
   onAttempt?: (entry: AttemptEntry) => void,
+  opts?: { maxAttempts?: number },
 ): Promise<{ slug: string; content: string; truncated: ReturnType<typeof maybeTruncate>; elapsed: number } | null> {
   const sink = new AttemptSink();
   const record = (entry: AttemptEntry) => sink.record(entry);
   try {
-    return await runFetchAttempts(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure, record);
+    return await runFetchAttempts(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure, record, opts);
   } finally {
     for (const entry of sink.entries()) onAttempt?.(entry);
   }
@@ -861,6 +863,7 @@ async function runFetchAttempts(
   cleanHtml = false,
   onFailure?: (failure: FetchFailure) => void,
   record?: (entry: AttemptEntry) => void,
+  opts?: { maxAttempts?: number },
 ): Promise<{ slug: string; content: string; truncated: ReturnType<typeof maybeTruncate>; elapsed: number } | null> {
   const config = getConfig();
   const attempt = async (slug: string, signal?: AbortSignal) => {
@@ -913,8 +916,12 @@ async function runFetchAttempts(
         start = Date.now();
         return withTimeout(doCall(), timeoutMs, () => `Provider ${slug} timed out after ${timeoutMs}ms`);
       };
-      // REQ-032: retry backoff and count are configurable per provider.
-      const raw = await retryWithBackoff(timedCall, config.providers[slug]);
+      // REQ-032: retry backoff and count are configurable per provider; a
+      // bounded single attempt bypasses retry for archive fallback.
+      const raw =
+        opts?.maxAttempts === 1
+          ? await timedCall()
+          : await retryWithBackoff(timedCall, config.providers[slug]);
       // REQ-021: a call that lost the race while its body was being read is
       // discarded without spending quota or recording a serving attempt.
       if (signal?.aborted) {

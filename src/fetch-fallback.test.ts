@@ -9,11 +9,14 @@ import {
   resolveFetchFallback,
 } from "./fetch-fallback.js";
 import { HttpStatusError, UnsupportedProtocolError } from "./lib/url-guard.js";
-import { BotChallengeError } from "./retry.js";
+import { BotChallengeError, RetryableError } from "./retry.js";
 
-const { lookupDoi, openalexLookup } = vi.hoisted(() => ({
+const { lookupDoi, openalexLookup, inCooldownMock, checkQuotaMock, recordAttemptMock } = vi.hoisted(() => ({
   lookupDoi: vi.fn(),
   openalexLookup: vi.fn(),
+  inCooldownMock: vi.fn((_slug: string) => false),
+  checkQuotaMock: vi.fn((_slug: string, _limits?: unknown) => ({ exhausted: false })),
+  recordAttemptMock: vi.fn(),
 }));
 
 vi.mock("./providers/index.js", () => ({
@@ -23,7 +26,22 @@ vi.mock("./providers/index.js", () => ({
   },
 }));
 vi.mock("./rate-limiter.js", () => ({ throttle: async () => {} }));
-vi.mock("./cooldown.js", () => ({ inCooldown: () => false, cooldownRemainingMs: () => 0 }));
+vi.mock("./cooldown.js", () => ({ inCooldown: inCooldownMock, cooldownRemainingMs: () => 0 }));
+vi.mock("./quota.js", () => ({ checkQuota: checkQuotaMock }));
+vi.mock("./call-log.js", () => ({ recordAttempt: recordAttemptMock }));
+vi.mock("./config.js", () => ({
+  getConfig: () => ({
+    providers: { internet_archive: { rate_limit: { per_day: 100 } } },
+  }),
+}));
+
+beforeEach(() => {
+  inCooldownMock.mockReset();
+  inCooldownMock.mockReturnValue(false);
+  checkQuotaMock.mockReset();
+  checkQuotaMock.mockReturnValue({ exhausted: false });
+  recordAttemptMock.mockReset();
+});
 
 const fetched = (content: string, slug = "jina") => ({
   slug,
@@ -248,6 +266,50 @@ describe("fetch fallback order (REQ-021h)", () => {
     lookupDoi.mockResolvedValue(null);
     const result = await resolveFetchFallback("https://example.com/gone", async () => null);
     expect(result).toBeNull();
+  });
+
+  it("dispatches the archive fallback exactly once with maxAttempts 1", async () => {
+    const calls: Array<{ url: string; renderers: string[]; opts?: { maxAttempts?: number } }> = [];
+    const result = await resolveFetchFallback("https://example.com/gone", async (url, renderers, opts) => {
+      calls.push({ url, renderers, opts });
+      return null;
+    });
+    expect(result).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe("https://example.com/gone");
+    expect(calls[0]?.renderers).toEqual(["internet_archive"]);
+    expect(calls[0]?.opts).toEqual({ maxAttempts: 1 });
+  });
+
+  it("records a rate-limited archive attempt and returns null on a 429 RetryableError", async () => {
+    let calls = 0;
+    const result = await resolveFetchFallback("https://example.com/gone", async () => {
+      calls++;
+      throw new RetryableError("rate limited", 429);
+    });
+    expect(result).toBeNull();
+    expect(calls).toBe(1);
+    expect(recordAttemptMock).toHaveBeenCalledWith("internet_archive", "error", 0, "rate_limited");
+  });
+
+  it("skips the archive fallback while internet_archive is cooling down", async () => {
+    lookupDoi.mockResolvedValue(null);
+    inCooldownMock.mockImplementation((slug: string) => slug === "internet_archive");
+    const fetchContent = vi.fn(async () => null);
+    const result = await resolveFetchFallback("https://example.com/gone", fetchContent);
+    expect(result).toBeNull();
+    expect(fetchContent).not.toHaveBeenCalled();
+  });
+
+  it("skips the archive fallback when the internet_archive quota is exhausted", async () => {
+    lookupDoi.mockResolvedValue(null);
+    checkQuotaMock.mockImplementation((slug: string) =>
+      slug === "internet_archive" ? { exhausted: true } : { exhausted: false }
+    );
+    const fetchContent = vi.fn(async () => null);
+    const result = await resolveFetchFallback("https://example.com/gone", fetchContent);
+    expect(result).toBeNull();
+    expect(fetchContent).not.toHaveBeenCalled();
   });
 
   // @implements REQ-021 renderer-pin
