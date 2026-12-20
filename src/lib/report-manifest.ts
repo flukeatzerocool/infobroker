@@ -10,6 +10,8 @@
 //
 // Exit-code contract is owned by the CLI entry points, not this module.
 
+import type { ClaimRecord } from "../types.js";
+
 export type FindingLevel = "error" | "warning";
 
 export interface ReportFinding {
@@ -112,6 +114,50 @@ export const VERDICT_VALUES = [
   "Mixture",
   "Unverifiable",
 ] as const;
+
+/** Confidence-band bounds from `skills/infobroker/references/confidence.md`. */
+const HIGH_CONFIDENCE_MIN = 0.8;
+const MEDIUM_CONFIDENCE_MIN = 0.5;
+
+/**
+ * Map a report-standard verdict label to the claim ledger's verdict scale.
+ * `contested` intentionally covers contradicted and mixed report verdicts.
+ * Exact ledger labels are also accepted case-insensitively; any other value
+ * returns null and never matches a ledger record.
+ */
+export function mapReportVerdictToLedger(value: string): ClaimRecord["verdict"] | null {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "true" || normalized === "mostly true" || normalized === "confirmed") {
+    return "confirmed";
+  }
+  if (
+    normalized === "half true" ||
+    normalized === "false" ||
+    normalized === "mostly false" ||
+    normalized === "misleading" ||
+    normalized === "mixture" ||
+    normalized === "contested"
+  ) {
+    return "contested";
+  }
+  if (normalized === "unverifiable" || normalized === "unverified") {
+    return "unverified";
+  }
+  return null;
+}
+
+/**
+ * Test a report confidence label against the ledger's numeric confidence on
+ * the bundled bands: High is [0.80, 1.00], Medium is [0.50, 0.80), and Low is
+ * [0.00, 0.50). Non-finite, out-of-range, or unknown inputs never match.
+ */
+export function receiptConfidenceMatchesLedger(label: "High" | "Medium" | "Low", numeric: number): boolean {
+  if (!Number.isFinite(numeric) || numeric < 0 || numeric > 1) return false;
+  if (label === "High") return numeric >= HIGH_CONFIDENCE_MIN;
+  if (label === "Medium") return numeric >= MEDIUM_CONFIDENCE_MIN && numeric < HIGH_CONFIDENCE_MIN;
+  if (label === "Low") return numeric < MEDIUM_CONFIDENCE_MIN;
+  return false;
+}
 
 export const SHAPE_VALUES = [
   "Research & Write",

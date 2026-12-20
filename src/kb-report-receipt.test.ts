@@ -27,13 +27,19 @@ import {
   kbRecordClaims,
   kbFindClaimByText,
 } from "./kb.js";
-import { gradeReceipt } from "./kb-receipt.js";
+import { gradeReceipt, verificationSummary } from "./kb-receipt.js";
 import { buildReceiptManifest, canonicalJson, receiptDigest, normalizeReceiptInput, verifyReceipt, RECEIPT_LIMITS } from "./kb-receipt.js";
+import {
+  CONFIDENCE_VALUES,
+  VERDICT_VALUES,
+  mapReportVerdictToLedger,
+  receiptConfidenceMatchesLedger,
+} from "./lib/report-manifest.js";
 import { SqliteStore } from "./kb-sqlite.js";
 import { SNIPPET_SOURCE_TYPE } from "./kb-store.js";
 import { withServer } from "./lib/mcp-stdio.js";
 import { makeIsolatedConfig } from "./lib/test-isolation.js";
-import type { KbConfig, ReportReceiptInput } from "./types.js";
+import type { ClaimRecord, KbConfig, ReportReceiptClaim, ReportReceiptInput } from "./types.js";
 
 const REPORT_TITLE = "Receipt verification report";
 const REPORT_BODY =
@@ -1314,6 +1320,118 @@ describe("receipt claim context fields and digest compatibility (REQ-110, REQ-11
   });
 });
 
+// @implements REQ-134 verdict-mapping
+// @implements REQ-134 confidence-bands
+describe("receipt ledger vocabulary mapping (REQ-134)", () => {
+  function claimRecord(claim: string, verdict: ClaimRecord["verdict"], confidence: number): ClaimRecord {
+    return {
+      id: `claim-${claim}`,
+      claim_key: claim,
+      claim,
+      verdict,
+      confidence,
+      first_seen_at: "2026-10-01T10:00:00.000Z",
+      updated_at: "2026-10-01T10:00:00.000Z",
+      sources: [],
+    };
+  }
+
+  function receiptClaim(
+    claim: string,
+    fields: { verdict?: string; confidence?: "High" | "Medium" | "Low" } = {},
+  ): ReportReceiptClaim {
+    return {
+      claim,
+      ...(fields.verdict !== undefined ? { verdict: fields.verdict } : {}),
+      ...(fields.confidence !== undefined ? { confidence: fields.confidence } : {}),
+      sources: [],
+    };
+  }
+
+  it("maps every report verdict value to a ledger verdict", () => {
+    const expected: Record<(typeof VERDICT_VALUES)[number], ClaimRecord["verdict"]> = {
+      True: "confirmed",
+      "Mostly True": "confirmed",
+      "Half True": "contested",
+      "Mostly False": "contested",
+      False: "contested",
+      Misleading: "contested",
+      Mixture: "contested",
+      Unverifiable: "unverified",
+    };
+    for (const verdict of VERDICT_VALUES) {
+      expect(mapReportVerdictToLedger(verdict), verdict).toBe(expected[verdict]);
+    }
+    expect(mapReportVerdictToLedger("Confirmed")).toBe("confirmed");
+    expect(mapReportVerdictToLedger(" CONTESTED ")).toBe("contested");
+    expect(mapReportVerdictToLedger("unverified")).toBe("unverified");
+    expect(mapReportVerdictToLedger("Probably")).toBeNull();
+    expect(mapReportVerdictToLedger("")).toBeNull();
+  });
+
+  it("matches every confidence label across its band boundaries", () => {
+    const table: Array<{ label: (typeof CONFIDENCE_VALUES)[number]; value: number; expected: boolean }> = [
+      { label: "High", value: 1, expected: true },
+      { label: "High", value: 0.9, expected: true },
+      { label: "High", value: 0.8, expected: true },
+      { label: "High", value: 0.799999, expected: false },
+      { label: "High", value: 0.5, expected: false },
+      { label: "Medium", value: 0.8, expected: false },
+      { label: "Medium", value: 0.799999, expected: true },
+      { label: "Medium", value: 0.5, expected: true },
+      { label: "Medium", value: 0.499999, expected: false },
+      { label: "Low", value: 0.499999, expected: true },
+      { label: "Low", value: 0.5, expected: false },
+      { label: "Low", value: 0, expected: true },
+    ];
+    for (const label of CONFIDENCE_VALUES) {
+      expect(table.some((row) => row.label === label), label).toBe(true);
+    }
+    for (const row of table) {
+      expect(receiptConfidenceMatchesLedger(row.label, row.value), `${row.label} ${row.value}`).toBe(row.expected);
+    }
+    for (const label of CONFIDENCE_VALUES) {
+      for (const value of [1.01, -0.01, Number.NaN, Number.POSITIVE_INFINITY]) {
+        expect(receiptConfidenceMatchesLedger(label, value), `${label} ${value}`).toBe(false);
+      }
+    }
+    expect(
+      receiptConfidenceMatchesLedger("Unknown" as "High" | "Medium" | "Low", 0.9),
+    ).toBe(false);
+  });
+
+  it("counts mapped verdict and confidence matches and unknown or mismatched claims as unbacked", () => {
+    const ledger = new Map<string, ClaimRecord>([
+      ["matching claim", claimRecord("matching claim", "confirmed", 0.9)],
+      ["high band", claimRecord("high band", "confirmed", 0.8)],
+      ["medium band", claimRecord("medium band", "contested", 0.5)],
+      ["low band", claimRecord("low band", "unverified", 0.495)],
+      ["wrong verdict", claimRecord("wrong verdict", "confirmed", 0.9)],
+      ["wrong band", claimRecord("wrong band", "confirmed", 0.9)],
+      ["unknown verdict", claimRecord("unknown verdict", "confirmed", 0.9)],
+    ]);
+    const findClaim = (text: string): ClaimRecord | null => ledger.get(text) ?? null;
+    const summary = verificationSummary(
+      [
+        receiptClaim("matching claim", { verdict: "True", confidence: "High" }),
+        receiptClaim("high band", { verdict: "Mostly True", confidence: "High" }),
+        receiptClaim("medium band", { verdict: "Half True", confidence: "Medium" }),
+        receiptClaim("low band", { verdict: "Unverifiable", confidence: "Low" }),
+        receiptClaim("wrong verdict", { verdict: "False" }),
+        receiptClaim("wrong band", { confidence: "Low" }),
+        receiptClaim("unknown verdict", { verdict: "Probably" }),
+        receiptClaim("claim without ledger values"),
+      ],
+      findClaim,
+    );
+    expect(summary).toEqual({
+      verdict_claims: 7,
+      ledger_matches: 4,
+      unbacked_claims: 3,
+    });
+  });
+});
+
 describe("receipt verification summary and response meta (REQ-134)", () => {
   it("counts verdict-bearing claims, ledger matches, and unbacked claims", () => {
     const seeded = seedReport();
@@ -1349,8 +1467,8 @@ describe("receipt verification summary and response meta (REQ-134)", () => {
     expect(verified.result.grade).toEqual(stored.record.manifest.grade);
     expect(verified.result.verification).toEqual({
       verdict_claims: 3,
-      ledger_matches: 1,
-      unbacked_claims: 2,
+      ledger_matches: 2,
+      unbacked_claims: 1,
     });
   });
 

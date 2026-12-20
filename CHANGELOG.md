@@ -33,7 +33,9 @@
   `support_span` fields (omitting absent keys so existing manifests keep
   identical digests), and report ingest and `verify_report` now return the
   stored report grade plus a verification summary counting verdict-bearing
-  claims, ledger matches, and unbacked claims without gating ingest.
+  claims, ledger matches, and unbacked claims without gating ingest, where a
+  ledger match maps report verdict labels and confidence bands onto the claim
+  ledger's values.
   (REQ-110, REQ-114, REQ-134, REQ-060b, REQ-060i)
 
 - Knowledge-base collection scoping is unified: `collection: "*"` searches all

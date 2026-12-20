@@ -5,6 +5,10 @@
 // input validation, and the offline drift comparison used by the
 // `verify_report` action (REQ-060i). It never performs network I/O.
 import { createHash } from "node:crypto";
+import {
+  mapReportVerdictToLedger,
+  receiptConfidenceMatchesLedger,
+} from "./lib/report-manifest.js";
 import type {
   ClaimRecord,
   ReceiptVerificationSummary,
@@ -500,8 +504,9 @@ function round3(value: number): number {
 
 /**
  * REQ-134: count receipt claims that carry a verdict or confidence and how many
- * of those match the persisted claim ledger by normalized claim text plus exact
- * case-insensitive string equality of any supplied verdict/confidence.
+ * of those match the persisted claim ledger by normalized claim text plus
+ * agreement of every supplied verdict and confidence after mapping report
+ * verdict labels and confidence bands to claim-ledger values.
  */
 export function verificationSummary(
   claims: ReportReceiptClaim[],
@@ -516,13 +521,11 @@ export function verificationSummary(
     verdictClaims++;
     const ledger = findClaim(claim.claim);
     if (!ledger) continue;
-    const equalEnum = (left: unknown, right: unknown): boolean =>
-      left === right ||
-      (typeof left === "string" &&
-        typeof right === "string" &&
-        left.trim().toLowerCase() === right.trim().toLowerCase());
-    if (hasVerdict && !equalEnum(claim.verdict, ledger.verdict)) continue;
-    if (hasConfidence && !equalEnum(claim.confidence, ledger.confidence)) continue;
+    if (hasVerdict) {
+      const mapped = mapReportVerdictToLedger(claim.verdict!);
+      if (mapped === null || mapped !== ledger.verdict) continue;
+    }
+    if (hasConfidence && !receiptConfidenceMatchesLedger(claim.confidence!, ledger.confidence)) continue;
     ledgerMatches++;
   }
   return {

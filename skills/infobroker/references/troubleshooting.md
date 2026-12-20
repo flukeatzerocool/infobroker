@@ -83,9 +83,11 @@ Ingest returns `meta.grade` and `meta.verification` with `verdict_claims`,
 `state_reason`, `results[0].sources` and `results[0].report_sources` totals,
 `results[0].grade`, and `results[0].verification` rather than `digest_match`
 alone. Verdict-bearing receipt claims match the claim ledger only when the
-normalized claim text matches and any supplied verdict/confidence agrees
-case-insensitively; run a `verify_claims` batch before declaring receipt
-verdicts.
+normalized claim text matches and any supplied verdict and confidence agree
+after mapping report-standard verdict labels to the ledger verdict and
+confidence bands to its numeric scale (`skills/infobroker/references/confidence.md`:
+High ≥ 0.80, Medium 0.50–<0.80, Low < 0.50); run a `verify_claims` batch before
+declaring receipt verdicts.
 
 ## Facts come back stale
 
