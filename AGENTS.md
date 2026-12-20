@@ -163,6 +163,13 @@ exits 0).
   (`scripts/**/*.sh`, `debate-club/scripts/*.sh`, `.githooks/*`) and for
   removed CLI flags.
 
+## Test and Contract Discipline
+
+- **H1 — Test through the real boundary.** Every new response field or behavior gets at least one test through the real handler/stdio boundary (`withServer`, `doFetchPage`, or equivalent), not only a producer unit test.
+- **H2 — Share one vocabulary.** Values shared between modules use one shared vocabulary or mapping in a types or producer module, and are tested with realistic producer values.
+- **H3 — Keep fixtures additive.** Golden baselines and request fixtures assert required subsets and regenerate rather than forcing hand edits for additive metadata.
+- **H4 — Bind requirements to producers.** A requirement that defines cross-module equality or field semantics names the producer schemas it binds and gets a realistic-value test in the same commit.
+
 ## State Model
 
 - **Config**: `config.json` (shipped default) — provider config, dispatch tables, limits, hot-reloadable. The shipped default resolves relative to the installed package when `INFOBROKER_CONFIG` is unset. A user layer at `$XDG_CONFIG_HOME/infobroker/config.local.json` (or an existing sibling `config.local.json`, or `INFOBROKER_CONFIG_LOCAL`) is merged over the shipped default; user values take precedence and survive updates (REQ-010, REQ-042, REQ-043). `config.local.json` is git-ignored.

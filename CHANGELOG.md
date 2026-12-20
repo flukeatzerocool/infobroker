@@ -43,6 +43,10 @@
   blank values as absent, and uses error wording that no longer contradicts
   blank-ignored behavior. (REQ-110)
 
+- Added `AGENTS.md` test-and-contract discipline rules: coverage through the
+  real handler boundary, one shared vocabulary, additive fixture matching, and
+  requirements bound to producer schemas with realistic-value tests.
+
 - Knowledge-base collection scoping is unified: `collection: "*"` searches all
   collections while keeping any `source_type` filter, a report-filtered search
   without a collection defaults to `reports`, ordinary `search_web` recall,
