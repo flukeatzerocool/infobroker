@@ -13,6 +13,7 @@ import {
   flushKbWrites,
   kbRecordClaims,
   kbClaims,
+  kbFindClaimByText,
   kbSupportsClaims,
   kbStoreFormat,
   getKbLockError,
@@ -149,6 +150,16 @@ describe("claim ledger persistence (REQ-109)", () => {
     for (const edge of ledger.claims[0].sources) {
       expect(Date.parse(edge.retrieved_at)).not.toBeNaN();
     }
+  });
+
+  it("finds one claim by normalized text through kbFindClaimByText", () => {
+    const dir = tempDir("ibk-claims-find-");
+    initKb(baseConfig(dir));
+    kbRecordClaims([bundle()]);
+    const found = kbFindClaimByText("  The bridge is structurally sound after the 2026 inspection! ");
+    expect(found?.claim).toBe(CLAIM_TEXT);
+    expect(found?.verdict).toBe("confirmed");
+    expect(kbFindClaimByText("an absent claim about the bridge")).toBeNull();
   });
 
   it("reads a legacy clear retrieval time and scrubs it on the encryption transition", () => {

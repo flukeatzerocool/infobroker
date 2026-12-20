@@ -4,7 +4,7 @@
 // server computes at ingest; verification rehashes the cached report and its
 // cited sources without touching the network.
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
@@ -24,9 +24,11 @@ import {
   rekeyStoreTo,
   resolveReportIdentity,
   ingestDestinations,
+  kbRecordClaims,
+  kbFindClaimByText,
 } from "./kb.js";
 import { gradeReceipt } from "./kb-receipt.js";
-import { canonicalJson, receiptDigest, normalizeReceiptInput, verifyReceipt, RECEIPT_LIMITS } from "./kb-receipt.js";
+import { buildReceiptManifest, canonicalJson, receiptDigest, normalizeReceiptInput, verifyReceipt, RECEIPT_LIMITS } from "./kb-receipt.js";
 import { SqliteStore } from "./kb-sqlite.js";
 import { SNIPPET_SOURCE_TYPE } from "./kb-store.js";
 import { withServer } from "./lib/mcp-stdio.js";
@@ -1177,6 +1179,241 @@ describe("manage_kb receipt validation through the tool handler (REQ-002, REQ-11
       expect(second.body.error?.remediation).toBe(
         "Set receipt.report.revision to an integer greater than the stored revision 1"
       );
+    });
+  });
+});
+
+describe("receipt claim context fields and digest compatibility (REQ-110, REQ-114)", () => {
+  it("keeps the pre-edit manifest digest unchanged when optional context fields are absent", () => {
+    const manifest = buildReceiptManifest({
+      reportId: "report://legacy-fixture",
+      contentSha256: "a".repeat(64),
+      claims: [
+        {
+          claim: "legacy claim",
+          grade: "A",
+          verdict: "True",
+          confidence: "High",
+          sources: [
+            {
+              url: "https://example.com/src",
+              title: "Source",
+              retrieved_at: "2026-01-01T00:00:00.000Z",
+              snippet: "legacy snippet",
+            },
+          ],
+        },
+      ],
+      cachedDocument: () => null,
+      ingestAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(manifest.claims[0]!.sources[0]!.source_sha256).toBe(
+      "9d0ade6401b02d137e74784e0e09afb57c3cbf25214483be3d9669fa61c68ec6",
+    );
+    expect(manifest.digest_sha256).toBe("22175cd3129e948aa0ab06dd49eebfe3e2befc686404c56964cbcdb7261c5fc9");
+    expect(manifest.claims[0]).not.toHaveProperty("modality");
+    expect(manifest.claims[0]).not.toHaveProperty("attribution");
+    expect(manifest.claims[0]).not.toHaveProperty("support_span");
+  });
+
+  it("normalizes absent values and round-trips modality, attribution, and support_span", () => {
+    const absent = normalizeReceiptInput({
+      claims: [{ claim: "x", modality: null, attribution: "   ", support_span: "", sources: [] }],
+    });
+    expect(absent.ok).toBe(true);
+    if (!absent.ok) throw new Error("unreachable");
+    expect(absent.value.claims[0]).not.toHaveProperty("modality");
+    expect(absent.value.claims[0]).not.toHaveProperty("attribution");
+    expect(absent.value.claims[0]).not.toHaveProperty("support_span");
+
+    const seeded = seedReport();
+    const stored = kbPutReportReceipt(seeded.reportId, {
+      claims: [
+        {
+          claim: "the bridge inspection found the structure sound",
+          verdict: "True",
+          confidence: "High",
+          modality: "reported",
+          attribution: "  according to S1  ",
+          support_span: "  the bridge inspection found the structure sound  ",
+          sources: [
+            {
+              url: "https://example.com/bridge-inspection",
+              title: "Bridge inspection",
+              retrieved_at: "2026-10-01T10:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    });
+    expect(stored.ok).toBe(true);
+    if (!stored.ok) throw new Error("unreachable");
+    const claim = stored.record.manifest.claims[0]!;
+    expect(claim.modality).toBe("reported");
+    expect(claim.attribution).toBe("according to S1");
+    expect(claim.support_span).toBe("the bridge inspection found the structure sound");
+    const reread = kbGetReportReceipt(seeded.reportId)!.manifest.claims[0]!;
+    expect(reread.modality).toBe("reported");
+    expect(reread.attribution).toBe("according to S1");
+    expect(reread.support_span).toBe("the bridge inspection found the structure sound");
+  });
+
+  it("validates modality, attribution, and support_span in fixed order with exact fields", () => {
+    const badModality = normalizeReceiptInput({
+      claims: [
+        {
+          claim: "x",
+          modality: "rumoured",
+          attribution: "a".repeat(RECEIPT_LIMITS.attributionChars + 1),
+          support_span: "s".repeat(RECEIPT_LIMITS.supportSpanChars + 1),
+          sources: [],
+        },
+      ],
+    });
+    expect(badModality.ok).toBe(false);
+    if (badModality.ok) throw new Error("unreachable");
+    expect(badModality.error.message).toContain("receipt.claims[0].modality");
+    expect(badModality.error.remediation).toContain("asserted");
+
+    const badAttribution = normalizeReceiptInput({
+      claims: [{ claim: "x", attribution: 7, support_span: [], sources: [] }],
+    });
+    expect(badAttribution.ok).toBe(false);
+    if (badAttribution.ok) throw new Error("unreachable");
+    expect(badAttribution.error.message).toContain("receipt.claims[0].attribution");
+    expect(badAttribution.error.message).toContain("200");
+
+    const longAttribution = normalizeReceiptInput({
+      claims: [{ claim: "x", attribution: "a".repeat(RECEIPT_LIMITS.attributionChars + 1), sources: [] }],
+    });
+    expect(longAttribution.ok).toBe(false);
+
+    const badSpan = normalizeReceiptInput({
+      claims: [{ claim: "x", support_span: 9, sources: [] }],
+    });
+    expect(badSpan.ok).toBe(false);
+    if (badSpan.ok) throw new Error("unreachable");
+    expect(badSpan.error.message).toContain("receipt.claims[0].support_span");
+    expect(badSpan.error.message).toContain("2000");
+
+    const longSpan = normalizeReceiptInput({
+      claims: [{ claim: "x", support_span: "s".repeat(RECEIPT_LIMITS.supportSpanChars + 1), sources: [] }],
+    });
+    expect(longSpan.ok).toBe(false);
+    expect(RECEIPT_LIMITS.attributionChars).toBe(200);
+    expect(RECEIPT_LIMITS.supportSpanChars).toBe(2000);
+  });
+
+  it("keeps the report template and skill aligned on preserved claim context fields", () => {
+    const template = readFileSync(join(import.meta.dirname, "..", "skills", "infobroker", "references", "report-template.md"), "utf-8");
+    const skill = readFileSync(join(import.meta.dirname, "..", "skills", "infobroker", "SKILL.md"), "utf-8");
+    for (const field of ["modality", "attribution", "support_span"]) {
+      expect(template).toContain(field);
+      expect(skill).toContain(field);
+    }
+  });
+});
+
+describe("receipt verification summary and response meta (REQ-134)", () => {
+  it("counts verdict-bearing claims, ledger matches, and unbacked claims", () => {
+    const seeded = seedReport();
+    const claimText = "the bridge inspection found the structure sound";
+    expect(
+      kbRecordClaims([
+        {
+          claim: claimText,
+          verdict: "confirmed",
+          confidence: 0.9,
+          sources: [
+            { url: "https://example.com/bridge-inspection", title: "Bridge inspection", retrieved_at: "2026-10-01T10:00:00.000Z" },
+          ],
+        },
+      ]),
+    ).toBe(true);
+    const source = { url: "https://example.com/bridge-inspection", title: "Bridge inspection" };
+    const stored = kbPutReportReceipt(seeded.reportId, {
+      claims: [
+        { claim: claimText, verdict: "Confirmed", sources: [source] },
+        { claim: claimText, verdict: "Confirmed", confidence: "High", sources: [source] },
+        { claim: "unbacked claim", verdict: "False", sources: [source] },
+        { claim: "claim without a verdict", sources: [source] },
+      ],
+    });
+    expect(stored.ok).toBe(true);
+    if (!stored.ok) throw new Error("unreachable");
+    expect(stored.record.manifest.grade).toBeDefined();
+    expect(kbFindClaimByText(claimText)?.verdict).toBe("confirmed");
+    const verified = kbVerifyReport(seeded.reportId);
+    expect(verified.ok).toBe(true);
+    if (!verified.ok) throw new Error("unreachable");
+    expect(verified.result.grade).toEqual(stored.record.manifest.grade);
+    expect(verified.result.verification).toEqual({
+      verdict_claims: 3,
+      ledger_matches: 1,
+      unbacked_claims: 2,
+    });
+  });
+
+  it("returns grade and verification on ingest and verify_report responses", async () => {
+    const iso = makeIsolatedConfig();
+    await withServer({ env: iso.env }, async (call) => {
+      const msg = await call("tools/call", {
+        name: "infobroker_manage_kb",
+        arguments: {
+          action: "ingest",
+          text: "A report body used to check the grade and verification summary.",
+          title: "Verification summary report",
+          source_url: "report://verification-summary-report",
+          source_type: "report",
+          save_to: "kb",
+          receipt: {
+            claims: [
+              {
+                claim: "a sourced claim",
+                verdict: "True",
+                confidence: "High",
+                sources: [{ url: "https://example.com/source" }],
+              },
+              { claim: "an unbacked claim", verdict: "False", sources: [{ url: "https://example.com/source" }] },
+            ],
+          },
+        },
+      });
+      const text = ((msg.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? "");
+      expect(text.startsWith("[OK] "), text.slice(0, 160)).toBe(true);
+      const body = JSON.parse(text.slice(5)) as {
+        meta?: {
+          report_id?: string;
+          grade?: { structural: { pass: boolean; failed: string[] }; grounding: unknown };
+          verification?: { verdict_claims: number; ledger_matches: number; unbacked_claims: number };
+        };
+      };
+      expect(body.meta?.grade?.structural.pass).toBe(true);
+      expect(body.meta?.grade?.grounding).toBeNull();
+      expect(body.meta?.verification).toEqual({ verdict_claims: 2, ledger_matches: 0, unbacked_claims: 2 });
+      expect(body.meta?.report_id).toBe("report://verification-summary-report");
+
+      const verifyMsg = await call("tools/call", {
+        name: "infobroker_manage_kb",
+        arguments: {
+          action: "verify_report",
+          source_url: "report://verification-summary-report",
+        },
+      });
+      const verifyText = ((verifyMsg.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? "");
+      expect(verifyText.startsWith("[OK] "), verifyText.slice(0, 160)).toBe(true);
+      const verifyBody = JSON.parse(verifyText.slice(5)) as {
+        results?: Array<{
+          grade?: { structural: { pass: boolean } };
+          verification?: { verdict_claims: number; ledger_matches: number; unbacked_claims: number };
+        }>;
+      };
+      expect(verifyBody.results?.[0]?.grade?.structural.pass).toBe(true);
+      expect(verifyBody.results?.[0]?.verification).toEqual({
+        verdict_claims: 2,
+        ledger_matches: 0,
+        unbacked_claims: 2,
+      });
     });
   });
 });

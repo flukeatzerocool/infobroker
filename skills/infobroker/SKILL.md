@@ -140,13 +140,12 @@ REVALIDATE   run `scripts/validate-report.ts --report <file> --expect-language
              (pass the tag whenever TRANSLATE ran); fix every error before
              delivering
 ARCHIVE      (required) `manage_kb (action: ingest, source_type: "report")` with a
-             `receipt` carrying the manifest claims and `sources` (the Source
-             Register URLs); ingest the finished deliverable, not the style
-             sheet or notes; do not emit the completion token until the call
-             returns `meta.report_id`; if KB storage is unavailable, append
-             `archive unavailable: <reason>` to the token line instead; on
-             recall, run `manage_kb (action: verify_report)` before reusing
-             the report
+             `receipt` carrying the manifest claims (preserving `modality`,
+             `attribution`, `support_span`) and `sources` (Source Register URLs);
+             ingest the finished deliverable; wait for `meta.report_id`; check
+             `meta.grade`/`meta.verification`; on recall run `verify_report`
+             before reuse; if KB storage is unavailable, append `archive
+             unavailable: <reason>` to the token line instead
 CITE         an inline `[S#]` marker on every factual claim, resolving to the
              Source Register entry that carries the URL
 ```
@@ -196,11 +195,12 @@ TRANSLATE    `translation` skill when the user asked for a non-English output;
 REVALIDATE   run the report validator again on the final artifact with
              `--expect-language <tag>` when TRANSLATE ran
 ARCHIVE      (required) `manage_kb (action: ingest, source_type: "report")` with a
-             `receipt` carrying the manifest claims and `sources` (the Source
-             Register URLs); ingest the finished deliverable, not the style
-             sheet or notes; do not emit the completion token until the call
-             returns `meta.report_id`; if KB storage is unavailable, append
-             `archive unavailable: <reason>` to the token line instead
+             `receipt` carrying the manifest claims (preserving `modality`,
+             `attribution`, `support_span`) and `sources` (Source Register URLs);
+             ingest the finished deliverable; wait for `meta.report_id`; check
+             `meta.grade`/`meta.verification`; on recall run `verify_report`
+             before reuse; if KB storage is unavailable, append `archive
+             unavailable: <reason>` to the token line instead
 CITE         source URLs with every verdict
 ```
 

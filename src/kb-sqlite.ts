@@ -3078,6 +3078,29 @@ CREATE TABLE IF NOT EXISTS source_chunks (
     return row?.n ?? 0;
   }
 
+  /** Look up one claim by normalized text through its unique claim_key. */
+  claimForText(text: string): ClaimRecord | null {
+    if (!this.db) return null;
+    const row = this.db
+      .prepare("SELECT id, claim_key, first_seen_at, updated_at, payload FROM claims WHERE claim_key = ?")
+      .get(this.claimKey(text)) as
+      | { id: string; claim_key: string; first_seen_at: string; updated_at: string; payload: Uint8Array }
+      | undefined;
+    if (!row) return null;
+    const body = this.decodeClaim(row.payload);
+    if (!body) return null;
+    return {
+      id: row.id,
+      claim_key: row.claim_key,
+      claim: body.claim,
+      verdict: body.verdict,
+      confidence: body.confidence,
+      first_seen_at: row.first_seen_at,
+      updated_at: row.updated_at,
+      sources: this.claimSources(row.id),
+    };
+  }
+
   /**
    * Read claims newest-first. The scan is bounded by CLAIM_SCAN_LIMIT so a
    * large ledger cannot turn one read into an unbounded decrypt; hitting the

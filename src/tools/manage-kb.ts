@@ -8,7 +8,8 @@ import { getConfig, resolveConfiguredPath } from "../config.js";
 import { json, slugify } from "../tool-responses.js";
 import { err } from "../error-envelope.js";
 import { fetchPageForIngest } from "../fetch-handler.js";
-import { isKbConfigured, kbSearchAsync, publicSearchResults, kbIngest, kbStats, kbDelete, kbList, kbGet, kbGetReportSources, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, kbPutReportReceipt, kbVerifyReport, kbClaims, getKbLockError, sealReportBytes, generateKeyFile, verifyStoreKey, backupKeyFile, kbEncryptionStatus, rekeyStoreTo, resolveKeyFile } from "../kb.js";
+import { isKbConfigured, kbSearchAsync, publicSearchResults, kbIngest, kbStats, kbDelete, kbList, kbGet, kbGetReportSources, resolveReportIdentity, resolveTextIdentity, resolveCollection, ingestDestinations, kbPutReportReceipt, kbVerifyReport, kbClaims, kbFindClaimByText, getKbLockError, sealReportBytes, generateKeyFile, verifyStoreKey, backupKeyFile, kbEncryptionStatus, rekeyStoreTo, resolveKeyFile } from "../kb.js";
+import { verificationSummary } from "../kb-receipt.js";
 import { KbStaleWriteError } from "../kb-store.js";
 import { readKeyFile, type ResolvedKey } from "../kb-crypto.js";
 import { normalizeReceiptInput, RECEIPT_LIMITS } from "../kb-receipt.js";
@@ -42,6 +43,9 @@ const MANAGE_KB_INPUT = z.object({
                 verdict: z.string().optional().describe("Fact-check verdict for this claim (for example True, Mostly True, Half True, Mostly False, False, Misleading, Unverifiable)"),
                 confidence: z.enum(["High", "Medium", "Low"]).optional().describe("Report-level confidence for this claim"),
                 likelihood: z.string().optional().describe("Calibrated likelihood term (for example almost certain, likely, roughly even chance, unlikely)"),
+                modality: z.enum(["asserted", "reported", "speculative"]).optional().describe("Claim modality: asserted, reported, or speculative"),
+                attribution: z.string().optional().describe("Attribution phrase for a non-asserted claim (trimmed, non-empty, at most 200 characters)"),
+                support_span: z.string().optional().describe("Entailing source span copied from verify_claims (trimmed, non-empty, at most 2,000 characters)"),
                 sources: z
                   .array(
                     z.object({
@@ -448,6 +452,8 @@ export function registerManageKb(ctx: ToolContext): void {
               // REQ-110: the linked-source count is the deduplicated union the
               // manifest stored, not the caller's raw input length.
               report_sources: stored.record.manifest.sources?.length ?? 0,
+              ...(stored.record.manifest.grade ? { grade: stored.record.manifest.grade } : {}),
+              verification: verificationSummary(stored.record.manifest.claims, kbFindClaimByText),
             };
           }
           const msg = json({

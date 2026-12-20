@@ -67,8 +67,10 @@ validator fails when such a claim carries no support span
 
 When revising a delivered report, increment `revision` and set `supersedes`
 to the prior report identity. Archive the report with a receipt
-(`manage_kb` ingest, `source_type: "report"`) so `verify_report` can detect
-source drift later.
+(`manage_kb` ingest, `source_type: "report"`) carrying the manifest claims,
+including `modality`, `attribution`, and `support_span` when present, so
+`verify_report` can detect source drift later and the receipt grade and
+verification summary reflect the stored evidence.
 
 ## Shared skeleton
 

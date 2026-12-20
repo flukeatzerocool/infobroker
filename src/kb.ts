@@ -37,6 +37,7 @@ import {
   buildReceiptManifest,
   normalizeReceiptInput,
   sha256Hex,
+  verificationSummary,
   verifyReceipt,
   type ReceiptInputError,
 } from "./kb-receipt.js";
@@ -1818,6 +1819,12 @@ export function kbClaims(query: ClaimLedgerQuery = {}): ClaimLedgerResult | null
   return sqliteStore.claims(query);
 }
 
+/** REQ-134: find one persisted claim by normalized claim text. */
+export function kbFindClaimByText(text: string): ClaimRecord | null {
+  if (!sqliteStore) return null;
+  return sqliteStore.claimForText(text);
+}
+
 /** True when the active backend can persist report receipts (REQ-110). */
 export function kbSupportsReportReceipts(): boolean {
   return sqliteStore !== null;
@@ -1978,6 +1985,8 @@ export function kbVerifyReport(
     ok: true,
     result: {
       ...result,
+      ...(record.manifest.grade ? { grade: record.manifest.grade } : {}),
+      verification: verificationSummary(record.manifest.claims, kbFindClaimByText),
       created_at: record.created_at,
       ...(ageDays !== undefined ? { age_days: ageDays } : {}),
       ...(tier ? { freshness_tier: tier } : {}),

@@ -9,6 +9,13 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Report receipts preserve optional per-claim `modality`, `attribution`, and
+  `support_span` fields (omitting absent keys so existing manifests keep
+  identical digests), and report ingest and `verify_report` now return the
+  stored report grade plus a verification summary counting verdict-bearing
+  claims, ledger matches, and unbacked claims without gating ingest.
+  (REQ-110, REQ-114, REQ-134, REQ-060b, REQ-060i)
+
 - Knowledge-base collection scoping is unified: `collection: "*"` searches all
   collections while keeping any `source_type` filter, a report-filtered search
   without a collection defaults to `reports`, ordinary `search_web` recall and

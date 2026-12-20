@@ -517,6 +517,9 @@ export interface ReportReceiptClaimInput {
   verdict?: string;
   confidence?: "High" | "Medium" | "Low";
   likelihood?: string;
+  modality?: "asserted" | "reported" | "speculative";
+  attribution?: string;
+  support_span?: string;
   sources: ReportReceiptSourceInput[];
 }
 
@@ -561,7 +564,16 @@ export interface ReportReceiptClaim {
   verdict?: string;
   confidence?: "High" | "Medium" | "Low";
   likelihood?: string;
+  modality?: "asserted" | "reported" | "speculative";
+  attribution?: string;
+  support_span?: string;
   sources: ReportReceiptSource[];
+}
+
+export interface ReceiptVerificationSummary {
+  verdict_claims: number;
+  ledger_matches: number;
+  unbacked_claims: number;
 }
 
 /**
@@ -637,6 +649,10 @@ export interface ReportVerificationResult {
     drift: number;
     unverifiable: number;
   };
+  /** REQ-134: stored report grade. */
+  grade?: import("./kb-receipt.js").ReportGrade;
+  /** REQ-134: verdict-bearing claim ledger match summary. */
+  verification?: ReceiptVerificationSummary;
 }
 
 export interface CorroborationResult {

@@ -6,6 +6,8 @@
 // `verify_report` action (REQ-060i). It never performs network I/O.
 import { createHash } from "node:crypto";
 import type {
+  ClaimRecord,
+  ReceiptVerificationSummary,
   ReportManifestMeta,
   ReportReceiptClaim,
   ReportReceiptSource,
@@ -29,6 +31,8 @@ export const RECEIPT_LIMITS = {
   metaListItems: 20,
   metaListItemChars: 500,
   revisionMax: 1_000_000,
+  attributionChars: 200,
+  supportSpanChars: 2000,
 } as const;
 
 export type ReceiptInputError =
@@ -274,6 +278,90 @@ export function normalizeReceiptInput(
       }
       sources.push(source);
     }
+    let modality: ReportReceiptClaim["modality"];
+    const rawModality = item["modality"];
+    if (rawModality !== undefined && rawModality !== null) {
+      if (typeof rawModality !== "string") {
+        return {
+          ok: false,
+          error: {
+            code: "invalid_input",
+            message: `receipt.claims[${index}].modality must be asserted, reported, or speculative`,
+            remediation: `Set receipt.claims[${index}].modality to "asserted", "reported", or "speculative"`,
+          },
+        };
+      }
+      const trimmed = rawModality.trim();
+      if (trimmed !== "") {
+        if (trimmed !== "asserted" && trimmed !== "reported" && trimmed !== "speculative") {
+          return {
+            ok: false,
+            error: {
+              code: "invalid_input",
+              message: `receipt.claims[${index}].modality must be asserted, reported, or speculative`,
+              remediation: `Set receipt.claims[${index}].modality to "asserted", "reported", or "speculative"`,
+            },
+          };
+        }
+        modality = trimmed;
+      }
+    }
+    let attribution: string | undefined;
+    const rawAttribution = item["attribution"];
+    if (rawAttribution !== undefined && rawAttribution !== null) {
+      if (typeof rawAttribution !== "string") {
+        return {
+          ok: false,
+          error: {
+            code: "invalid_input",
+            message: `receipt.claims[${index}].attribution must be a non-empty string of at most ${RECEIPT_LIMITS.attributionChars} characters`,
+            remediation: `Set receipt.claims[${index}].attribution to a non-empty string of at most ${RECEIPT_LIMITS.attributionChars} characters`,
+          },
+        };
+      }
+      const trimmed = rawAttribution.trim();
+      if (trimmed !== "") {
+        if (trimmed.length > RECEIPT_LIMITS.attributionChars) {
+          return {
+            ok: false,
+            error: {
+              code: "invalid_input",
+              message: `receipt.claims[${index}].attribution must be a non-empty string of at most ${RECEIPT_LIMITS.attributionChars} characters`,
+              remediation: `Set receipt.claims[${index}].attribution to a non-empty string of at most ${RECEIPT_LIMITS.attributionChars} characters`,
+            },
+          };
+        }
+        attribution = trimmed;
+      }
+    }
+    let supportSpan: string | undefined;
+    const rawSupportSpan = item["support_span"];
+    if (rawSupportSpan !== undefined && rawSupportSpan !== null) {
+      if (typeof rawSupportSpan !== "string") {
+        return {
+          ok: false,
+          error: {
+            code: "invalid_input",
+            message: `receipt.claims[${index}].support_span must be a non-empty string of at most ${RECEIPT_LIMITS.supportSpanChars} characters`,
+            remediation: `Set receipt.claims[${index}].support_span to a non-empty string of at most ${RECEIPT_LIMITS.supportSpanChars} characters`,
+          },
+        };
+      }
+      const trimmed = rawSupportSpan.trim();
+      if (trimmed !== "") {
+        if (trimmed.length > RECEIPT_LIMITS.supportSpanChars) {
+          return {
+            ok: false,
+            error: {
+              code: "invalid_input",
+              message: `receipt.claims[${index}].support_span must be a non-empty string of at most ${RECEIPT_LIMITS.supportSpanChars} characters`,
+              remediation: `Set receipt.claims[${index}].support_span to a non-empty string of at most ${RECEIPT_LIMITS.supportSpanChars} characters`,
+            },
+          };
+        }
+        supportSpan = trimmed;
+      }
+    }
     const grade = typeof item["grade"] === "string" && item["grade"].trim() !== "" ? item["grade"].trim() : undefined;
     const verdict = typeof item["verdict"] === "string" && item["verdict"].trim() !== "" ? item["verdict"].trim().slice(0, RECEIPT_LIMITS.metaLabelChars) : undefined;
     const likelihood = typeof item["likelihood"] === "string" && item["likelihood"].trim() !== "" ? item["likelihood"].trim().slice(0, RECEIPT_LIMITS.metaLabelChars) : undefined;
@@ -294,6 +382,9 @@ export function normalizeReceiptInput(
       ...(verdict ? { verdict } : {}),
       ...(rawConfidence ? { confidence: rawConfidence } : {}),
       ...(likelihood ? { likelihood } : {}),
+      ...(modality ? { modality } : {}),
+      ...(attribution ? { attribution } : {}),
+      ...(supportSpan ? { support_span: supportSpan } : {}),
       sources,
     });
   }
@@ -407,6 +498,40 @@ function round3(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
+/**
+ * REQ-134: count receipt claims that carry a verdict or confidence and how many
+ * of those match the persisted claim ledger by normalized claim text plus exact
+ * case-insensitive string equality of any supplied verdict/confidence.
+ */
+export function verificationSummary(
+  claims: ReportReceiptClaim[],
+  findClaim: (text: string) => ClaimRecord | null,
+): ReceiptVerificationSummary {
+  let verdictClaims = 0;
+  let ledgerMatches = 0;
+  for (const claim of claims) {
+    const hasVerdict = claim.verdict !== undefined && claim.verdict !== null;
+    const hasConfidence = claim.confidence !== undefined && claim.confidence !== null;
+    if (!hasVerdict && !hasConfidence) continue;
+    verdictClaims++;
+    const ledger = findClaim(claim.claim);
+    if (!ledger) continue;
+    const equalEnum = (left: unknown, right: unknown): boolean =>
+      left === right ||
+      (typeof left === "string" &&
+        typeof right === "string" &&
+        left.trim().toLowerCase() === right.trim().toLowerCase());
+    if (hasVerdict && !equalEnum(claim.verdict, ledger.verdict)) continue;
+    if (hasConfidence && !equalEnum(claim.confidence, ledger.confidence)) continue;
+    ledgerMatches++;
+  }
+  return {
+    verdict_claims: verdictClaims,
+    ledger_matches: ledgerMatches,
+    unbacked_claims: Math.max(0, verdictClaims - ledgerMatches),
+  };
+}
+
 export function buildReceiptManifest(args: {
   reportId: string;
   contentSha256: string;
@@ -436,6 +561,9 @@ export function buildReceiptManifest(args: {
     ...(claim.verdict ? { verdict: claim.verdict } : {}),
     ...(claim.confidence ? { confidence: claim.confidence } : {}),
     ...(claim.likelihood ? { likelihood: claim.likelihood } : {}),
+    ...(claim.modality ? { modality: claim.modality } : {}),
+    ...(claim.attribution ? { attribution: claim.attribution } : {}),
+    ...(claim.support_span ? { support_span: claim.support_span } : {}),
     sources: claim.sources.map(hashSource),
   }));
   // REQ-110: the report links to the deduplicated union of its own sources and
