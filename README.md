@@ -402,11 +402,10 @@ finds the truth and tells you how sure it is. Want to keep the finding?
 > "Ingest this article so it's cached for next time."
 
 Your research persists between sessions. Every search, fetch, and
-corroboration run is cached; `manage_kb` checks the cache before external
-providers, falling back when stale or irrelevant, and ingests, reports, or
-removes content. Content is age-scored, expired, and deduplicated. Lexical
-search warms its prefilter in the background.
-Retrieval is local; binary vectors stay local. `manage_kb`
+corroboration is cached; `manage_kb` checks the cache first, falling back when
+stale or irrelevant, and ingests, reports, or removes content. Content is
+age-scored, expired, and deduplicated. Lexical search warms its prefilter in
+the background. Retrieval and binary vectors stay local. `manage_kb`
 list/get/stats read a versioned source index, rebuilt behind a backup and
 resealed when encrypted; empty answers name `meta.no_results_reason` (empty
 store or no matches), kept in compact output. `manage_kb` archives reports:
@@ -418,12 +417,13 @@ collections while keeping the source-type filter; `search_web` recalls a named
 Corroboration results are kept as claim records, one per finding, linked to
 retrieval. Cited sources are copied as hashed snapshots, so a report can be
 rechecked after pages change. Deep reading reports a snapshot hash, freshness
-tier, basis (document or snippet), and truncation per page. An archived report carries a
+tier, basis, and truncation per page. An archived report carries a
 receipt, graded on structural failures plus the share of claims backed by a
-document rather than a snippet. No stored sources
-means ungraded, not ungrounded. Read them with `manage_kb` action=claims,
-filtered by `query` or `source_url`, capped at `max_results` (default 8, max
-50); the ledger seals at rest under encryption.
+document rather than a snippet; ingest and `verify_report` return `meta.grade`
+and `meta.verification` (verdict claims, ledger matches, unbacked). No stored
+sources means ungraded, not ungrounded. Read with `manage_kb` action=claims,
+filtered by `query` or `source_url`, capped at `max_results` (8-50); the
+ledger seals at rest under encryption.
 
 `npm run monitor-watchlist` records due-topic claim deltas, retains a topic's
 claims across a failed or empty result, and advances `last_run`; cron owns the
@@ -474,8 +474,8 @@ pending migrations, backend capabilities, and update status. Its `pool` action
 reports each provider's circuit state, cooldown remaining, recent success rate,
 p95 latency, and masked key rows; `probe` runs a live, quota-consuming check;
 and `reset` clears a circuit. When something
-needs your attention — configuration drift, a pending migration, or a
-provider cooling down — successful tool responses carry a bounded `notices`
+needs your attention — configuration drift, a pending migration, a locked
+knowledge-base store, or a provider cooling down — successful tool responses carry a bounded `notices`
 array with the condition and, where one exists, the fix, so a stale user
 layer does not stay invisible. Any response carrying retrieved text also
 carries a top-level `content_trust` marker naming that text as untrusted

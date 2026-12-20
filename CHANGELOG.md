@@ -9,6 +9,13 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- Bundled skill guidance now requires caller hygiene: reading and reporting
+  `meta.kb_recall`, `meta.collection`, `meta.relevance.band`, direction and
+  attempt diagnostics, `notices`, and error bodies; running a `verify_claims`
+  batch before receipt verdicts; and reading the full `verify_report` result
+  and receipt grade/verification rather than `digest_match` alone. Reference
+  docs and README document the new locks, metadata, and caller-hygiene fields.
+
 - HTML extraction now strips navigation, header, footer, form, dialog, and
   other boilerplate outside `<main>`/`<article>` while preserving every
   descendant of those landmarks; the Internet Archive fallback is capped at one

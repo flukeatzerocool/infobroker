@@ -51,14 +51,41 @@ The shared backend sends the key named by `auth_env` as
 missing key, not the field mapping. `inspect_providers` (action health) with no
 `health_endpoint` runs a real search and can consume quota.
 
-## Knowledge base is locked (encryption)
+## Knowledge base is locked (encryption or format)
 
-The store locks rather than touching data when the key is missing or wrong.
-Use `manage_kb` (action encryption): `status` to see the state, `verify` to
-test a candidate key before committing it, `backup` to restore a key-file
-copy, `rekey` to move to a new key. A lost key makes the store unrecoverable
-by design — back up the key when you enable encryption. Full journey in
-`journeys.md`.
+The store locks rather than touching data when the key is missing or wrong,
+or when the store format is newer than the build or unrecognized. Successful
+responses carry an action-required `kb_store_locked` notice, state health
+reports the lock, storage format, format marker, and supported format, and
+search/fetch report `meta.kb_recall: "unavailable"` / `meta.cache: "unavailable"`
+while the network path still runs. For encryption, use `manage_kb` (action
+encryption): `status` to see the state, `verify` to test a candidate key
+before committing it, `backup` to restore a key-file copy, `rekey` to move to
+a new key. A lost key makes the store unrecoverable by design — back up the
+key when you enable encryption. For a newer format, upgrade the server; the
+store has not been modified. Full journey in `journeys.md`.
+
+## Search results look off-topic
+
+Inspect `meta.relevance.band` (`strong`, `moderate`, `weak`, `none`) and its
+`coverage`/`weak_count` on a non-empty search response. The band is advisory:
+it never drops results or changes provider calls, and low scores suggest a
+narrower or differently phrased query, or enabling the opt-in quality path.
+`meta.collection` shows which knowledge-base collection recall used, and
+`meta.kb_recall` shows whether recall hit, missed, was skipped, or was
+unavailable because the store is locked.
+
+## Report receipt verdicts look unbacked
+
+Ingest returns `meta.grade` and `meta.verification` with `verdict_claims`,
+`ledger_matches`, and `unbacked_claims`; `verify_report` returns
+`results[0].grade` and `results[0].verification`. Read `state`,
+`state_reason`, `results[0].sources` and `results[0].report_sources` totals,
+`results[0].grade`, and `results[0].verification` rather than `digest_match`
+alone. Verdict-bearing receipt claims match the claim ledger only when the
+normalized claim text matches and any supplied verdict/confidence agrees
+case-insensitively; run a `verify_claims` batch before declaring receipt
+verdicts.
 
 ## Facts come back stale
 

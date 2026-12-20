@@ -70,7 +70,10 @@ to the prior report identity. Archive the report with a receipt
 (`manage_kb` ingest, `source_type: "report"`) carrying the manifest claims,
 including `modality`, `attribution`, and `support_span` when present, so
 `verify_report` can detect source drift later and the receipt grade and
-verification summary reflect the stored evidence.
+verification summary reflect the stored evidence. Read the full `verify_report`
+result — `state`, `state_reason`, source totals, `grade`, and `verification` —
+not `digest_match` alone, and run a `verify_claims` batch before receipt
+verdicts.
 
 ## Shared skeleton
 

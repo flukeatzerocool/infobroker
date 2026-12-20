@@ -102,6 +102,19 @@ and follows `analysis-loop`'s report contract.
 
 Default shape for reports, articles, documentation, and analysis.
 
+**Caller hygiene:**
+- Inspect and report `meta.kb_recall`, `meta.collection`, `meta.relevance.band`,
+  `meta.direction.task_type`, `meta.direction.providers_considered`,
+  `meta.attempts`, `notices`, and `error.code/message/remediation`.
+- When calling tools from code-mode scripts, print each response's `error`
+  body and `notices`, not only status or results.
+- Require a `verify_claims` batch before receipt verdicts; read `verify_report`
+  in full — `state`, `state_reason`,
+  `results[0].sources.total/verified/drift/unverifiable`,
+  `results[0].report_sources.total/verified/drift/unverifiable`,
+  `results[0].grade`, and `results[0].verification` (ingest:
+  `meta.grade`/`meta.verification`) — not `digest_match` alone.
+
 ```
 RECALL       Infobroker `search_web` KB-first (automatic); `manage_kb (action: search)` only for stored-only answers (report-filtered search with `source_type: "report"` and no collection recalls stored reports from `reports`; an explicit collection scopes it)
 SEARCH       Infobroker `search_web`; `verify_claims` for contested claims
@@ -173,6 +186,19 @@ source grades from `references/confidence.md`. Do not invent a second scale.
 ## Pipeline: Fact-Check
 
 Use when the user wants to verify specific claims.
+
+**Caller hygiene:**
+- Inspect and report `meta.kb_recall`, `meta.collection`, `meta.relevance.band`,
+  `meta.direction.task_type`, `meta.direction.providers_considered`,
+  `meta.attempts`, `notices`, and `error.code/message/remediation`.
+- When calling tools from code-mode scripts, print each response's `error`
+  body and `notices`, not only status or results.
+- Require a `verify_claims` batch before receipt verdicts; read `verify_report`
+  in full — `state`, `state_reason`,
+  `results[0].sources.total/verified/drift/unverifiable`,
+  `results[0].report_sources.total/verified/drift/unverifiable`,
+  `results[0].grade`, and `results[0].verification` (ingest:
+  `meta.grade`/`meta.verification`) — not `digest_match` alone.
 
 ```
 RECALL       Infobroker `search_web` KB-first (automatic); `manage_kb (action: search)` only for stored-only answers (report-filtered search with `source_type: "report"` and no collection recalls stored reports from `reports`; an explicit collection scopes it)

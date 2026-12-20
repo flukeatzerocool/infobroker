@@ -42,6 +42,34 @@ within the configured age (REQ-021g). An upstream error page — a reader
 service-unavailable page — is never stored and is returned as a fetch error, so
 a later request cannot be served the failure as the resource (REQ-021g).
 
+## Caller hygiene and diagnostics
+
+- `meta.kb_recall` reports the knowledge-base recall state: `hit`, `miss`,
+  `blended`, `skipped`, `not_applicable`, or `unavailable` when the store is
+  locked and recall is skipped.
+- `meta.cache` is `hit` for a served cached page and `unavailable` when a
+  locked store skips the `fetch_page` cache read; the network fetch still runs.
+- `meta.collection` names the resolved knowledge-base collection or `"*"` for
+  all collections; batch items carry it per input and lift it only when all
+  agree.
+- `meta.relevance` is an advisory `{ band, coverage, weak_count }` object on a
+  non-empty single search response (including `deep`); band is `strong`,
+  `moderate`, `weak`, or `none`. It is omitted from zero-result, `suggest`,
+  `expand`, and `research` responses, and batch items lift it only when all
+  agree. It never drops results.
+- Report ingest returns `meta.grade` (`{ structural, grounding }`) and
+  `meta.verification` (`{ verdict_claims, ledger_matches, unbacked_claims }`);
+  `verify_report` returns `results[0].grade` and `results[0].verification`.
+  Read the full `verify_report` result — `state`, `state_reason`,
+  `results[0].sources.total/verified/drift/unverifiable`,
+  `results[0].report_sources.total/verified/drift/unverifiable`,
+  `results[0].grade`, and `results[0].verification` — rather than
+  `digest_match` alone.
+- Successful responses carry a bounded top-level `notices` array when state
+  needs attention (including `kb_store_locked`); inspect `notices` and every
+  `error.code`/`error.message`/`error.remediation` body, and print them when
+  calling tools from code-mode scripts.
+
 ## Unknown parameters
 
 `search_web` reports caller-supplied keys it does not declare in
