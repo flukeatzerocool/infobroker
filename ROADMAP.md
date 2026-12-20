@@ -14,6 +14,14 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
+## Jensen Huang session remediation
+
+- Execute the approved eight-increment plan (`2026-12-20-jensen-session-remediation`, plan artifact `.opencode/plans/2026-12-20-jensen-session-remediation/plan.md`): citation-context author-year routing, KB lock/cache visibility, collection scoping and report recall, receipt grade and verification summary, search relevance band, fetch extraction and archive fallback, skill guidance, and the final verification close.
+- Land increments 1–7 as local commits with targeted tests, spec/README updates, and per-increment gates; keep existing search, KB, receipt, notice, and reranking contracts intact; do not push.
+- Complete the final verification close with a `LOOP PAUSED` AAR, `npm run check`, `check-loop-artifacts`, and `session:close`, and remove this roadmap section when the plan ships.
+
+**Trigger:** starts on operator approval (accepted 2026-12-20); closes when increments 1–7 and the verification close pass their gates, the AAR ends `LOOP PAUSED`, and this roadmap section is removed.
+
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`
