@@ -516,7 +516,7 @@ export async function doFetchPage(
         ? null
         : await resolveFetchFallback(
             url,
-            async (target, targetRenderers) => {
+            async (target, targetRenderers, opts) => {
             // REQ-021a: the fallback target (an open-access or archived copy) is
             // not the URL the entry guard saw. A refusal here degrades to the
             // metadata branch instead of failing the request, because a
@@ -530,7 +530,8 @@ export async function doFetchPage(
                 allowPrivate,
                 true,
                 (failure) => failures.push(failure),
-                recordAttemptEntry
+                recordAttemptEntry,
+                opts
               );
             } catch (e) {
               if (e instanceof SsrRefusalError) {

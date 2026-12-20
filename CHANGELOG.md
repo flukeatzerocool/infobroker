@@ -17,10 +17,11 @@
   docs and README document the new locks, metadata, and caller-hygiene fields.
 
 - HTML extraction now strips navigation, header, footer, form, dialog, and
-  other boilerplate outside `<main>`/`<article>` while preserving every
-  descendant of those landmarks; the Internet Archive fallback is capped at one
-  dispatch attempt without retry and skipped while cooling down or
-  quota-exhausted. (REQ-021, REQ-021h)
+  other structural boilerplate outside `<main>`/`<article>` while preserving
+  every descendant of those landmarks, and drops embedded script, style,
+  noscript, template, svg, iframe, head, and comments everywhere; the Internet
+  Archive fallback receives its single-attempt cap through the handler callback
+  and is skipped while cooling down or quota-exhausted. (REQ-021, REQ-021h)
 
 - Successful `search_web` responses with non-empty top-level results now carry
   an advisory `meta.relevance` band, coverage, and weak-result count without

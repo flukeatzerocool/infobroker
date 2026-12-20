@@ -9,7 +9,7 @@ import {
   resolveFetchFallback,
 } from "./fetch-fallback.js";
 import { HttpStatusError, UnsupportedProtocolError } from "./lib/url-guard.js";
-import { BotChallengeError, RetryableError } from "./retry.js";
+import { BotChallengeError } from "./retry.js";
 
 const { lookupDoi, openalexLookup, inCooldownMock, checkQuotaMock, recordAttemptMock } = vi.hoisted(() => ({
   lookupDoi: vi.fn(),
@@ -279,17 +279,6 @@ describe("fetch fallback order (REQ-021h)", () => {
     expect(calls[0]?.url).toBe("https://example.com/gone");
     expect(calls[0]?.renderers).toEqual(["internet_archive"]);
     expect(calls[0]?.opts).toEqual({ maxAttempts: 1 });
-  });
-
-  it("records a rate-limited archive attempt and returns null on a 429 RetryableError", async () => {
-    let calls = 0;
-    const result = await resolveFetchFallback("https://example.com/gone", async () => {
-      calls++;
-      throw new RetryableError("rate limited", 429);
-    });
-    expect(result).toBeNull();
-    expect(calls).toBe(1);
-    expect(recordAttemptMock).toHaveBeenCalledWith("internet_archive", "error", 0, "rate_limited");
   });
 
   it("skips the archive fallback while internet_archive is cooling down", async () => {

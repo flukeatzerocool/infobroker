@@ -6,13 +6,12 @@
 // network problem, and tries the fallbacks the roadmap requires: Crossref
 // metadata for a DOI, an open-access copy, then an Internet Archive snapshot.
 import { HttpStatusError } from "./lib/url-guard.js";
-import { BotChallengeError, RetryableError } from "./retry.js";
+import { BotChallengeError } from "./retry.js";
 import { htmlToText } from "./lib/html.js";
 import { throttle } from "./rate-limiter.js";
 import { inCooldown, cooldownRemainingMs } from "./cooldown.js";
 import { checkQuota } from "./quota.js";
 import { getConfig } from "./config.js";
-import { recordAttempt } from "./call-log.js";
 import { providerRemediation } from "./error-envelope.js";
 import { PROVIDERS } from "./providers/index.js";
 import type { DoiRecord } from "./types.js";
@@ -298,18 +297,9 @@ export async function resolveFetchFallback(
   ).exhausted;
   if (archiveCooling || archiveExhausted) return null;
 
-  let archived: FetchContent | null = null;
-  try {
-    archived = await fetchContent(url, opts.renderer ? [opts.renderer] : ["internet_archive"], {
-      maxAttempts: 1,
-    });
-  } catch (error) {
-    if (error instanceof RetryableError && error.status === 429) {
-      recordAttempt("internet_archive", "error", 0, "rate_limited");
-      return null;
-    }
-    throw error;
-  }
+  const archived = await fetchContent(url, opts.renderer ? [opts.renderer] : ["internet_archive"], {
+    maxAttempts: 1,
+  });
   if (archived) {
     return {
       kind: "content",

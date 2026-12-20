@@ -25,6 +25,32 @@ describe("htmlToText", () => {
     expect(stripHtml("<div><span>fallback</span></div>")).toBe("fallback");
   });
 
+  it("strips embedded script and style inside main/article and removes dialog/noscript boilerplate", () => {
+    const embedded =
+      "<html><body><main><article><script>var x = 1</script><style>.x{}</style>" +
+      "<p>Article prose.</p></article></main>" +
+      "<dialog>Dialog text</dialog><noscript>Enable JavaScript</noscript></body></html>";
+    const embeddedText = htmlToText(embedded);
+    expect(embeddedText).toContain("Article prose.");
+    expect(embeddedText).not.toContain("var x = 1");
+    expect(embeddedText).not.toContain(".x{}");
+    expect(embeddedText).not.toContain("Dialog text");
+    expect(embeddedText).not.toContain("Enable JavaScript");
+  });
+
+  it("removes comments globally and drops non-content tags inside landmarks", () => {
+    const html =
+      "<html><body><!-- top comment --><main><article><!-- inline comment -->" +
+      "<template>template text</template><svg>svg text</svg><iframe>iframe text</iframe>" +
+      "<p>Visible prose.</p></article></main></body></html>";
+    const text = htmlToText(html);
+    expect(text).toContain("Visible prose.");
+    expect(text).not.toContain("comment");
+    expect(text).not.toContain("template text");
+    expect(text).not.toContain("svg text");
+    expect(text).not.toContain("iframe text");
+  });
+
   it("strips nav/header/footer boilerplate outside main/article and keeps landmark descendants", () => {
     const repeatedLinks = Array.from({ length: 10 }, (_, i) => `<a href="/topic/${i}">Nav headline ${i}</a>`).join("");
     const html =
