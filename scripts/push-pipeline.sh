@@ -800,7 +800,8 @@ else
   # work in-loop (sync.md step 7), but a self-report is not evidence: this pass
   # runs in a forked session, writes an artifact, and gates the run. Skipped
   # when the run changed no source or configuration — the common docs-only case.
-  if [[ "$(review_required "$(git -C "$PROJECT_DIR" status --porcelain -- src config.json)")" == "true" ]]; then
+  SYNC_SRC_STATUS="$(git -C "$PROJECT_DIR" status --porcelain --untracked-files=all -- src config.json)"
+  if [[ "$(sync_review_required "$PROJECT_DIR")" == "true" ]]; then
     SYNC_REV_ATTEMPT=0
     SYNC_REV_PROMPT="$PIPELINE_RUN_DIR/sync-review.prompt.md"
     SYNC_REV_DISPOSITIONS="$PIPELINE_RUN_DIR/sync-review-dispositions.json"
@@ -864,7 +865,11 @@ else
       REPAIR_ATTEMPTS["Code review"]="$SYNC_REV_ATTEMPT"
     fi
   else
-    info "Code review: SKIPPED (sync changed no source or config)"
+    if [[ -n "$SYNC_SRC_STATUS" ]]; then
+      info "Code review: SKIPPED (version-only source change)"
+    else
+      info "Code review: SKIPPED (sync changed no source or config)"
+    fi
   fi
 
   # Post-sync gates: tests + version consistency + typecheck, on what we're
@@ -1128,7 +1133,7 @@ FIXTURE_STALE=$(grep -oE '[0-9]+ stale fixture' "$PIPELINE_RUN_DIR/fixture-fresh
 # when the README step actually ran — a bounded run (`--to`) or a dry run
 # deliberately skips it, and failing there would make every rehearsal red.
 if [[ "${STEP_STATUS[readme]:-}" == "passed" ]] && spec_req_change; then
-  if whitespace_only_diff README.md; then
+  if ! readme_content_changed "$PROJECT_DIR" "$RELEASE_BASE"; then
     die "Spec REQ changed but README.md was not updated — README must reflect spec changes."
   fi
 fi

@@ -1647,6 +1647,73 @@ describe("static preflight and prompt alignment", () => {
   });
 });
 
+describe("sync_review_required", () => {
+  function seedSyncRepo(): { repo: string; base: string } {
+    const repo = tempDir("pipe-sync-review-");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    mkdirSync(join(repo, "src"), { recursive: true });
+    writeFileSync(join(repo, "src", "index.ts"), 'const server = {\n  version: "1.0.0",\n};\n');
+    writeFileSync(join(repo, "src", "other.ts"), "export const x = 1;\n");
+    writeFileSync(join(repo, "config.json"), '{"version":"1.0.0"}\n');
+    gitIn(repo, "add", "-A");
+    gitIn(repo, "commit", "-q", "-m", "seed");
+    return { repo, base: gitIn(repo, "rev-parse", "HEAD") };
+  }
+
+  it("skips the review when only src/index.ts version literals changed", () => {
+    const { repo } = seedSyncRepo();
+    writeFileSync(join(repo, "src", "index.ts"), 'const server = {\n  version: "2.0.0",\n};\n');
+    expect(runLib('sync_review_required "$1"', [repo]).trim()).toBe("false");
+  });
+
+  it("requires the review for any other source or config change", () => {
+    const { repo } = seedSyncRepo();
+    writeFileSync(join(repo, "src", "other.ts"), "export const x = 2;\n");
+    expect(runLib('sync_review_required "$1"', [repo]).trim()).toBe("true");
+    writeFileSync(join(repo, "src", "other.ts"), "export const x = 1;\n");
+    writeFileSync(join(repo, "config.json"), '{"version":"2.0.0"}\n');
+    expect(runLib('sync_review_required "$1"', [repo]).trim()).toBe("true");
+  });
+
+  it("requires the review for a non-version edit in src/index.ts", () => {
+    const { repo } = seedSyncRepo();
+    writeFileSync(join(repo, "src", "index.ts"), 'const server = {\n  version: "2.0.0",\n  feature: true,\n};\n');
+    expect(runLib('sync_review_required "$1"', [repo]).trim()).toBe("true");
+  });
+});
+
+describe("readme_content_changed", () => {
+  function seedReadmeRepo(): { repo: string; base: string } {
+    const repo = tempDir("pipe-readme-guard-");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    writeFileSync(
+      join(repo, "README.md"),
+      "# Fixture\n\nLast updated: 2026-12-20.\n\nBuilt from spec (v2026.12.20).\n",
+    );
+    gitIn(repo, "add", "-A");
+    gitIn(repo, "commit", "-q", "-m", "seed");
+    return { repo, base: gitIn(repo, "rev-parse", "HEAD") };
+  }
+
+  it("treats a Last updated and spec version edit as unchanged", () => {
+    const { repo, base } = seedReadmeRepo();
+    writeFileSync(
+      join(repo, "README.md"),
+      "# Fixture\n\nLast updated: 2026-12-21.\n\nBuilt from spec (v2026.12.21).\n",
+    );
+    expect(runLibStatus('readme_content_changed "$1" "$2"', [repo, base]).status).not.toBe(0);
+  });
+
+  it("reports a prose change as content changed", () => {
+    const { repo, base } = seedReadmeRepo();
+    writeFileSync(
+      join(repo, "README.md"),
+      "# Fixture\n\nLast updated: 2026-12-20.\n\nBuilt from spec (v2026.12.20).\nAdded a paragraph.\n",
+    );
+    expect(runLibStatus('readme_content_changed "$1" "$2"', [repo, base]).status).toBe(0);
+  });
+});
+
 describe("repair_loop gate timing", () => {
   it("records the timing file for a passing gate", () => {
     const dir = tempDir("pipe-timing-pass-");

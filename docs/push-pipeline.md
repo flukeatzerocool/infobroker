@@ -43,8 +43,13 @@ bounded auto-repair loop (`PIPELINE_FIX_ATTEMPTS`, default 2) driven by
 dedicated `fix-high.md` repair plus a fresh re-review. The server-sync step is
 followed by an independent code review of its source diff in a forked session
 (`sync-review.md`), recorded in `sync-review.json`: it is skipped when the run
-changed no source or config, halts on a critical finding, and repairs high
-findings within the same fix budget. Exhausting the budget
+changed no source or config, and also skipped when the only source change is
+version literals in `src/index.ts` (`sync_review_required` diffs HEAD and uses
+the same `version_only_diff_text` filter as the release-base check); it halts
+on a critical finding and repairs high findings within the same fix budget.
+The README-sync guard uses `readme_content_changed`: README edits that only
+touch `v<X.Y.Z>` tokens or the `Last updated: <date>.` line count as unchanged,
+while any prose change counts as updated. Exhausting the budget
 stops the run for human attention; it never loops unbounded. The default run
 commits the prepared tree once, keeping the `(review SN/K)` shard marker in the
 subject (split-series commits carry the marker in their shared body);

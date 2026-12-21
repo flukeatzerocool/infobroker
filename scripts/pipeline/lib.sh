@@ -715,8 +715,10 @@ whitespace_only_diff() {
   ! diff_content "$@" | grep -q '[^[:space:]]'
 }
 
-# version_only_diff <paths...> — true when only version literals changed.
-version_only_diff() {
+# version_only_diff_text — true when stdin carries only version-literal lines
+# (JSON or TS/JS version fields, and blank lines). Shared by the release-base
+# filter and the HEAD-relative sync-review check.
+version_only_diff_text() {
   local line
   while IFS= read -r line; do
     [[ "$line" =~ ^[[:space:]]*\"version\"[[:space:]]*:[[:space:]]*\"[^\"]*\"[[:space:]]*,?[[:space:]]*$ ]] && continue
@@ -724,8 +726,59 @@ version_only_diff() {
     if [[ "$line" =~ [^[:space:]] ]]; then
       return 1
     fi
-  done < <(diff_content "$@")
+  done
   return 0
+}
+
+# version_only_diff <paths...> — true when only version literals changed.
+version_only_diff() {
+  diff_content "$@" | version_only_diff_text
+}
+
+# sync_review_required <project-dir> — prints true | false. The independent
+# code review is skipped when no source/config changed, and also when the only
+# change is version literals in src/index.ts (the deterministic version bump).
+sync_review_required() {
+  local dir="$1" status line path changed_other=false
+  status=$(git -C "$dir" status --porcelain --untracked-files=all -- src config.json 2>/dev/null || true)
+  if [[ -z "$status" ]]; then
+    printf 'false\n'
+    return 0
+  fi
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    path="${line:3}"
+    case "$path" in
+      *' -> '*) path="${path##* -> }" ;;
+    esac
+    if [[ "$path" != "src/index.ts" ]]; then
+      changed_other=true
+      break
+    fi
+  done <<<"$status"
+  if $changed_other; then
+    printf 'true\n'
+    return 0
+  fi
+  if git -C "$dir" diff --unified=0 HEAD -- src/index.ts 2>/dev/null \
+      | grep -E '^[+-]' | grep -vE '^[+]{3}|^---' | sed -E 's/^[+-]//' \
+      | version_only_diff_text; then
+    printf 'false\n'
+  else
+    printf 'true\n'
+  fi
+}
+
+# readme_content_changed <project-dir> <base> — true when README.md differs
+# from <base> after normalizing version tokens and the Last-updated date. The
+# README-sync guard must ignore stamp-only edits and catch prose changes.
+readme_content_changed() {
+  local dir="$1" base="$2" old new
+  old=$(git -C "$dir" show "$base:README.md" 2>/dev/null \
+    | sed -E 's/v[0-9]+\.[0-9]+\.[0-9]+/vX.Y.Z/g; s/^Last updated: [0-9]{4}-[0-9]{2}-[0-9]{2}\.$/Last updated: DATE./')
+  new=$(sed -E 's/v[0-9]+\.[0-9]+\.[0-9]+/vX.Y.Z/g; s/^Last updated: [0-9]{4}-[0-9]{2}-[0-9]{2}\.$/Last updated: DATE./' \
+    "$dir/README.md" 2>/dev/null)
+  [[ "$old" != "$new" ]]
 }
 
 # spec_req_change — true when any REQ body changed since RELEASE_BASE. The
