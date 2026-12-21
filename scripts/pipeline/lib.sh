@@ -189,6 +189,42 @@ state_init() {
   ' "$path" "$repo" "$branch" "$head" 2>/dev/null || true
 }
 
+# state_flag_get <state-file> <key> — prints true only when <key> is strictly
+# true in the JSON journal, otherwise false; always returns 0.
+state_flag_get() {
+  local path="$1" key="$2" value
+  value=$(node -e '
+    const fs = require("fs");
+    const [p, key] = process.argv.slice(1);
+    let j = {};
+    try { j = JSON.parse(fs.readFileSync(p, "utf8")); } catch { j = {}; }
+    if (!j || typeof j !== "object" || Array.isArray(j)) j = {};
+    process.stdout.write(j[key] === true ? "true" : "false");
+  ' "$path" "$key" 2>/dev/null) || value="false"
+  printf '%s\n' "${value:-false}"
+}
+
+# state_flag_set <state-file> <key> — sets <key> to true, treating malformed
+# input as {}, and returns non-zero when the write fails.
+state_flag_set() {
+  local path="$1" key="$2"
+  node -e '
+    const fs = require("fs");
+    const [p, key] = process.argv.slice(1);
+    let j = {};
+    try { j = JSON.parse(fs.readFileSync(p, "utf8")); } catch { j = {}; }
+    if (!j || typeof j !== "object" || Array.isArray(j)) j = {};
+    j[key] = true;
+    fs.writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
+  ' "$path" "$key" 2>/dev/null
+}
+
+# state_mark <state-file> <key> — mark a step/journal flag done.
+state_mark() {
+  local path="$1" key="$2"
+  state_flag_set "$path" "$key"
+}
+
 # ── Findings parsing ─────────────────────────────────────────────────────────
 # ref_drift <snapshot-file> <work-file> → drifted | (empty)
 # Byte compare so a generated reference edited after its snapshot is reported

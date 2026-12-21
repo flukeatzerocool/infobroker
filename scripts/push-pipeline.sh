@@ -270,9 +270,9 @@ GENERATED_REFS=(
   skills/infobroker/references/provider-privacy.md
 )
 GENERATED_GENS=(generate-auth generate-provider-map generate-privacy)
-# Display-only snapshot, taken before any step runs. The sync step bumps the
-# version mid-run, so this value must never decide a release action; the tag
-# and push blocks re-derive RELEASE_VERSION after the commit.
+# Display-only startup snapshot. The sync block applies the deterministic
+# version bump; RELEASE_VERSION and TAG_NAME are derived once after the sync
+# block and reused for tag and push. This value never decides a release action.
 VERSION=$(pipeline_version "$PROJECT_DIR")
 # Bounded auto-repair budget per failure class. Exhaustion is a human call.
 PIPELINE_FIX_ATTEMPTS="${PIPELINE_FIX_ATTEMPTS:-2}"
@@ -302,17 +302,7 @@ mkdir -p "$PIPELINE_RUN_DIR/timings"
 # ── State journal ────────────────────────────────────────────────────────────
 # --run-id and a caller-supplied PIPELINE_RUN_DIR resume from the journal just
 # like --resume; RESUMED is the resolved fact, RESUME only selects the dir.
-state_mark() {
-  local key="$1"
-  node -e '
-    const fs = require("fs");
-    const [p, key] = process.argv.slice(1);
-    let j = {};
-    try { j = JSON.parse(fs.readFileSync(p, "utf8")); } catch { j = {}; }
-    j[key] = true;
-    fs.writeFileSync(p, JSON.stringify(j, null, 2));
-  ' "$STATE_FILE" "$key" 2>/dev/null || true
-}
+# state_flag_get/state_flag_set/state_mark live in lib.sh.
 # step_skip <key> — true if the step should be skipped (resume journal OR --from/--to).
 # state_head — record the HEAD this run created, so a resume after a later step
 # (e.g. a failed push) is not rejected as "HEAD moved" by its own commit.
@@ -731,7 +721,7 @@ else
       || die "Spec checks FAILED after read-through auto-fix."
     info "Post-read-through spec checks: PASSED"
   fi
-  state_mark readthrough
+  state_mark "$STATE_FILE" readthrough
   status_set readthrough "passed"
 fi
 echo ""
@@ -753,6 +743,23 @@ else
   run_pipeline_step "$PIPELINE_RUN_DIR/sync.prompt.md" "$OUT_SYNC" --model "$PIPELINE_MODEL" --retry
   SYNC_RC=$OPC_RC
   [[ $SYNC_RC -ne 0 ]] && die "Server sync FAILED. Check $OUT_SYNC."
+
+  # Deterministic version bump: the sync agent no longer owns it. The journal
+  # makes a crash between bump and completion safe: version_bumped skips on
+  # resume, while version_bumping without version_bumped re-runs the idempotent
+  # bump to completion.
+  if [[ "$(state_flag_get "$STATE_FILE" version_bumped)" == "true" ]]; then
+    info "Version bump: already completed in this run (version_bumped)."
+  else
+    state_flag_set "$STATE_FILE" version_bumping \
+      || die "Cannot write version_bumping marker to $STATE_FILE."
+    if ! ( cd "$PROJECT_DIR" && npm run version-bump ) >/dev/null 2>&1; then
+      die "Version bump FAILED."
+    fi
+    state_flag_set "$STATE_FILE" version_bumped \
+      || die "Cannot write version_bumped marker to $STATE_FILE."
+    info "Version bump: DONE"
+  fi
 
   # Independent code review of the sync diff. The sync agent reviews its own
   # work in-loop (sync.md step 7), but a self-report is not evidence: this pass
@@ -837,10 +844,19 @@ else
 
   echo ""
   info "Server sync: DONE"
-  state_mark sync
+  state_mark "$STATE_FILE" sync
   status_set sync "passed"
 fi
 echo ""
+
+# Release identity is derived exactly once after the sync block (which may have
+# bumped the version) and reused for the tag and push blocks.
+RELEASE_VERSION=$(pipeline_version "$PROJECT_DIR")
+if [[ "$RELEASE_VERSION" != "$VERSION" ]]; then
+  info "Version changed during this run: ${VERSION} → ${RELEASE_VERSION}"
+fi
+[[ "$RELEASE_VERSION" == "unknown" ]] && die "Cannot read the release version from package.json."
+TAG_NAME=$(derive_release_tag "$RELEASE_VERSION")
 
 # ── step 4: provider auth sync ──────────────────────────────────────────────
 info "═══════════════════════════════════════════════"
@@ -871,7 +887,7 @@ else
     fi
     i=$((i + 1))
   done
-  state_mark auth
+  state_mark "$STATE_FILE" auth
   status_set auth "passed"
 fi
 echo ""
@@ -940,7 +956,7 @@ else
     info "Changelog update: ADDED"
     (( CH_ATTEMPT > 0 )) && REPAIR_ATTEMPTS["Changelog"]="$CH_ATTEMPT"
   fi
-  state_mark changelog
+  state_mark "$STATE_FILE" changelog
   status_set changelog "passed"
 fi
 echo ""
@@ -1011,7 +1027,7 @@ else
     done
     info "AI scan: $(scan_findings) total finding(s)"
   fi
-  state_mark scan
+  state_mark "$STATE_FILE" scan
   status_set scan "passed"
 fi
 echo ""
@@ -1031,7 +1047,7 @@ else
   run_pipeline_step "$README_PROMPT" "$OUT_README" --agent "$PIPELINE_LIGHT_AGENT" --model "$PIPELINE_LIGHT_MODEL" --retry
   README_RC=$OPC_RC
   [[ $README_RC -ne 0 ]] && die "README update FAILED. Check $OUT_README."
-  state_mark readme
+  state_mark "$STATE_FILE" readme
   status_set readme "passed"
 fi
 
@@ -1159,6 +1175,18 @@ git -C "$PROJECT_DIR" diff --staged --quiet 2>/dev/null || STAGED_DIFF_RC=$?
 if [[ "$(should_commit "$STAGED_DIFF_RC")" == "skip" ]]; then
   warn "No changes to commit."
 else
+  if ! $NO_PUSH; then
+    mapfile -t GUARD_REMOTES < <(participating_remotes "$PROJECT_DIR" "$NO_MIRROR")
+    for GUARD_REMOTE in "${GUARD_REMOTES[@]}"; do
+      if ! GUARD_PROBE=$(probe_remote_refs "$GUARD_REMOTE" "$BRANCH" "$TAG_NAME"); then
+        die "Cannot verify remote ${GUARD_REMOTE} tag ${TAG_NAME}: git ls-remote failed. Retry with network access."
+      fi
+      read -r _ GUARD_TAG <<<"$GUARD_PROBE"
+      if [[ -n "${GUARD_TAG:-}" && "$GUARD_TAG" != "-" ]]; then
+        die "v${RELEASE_VERSION} is already published; a correction is a new version, never a moved tag"
+      fi
+    done
+  fi
   echo ""
   warn "Changes about to be committed:"
   git -C "$PROJECT_DIR" diff --staged --stat
@@ -1240,17 +1268,6 @@ state_head
 # records nothing and the hook runs the suite again — safe, just slower.
 npx tsx "$SCRIPT_DIR/run-gates.ts" --record-only || warn "Gate record: could not write (pre-push will re-run the suite)."
 echo ""
-
-# Release identity is re-derived here, after the sync step has had its chance
-# to bump the version. A startup snapshot can be stale by minutes and a stale
-# version tags the wrong code (2026-11-04: v2026.10.28 was moved onto a
-# 2026.11.04 commit).
-RELEASE_VERSION=$(pipeline_version "$PROJECT_DIR")
-if [[ "$RELEASE_VERSION" != "$VERSION" ]]; then
-  info "Version changed during this run: ${VERSION} → ${RELEASE_VERSION}"
-fi
-[[ "$RELEASE_VERSION" == "unknown" ]] && die "Cannot read the release version from package.json."
-TAG_NAME=$(derive_release_tag "$RELEASE_VERSION")
 
 # ── readiness report + push approval ────────────────────────────────────────
 # The commit is local and reversible. Publication happens only after the

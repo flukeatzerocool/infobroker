@@ -73,7 +73,20 @@ and a fail-closed leftover check, so tracked paths the old allowlist omitted
 (e.g. `test-fixtures/`, `DECISIONS.md`, `bin/`) can no longer be silently
 dropped. Secret scanning reports `path:line` only and never logs the matched
 value. Push, tag, and mirror operations target the current branch rather than
-a hardcoded `main`. The tag version is read from `package.json` after the sync
+a hardcoded `main`. The version bump is deterministic: after the sync agent succeeds and before
+its independent review, the pipeline runs `npm run version-bump` itself. The
+run journal records `version_bumping` then `version_bumped`, so a crash between
+the two re-runs the idempotent bump on resume while `version_bumped` skips a
+second bump. `RELEASE_VERSION` and `TAG_NAME` are derived exactly once after
+the sync block. Before a commit with staged changes (when `--no-push` is not
+set), the pipeline probes every participating remote for `refs/tags/<tag>`;
+any existing tag refuses the commit with
+`v<version> is already published; a correction is a new version, never a moved tag`
+before local HEAD advances, while a probe failure is fatal. `--no-push` skips
+this guard and the release-base probe. `--no-ai` releases remain read-only and
+keep the version-sync precheck.
+
+The tag version is read from `package.json` after the sync
 step, so a mid-run version bump cannot relabel an old tag onto new code.
 
 Publication is idempotent per participating remote. The participating remote

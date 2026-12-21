@@ -13,7 +13,7 @@
  * Exit codes: 0 = every case passed, 1 = a case failed, 2 = fatal.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { handleHelp, parseFlag, rejectUnknown } from "./lib/args.js";
 
@@ -196,6 +196,7 @@ withRepo("published", (repo) => {
   check("a published tag is refused", result.status === 1, tail(result.output));
   check("the refusal names the immutable rule", /already published/.test(result.output));
   check("the published tag did not move", hasRef(repo.origin, `refs/tags/${TAG}`) === base);
+  check("the early published-tag refusal leaves local HEAD unmoved", git(repo.work, ["rev-parse", "HEAD"]) === base);
 });
 
 // ── case 5: a local-only tag is moved (interrupted publish retry) ───────────
@@ -354,6 +355,18 @@ withRepo("no-push-unreachable", (repo) => {
   check("--no-push with unreachable remotes exits 0", result.status === 0, tail(result.output));
   check("--no-push still commits locally", git(repo.work, ["rev-parse", "HEAD"]) !== base);
   check("--no-push creates no local tag", tryGit(repo.work, ["rev-parse", "-q", "--verify", `refs/tags/${TAG}`]) === null);
+  check("--no-push skips the release-base origin probe", !/Cannot probe origin tags/.test(result.output), tail(result.output));
+  check("--no-push skips the published-tag guard probe", !/Cannot verify remote/.test(result.output), tail(result.output));
+});
+
+// ── case 17: --no-ai with no staged changes never bumps ─────────────────────
+withRepo("no-ai-no-bump", (repo) => {
+  const base = git(repo.work, ["rev-parse", "HEAD"]);
+  const versionBefore = JSON.parse(readFileSync(join(repo.work, "package.json"), "utf8")).version;
+  const result = runPipeline(repo, ["--no-ai", "--yes", "--no-push", "--no-mirror"]);
+  check("--no-ai clean-tree release exits 0", result.status === 0, tail(result.output));
+  check("--no-ai creates no commit", git(repo.work, ["rev-parse", "HEAD"]) === base);
+  check("--no-ai did not attempt a version bump", JSON.parse(readFileSync(join(repo.work, "package.json"), "utf8")).version === versionBefore && !/Version bump: DONE/.test(result.output));
 });
 
 // ── case 16: an annotated remote tag resolves to its peeled commit ───────────

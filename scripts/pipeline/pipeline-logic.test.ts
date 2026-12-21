@@ -1053,3 +1053,54 @@ describe("prompt base-ref scoping", () => {
     expect(prompt("sync-review.md")).toContain("git diff HEAD");
   });
 });
+
+// ── state journal flags and the deterministic bump transition ───────────────
+describe("state flag helpers", () => {
+  it("round-trips a flag and treats absent or malformed input as false", () => {
+    const file = join(tempDir("pipe-flag-"), "state.json");
+    expect(runLib('state_flag_get "$1" version_bumped', [file]).trim()).toBe("false");
+    runLib('state_flag_set "$1" version_bumped', [file]);
+    expect(runLib('state_flag_get "$1" version_bumped', [file]).trim()).toBe("true");
+    writeFileSync(file, "{not json");
+    expect(runLib('state_flag_get "$1" version_bumped', [file]).trim()).toBe("false");
+    runLib('state_flag_set "$1" version_bumped', [file]);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ version_bumped: true });
+  });
+
+  it("only treats strict boolean true as set", () => {
+    const file = join(tempDir("pipe-flag-"), "state.json");
+    writeFileSync(file, JSON.stringify({ version_bumped: "true", version_bumping: 1 }));
+    expect(runLib('state_flag_get "$1" version_bumped', [file]).trim()).toBe("false");
+    expect(runLib('state_flag_get "$1" version_bumping', [file]).trim()).toBe("false");
+  });
+
+  it("propagates a write failure from state_flag_set", () => {
+    const bad = join(tempDir("pipe-flag-"), "missing-dir", "state.json");
+    expect(runLibStatus('state_flag_set "$1" version_bumped', [bad]).status).not.toBe(0);
+  });
+
+  it("proves the crash-safe bump transition inputs", () => {
+    const dir = tempDir("pipe-flag-");
+    const bumping = join(dir, "bumping.json");
+    const bumped = join(dir, "bumped.json");
+    writeFileSync(bumping, JSON.stringify({ repo: "r", version_bumping: true }));
+    writeFileSync(bumped, JSON.stringify({ repo: "r", version_bumping: true, version_bumped: true }));
+    expect(runLib('state_flag_get "$1" version_bumped', [bumping]).trim()).toBe("false");
+    expect(runLib('state_flag_get "$1" version_bumping', [bumping]).trim()).toBe("true");
+    expect(runLib('state_flag_get "$1" version_bumped', [bumped]).trim()).toBe("true");
+  });
+
+  it("marks only through the checked writer", () => {
+    const file = join(tempDir("pipe-flag-"), "state.json");
+    runLib('state_mark "$1" sync', [file]);
+    expect(JSON.parse(readFileSync(file, "utf8")).sync).toBe(true);
+  });
+});
+
+describe("sync prompt bump ownership", () => {
+  it("no longer owns the version bump", () => {
+    const prompt = readFileSync(join(ROOT, "scripts", "pipeline", "prompts", "sync.md"), "utf8");
+    expect(prompt).not.toContain("version-bump");
+    expect(prompt).toContain("<BASE_REF>");
+  });
+});
