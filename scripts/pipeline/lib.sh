@@ -225,6 +225,43 @@ state_mark() {
   state_flag_set "$path" "$key"
 }
 
+# ── Completion-token gates ───────────────────────────────────────────────────
+# require_token <file> <ere> <label> — 0 when the file has a whole-line match
+# for <ere>; otherwise prints an error to stderr and returns 1 (never exits).
+require_token() {
+  local file="$1" ere="$2" label="$3"
+  if [[ -f "$file" ]] && grep -qE "$ere" "$file" 2>/dev/null; then
+    return 0
+  fi
+  printf 'Missing required completion token [%s] in %s\n' "$label" "$file" >&2
+  return 1
+}
+
+# sync_completion_kind <file> — prints the last whole-line match among the two
+# exact sync tokens: complete | no-req, else missing (returning 1).
+sync_completion_kind() {
+  local file="$1" line
+  line=$(grep -E '^SYNC COMPLETE( \(no REQ changes\))?\.$' "$file" 2>/dev/null | tail -1 || true)
+  case "$line" in
+    "SYNC COMPLETE.") printf 'complete\n'; return 0 ;;
+    "SYNC COMPLETE (no REQ changes).") printf 'no-req\n'; return 0 ;;
+    *) printf 'missing\n'; return 1 ;;
+  esac
+}
+
+# readme_verify_high_count <file> — prints the last VERIFY high-severity count,
+# or returns 1 when no exact-shaped line exists.
+readme_verify_high_count() {
+  local file="$1" line count
+  line=$(grep -E '^VERIFY .* ([0-9]+) high-severity finding(\(s\)|s)?\.$' "$file" 2>/dev/null | tail -1 || true)
+  if [[ -z "$line" ]]; then
+    return 1
+  fi
+  count=$(sed -E 's/^VERIFY .* ([0-9]+) high-severity finding(\(s\)|s)?\.$/\1/' <<<"$line")
+  [[ "$count" =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$count"
+}
+
 # ── Findings parsing ─────────────────────────────────────────────────────────
 # ref_drift <snapshot-file> <work-file> → drifted | (empty)
 # Byte compare so a generated reference edited after its snapshot is reported

@@ -319,6 +319,8 @@ COMMITTED=false
 # Set by the post-sync code review when it runs; empty when skipped, so the
 # readiness report can omit the line rather than print a placeholder.
 SYNC_REVIEW_COUNTS=""
+# Sync completion kind: complete | no-req | skipped (set when the sync step runs).
+SYNC_KIND="skipped"
 
 if ! $RESUMED; then
   : > "$PIPELINE_LOG_FILE"
@@ -616,7 +618,10 @@ run_readthrough_pass() {
     exit 1
   fi
 
-  token_line=$(grep -oE 'READTHROUGH [0-9]+ critical; [0-9]+ high; [0-9]+ info' "$OUT_READTHROUGH" 2>/dev/null | tail -1 || true)
+  if ! require_token "$OUT_READTHROUGH" '^READTHROUGH [0-9]+ critical; [0-9]+ high; [0-9]+ info$' "READTHROUGH"; then
+    die "Read-through did not emit its required closing token (${OUT_READTHROUGH})."
+  fi
+  token_line=$(grep -E '^READTHROUGH [0-9]+ critical; [0-9]+ high; [0-9]+ info$' "$OUT_READTHROUGH" 2>/dev/null | tail -1 || true)
   if [[ -n "$token_line" ]]; then
     read -r tok <<<"$(sed -E 's/READTHROUGH ([0-9]+) critical; ([0-9]+) high; ([0-9]+) info/\1 \2 \3/' <<<"$token_line")"
     if [[ "$tok" != "$RT_CRITICAL $RT_HIGH $RT_INFO" ]]; then
@@ -776,6 +781,10 @@ else
     state_flag_set "$STATE_FILE" version_bumped \
       || die "Cannot write version_bumped marker to $STATE_FILE."
     info "Version bump: DONE"
+  fi
+
+  if ! SYNC_KIND=$(sync_completion_kind "$OUT_SYNC"); then
+    die "Server sync did not emit a complete or no-REQ completion token (${OUT_SYNC})."
   fi
 
   # Independent code review of the sync diff. The sync agent reviews its own
@@ -1059,6 +1068,12 @@ else
     SCAN_GIT_PID=$!
     wait "$SCAN_PID" || die "AI scan FAILED. Check $OUT_SCAN."
     wait "$SCAN_GIT_PID" || die "AI scan-git FAILED. Check $OUT_SCAN_GIT."
+    if ! require_token "$OUT_SCAN" '^INFOBROKER SCAN COMPLETE\. [0-9]+ findings?\.$' "INFOBROKER SCAN COMPLETE"; then
+      die "AI scan did not emit its required completion token (${OUT_SCAN})."
+    fi
+    if ! require_token "$OUT_SCAN_GIT" '^INFOBROKER GIT SCAN COMPLETE\. [0-9]+ findings?\.$' "INFOBROKER GIT SCAN COMPLETE"; then
+      die "AI scan-git did not emit its required completion token (${OUT_SCAN_GIT})."
+    fi
     local sfile
     for sfile in scan-project.json scan-git.json; do
       if ! findings_count "$PIPELINE_RUN_DIR/$sfile" >/dev/null \
@@ -1088,6 +1103,15 @@ else
   run_pipeline_step "$README_PROMPT" "$OUT_README" --agent "$PIPELINE_LIGHT_AGENT" --model "$PIPELINE_LIGHT_MODEL" --retry
   README_RC=$OPC_RC
   [[ $README_RC -ne 0 ]] && die "README update FAILED. Check $OUT_README."
+  if ! require_token "$OUT_README" '^README UPDATE COMPLETE\.$' "README UPDATE COMPLETE"; then
+    die "README update did not emit its required completion token (${OUT_README})."
+  fi
+  if ! VERIFY_HIGH=$(readme_verify_high_count "$OUT_README"); then
+    die "README update did not emit a parseable VERIFY high-severity count (${OUT_README})."
+  fi
+  if (( VERIFY_HIGH > 0 )); then
+    die "README update reported ${VERIFY_HIGH} high-severity finding(s) (${OUT_README}); fix them before continuing."
+  fi
   state_mark "$STATE_FILE" readme
   status_set readme "passed"
 fi

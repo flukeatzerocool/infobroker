@@ -1239,3 +1239,80 @@ describe("changelog release prompt and gate", () => {
     expect(runs("", "changelog")).toBe(true);
   });
 });
+
+// ── completion-token gates ───────────────────────────────────────────────────
+describe("completion token helpers", () => {
+  const writeFile = (name: string, body: string): string => {
+    const file = join(tempDir("pipe-token-"), name);
+    writeFileSync(file, body);
+    return file;
+  };
+
+  it("require_token accepts a whole-line match and rejects missing/empty", () => {
+    const ok = writeFile("ok.txt", "noise\nDONE.\n");
+    expect(runLibStatus('require_token "$1" "$2" "$3"', [ok, "^DONE\\.$", "DONE"]).status).toBe(0);
+    const missing = writeFile("missing.txt", "not done\n");
+    const res = runLibStatus('require_token "$1" "$2" "$3"', [missing, "^DONE\\.$", "DONE"]);
+    expect(res.status).not.toBe(0);
+    expect(`${res.stdout}${res.stderr}`).toContain("DONE");
+    const empty = writeFile("empty.txt", "");
+    expect(runLibStatus('require_token "$1" "$2" "$3"', [empty, "^DONE\\.$", "DONE"]).status).not.toBe(0);
+  });
+
+  it("sync_completion_kind selects the last exact whole-line match", () => {
+    const complete = writeFile("complete.txt", "SYNC COMPLETE.\n");
+    expect(runLib('sync_completion_kind "$1"', [complete]).trim()).toBe("complete");
+    const noReq = writeFile("noreq.txt", "SYNC COMPLETE (no REQ changes).\n");
+    expect(runLib('sync_completion_kind "$1"', [noReq]).trim()).toBe("no-req");
+    const both = writeFile("both.txt", "SYNC COMPLETE.\nSYNC COMPLETE (no REQ changes).\n");
+    expect(runLib('sync_completion_kind "$1"', [both]).trim()).toBe("no-req");
+    const prose = writeFile("prose.txt", "We will report SYNC COMPLETE. later.\nSYNC COMPLETE.\n");
+    expect(runLib('sync_completion_kind "$1"', [prose]).trim()).toBe("complete");
+    const onlyNoReq = writeFile("only-noreq.txt", "SYNC COMPLETE (no REQ changes).\n");
+    expect(runLib('sync_completion_kind "$1"', [onlyNoReq]).trim()).toBe("no-req");
+    const missing = writeFile("missing.txt", "SYNC COMPLETE (almost).\n");
+    const res = runLibStatus('sync_completion_kind "$1"', [missing]);
+    expect(res.status).not.toBe(0);
+    expect(res.stdout.trim()).toBe("missing");
+  });
+
+  it("readme_verify_high_count parses singular, plural, and (s) forms", () => {
+    const forms: Array<[string, string]> = [
+      ["VERIFY claims: 0 high-severity finding(s).\n", "0"],
+      ["VERIFY claims: 3 high-severity findings.\n", "3"],
+      ["VERIFY claims: 1 high-severity finding.\n", "1"],
+      ["VERIFY cheap: 1 high-severity finding.\nVERIFY latest: 2 high-severity findings.\n", "2"],
+    ];
+    for (const [body, expected] of forms) {
+      const file = writeFile("verify.txt", body);
+      expect(runLib('readme_verify_high_count "$1"', [file]).trim()).toBe(expected);
+    }
+  });
+
+  it("readme_verify_high_count fails on missing, non-numeric, trailing prose, malformed", () => {
+    const badBodies = [
+      "no verify line\n",
+      "VERIFY claims: many high-severity findings.\n",
+      "VERIFY claims: 0 high-severity finding(s). extra prose\n",
+      "VERIFY claims: 0 high-severity finding(s)\n",
+      "",
+    ];
+    for (const body of badBodies) {
+      const file = writeFile("bad-verify.txt", body);
+      expect(runLibStatus('readme_verify_high_count "$1"', [file]).status).not.toBe(0);
+    }
+    expect(
+      runLibStatus('readme_verify_high_count "$1"', [join(tempDir("pipe-token-"), "nope.txt")]).status,
+    ).not.toBe(0);
+  });
+
+  it("keeps the exact token wording in the prompt templates", () => {
+    const prompt = (name: string): string =>
+      readFileSync(join(ROOT, "scripts", "pipeline", "prompts", name), "utf8");
+    expect(prompt("readthrough.md")).toContain("READTHROUGH <crit> critical; <high> high; <info> info");
+    expect(prompt("readme.md")).toContain("VERIFY <summary> <N> high-severity finding(s).");
+    expect(prompt("readme.md")).toContain("README UPDATE COMPLETE.");
+    expect(prompt("scan.md")).toContain("<LABEL> SCAN COMPLETE. <N> findings.");
+    expect(prompt("scan-git.md")).toContain("<LABEL> GIT SCAN COMPLETE. <N> findings.");
+  });
+});

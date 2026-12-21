@@ -146,6 +146,20 @@ re-verify the validated post-commit HEAD and branch. Non-committing concurrent
 edits by another process are not detected by this guard; it protects against
 a moved branch tip or an interleaved commit, not working-tree edits.
 
+Promised completion tokens are gated fail-closed (a missing or malformed token
+fails the step):
+
+- Read-through: `^READTHROUGH [0-9]+ critical; [0-9]+ high; [0-9]+ info$`.
+- Server sync: exactly `SYNC COMPLETE.` (complete) or
+  `SYNC COMPLETE (no REQ changes).` (no-req); the last whole-line match wins
+  and anything else fails the step.
+- README: `^README UPDATE COMPLETE\.$` plus a parseable
+  `^VERIFY .* ([0-9]+) high-severity finding(\(s\)|s)?\.$` line. A missing or
+  malformed count fails, and any count greater than 0 refuses the run naming
+  the output path.
+- AI scan: `^INFOBROKER SCAN COMPLETE\. [0-9]+ findings?\.$` and
+  `^INFOBROKER GIT SCAN COMPLETE\. [0-9]+ findings?\.$`.
+
 `npm run test-push-pipeline` exercises that control flow hermetically: a
 disposable repository, a bare remote, the real pipeline scripts, and a
 toolchain stub that is honored only when `INFOBROKER_PIPELINE_STUB=1` and

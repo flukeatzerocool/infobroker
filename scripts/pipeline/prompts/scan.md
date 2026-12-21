@@ -23,5 +23,8 @@ semantic staleness a gate cannot see:
 For each finding, report: file:line, what is stale, and the suggested fix.
 
 Write a machine-parseable summary to <SUMMARY_JSON> with the JSON shape
-{"status":"complete","findings":N} and end your reply with the line:
-<LABEL> SCAN COMPLETE. N findings. (N is the count — N=0 means clean.)
+{"status":"complete","findings":N}. Then end your reply with this line, verbatim,
+as the final line (substitute <LABEL> and the integer N; N=0 means clean; use
+"1 finding." only for one):
+
+<LABEL> SCAN COMPLETE. <N> findings.

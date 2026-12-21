@@ -53,9 +53,13 @@ Claim | Truth source | Status. Verify at minimum:
 - The refrain "Free first. Privacy always." appears exactly twice.
 - No first-person voice, no naked tool names in prose.
 
-Return exactly one line ending:
-VERIFY ... <N> high-severity finding(s).
-(<N> = 0 means every claim checked out against its source.)
+End your reply with these two lines, in order:
+VERIFY <summary> <N> high-severity finding(s).
+README UPDATE COMPLETE.
 
-Do NOT commit. End with 'README UPDATE COMPLETE.' only if Phase 2 reported
-0 high-severity findings.
+Replace <summary> with a short claim summary, <N> with the integer count, and
+use `finding.` for one and `findings.` for plural (or `finding(s).`); <N> = 0
+means every claim checked out against its source. Emit `README UPDATE COMPLETE.`
+only if Phase 2 reported 0 high-severity findings.
+
+Do NOT commit.
