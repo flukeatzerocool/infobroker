@@ -176,7 +176,8 @@ rationale with confidence. Flag criteria lacking evidence as gaps.
 "related work", "systematic review").
 
 **Pipeline:** define inclusion/exclusion criteria → SEARCH scholarly chains
-(Semantic Scholar, arXiv, CORE) → deduplicate → screen by title/abstract →
+(Semantic Scholar, arXiv, OpenAlex, Europe PMC, Crossref, OpenAIRE, DOAJ) →
+deduplicate → screen by title/abstract →
 EXTRACT full texts → theme synthesis → gap analysis → related-work section →
 WRITE → REDRAFT-CHECK → VALIDATE → POLISH → TRANSLATE (if needed) →
 REVALIDATE → ARCHIVE → CITE.

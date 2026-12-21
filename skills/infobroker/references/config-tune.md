@@ -24,8 +24,8 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 
 | Key | Default | Effect |
 |-----|---------|--------|
-| `max_pages` / `max_total_pages` | 3 / 8 | Pages fetched when `search_web` runs with `deep: true`. Lower both to cut the most token-heavy mode. |
-| `concurrency` | 4 | Parallel page fetches. |
+| `max_pages` / `max_total_pages` | 5 / 8 | Pages fetched when `search_web` runs with `deep: true` (`standard` uses 3). Lower both to cut the most token-heavy mode. |
+| `concurrency` | 6 | Parallel page fetches (`standard` uses 4). |
 | `max_ms` | 8000 | Wall-time budget for the deep pass. |
 | `early_exit_score` | 0.3 | Stop fetching when a passage already scores this well. Raise to exit sooner. |
 
@@ -33,7 +33,7 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 
 | Key | Default | Effect |
 |-----|---------|--------|
-| `max_variants` | 3 | Query variants fanned out. |
+| `max_variants` | 5 | Query variants fanned out (`standard` uses 3). |
 | `max_pages_per_variant` | 2 | Pages deep-read per variant. `max_variants × max_pages_per_variant` is the compile's page cost. |
 | `concurrency` | 4 | Concurrent variant searches; the resolved tier's read concurrency wins in `search_web`. |
 
@@ -71,7 +71,7 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 | Key | Default | Effect |
 |-----|---------|--------|
 | `quality.enabled` | true | Fuse the leading providers when `priority: quality` is requested. Disable to keep single-chain ordering. |
-| `quality.fuse_providers` | 3 | Providers fanned out for fusion. Each one costs an HTTP call. |
+| `quality.fuse_providers` | 5 | Providers fanned out for fusion (`standard` uses 3). Each one costs an HTTP call. |
 | `quality.rrf_k` | 60 | Rank-constant smoothing; higher flattens the consensus bonus. |
 | `quality.max_latency_ms` | 4000 | Fusion ceiling; results already collected are returned when it is reached. |
 | `reserve` | `["searxng"]` | Providers appended behind a chain whose primary is at its quota warning threshold. |
@@ -84,7 +84,7 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 | `rate_limit_bench_ms` | 60s / 5m / 15m | Escalating bench after a 429. |
 | `auth_bench_ms` | 1h / 6h / 24h | Escalating bench after an auth failure or CAPTCHA. |
 | `server_after_failures` / `server_bench_ms` | 3 / 30s | Bench after consecutive timeouts or 5xx. |
-| `parse_bench_ms` | 6h | Bench after a parse failure. |
+| `parse_bench_ms` / `parse_after_failures` | 15m / 2 | Bench after consecutive parse failures. |
 
 ## Source quality (`source_quality`)
 

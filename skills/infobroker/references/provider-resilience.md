@@ -29,7 +29,7 @@ or out of quota. Requirement citations live in `infobroker.md`.
 | HTTP 429 | 1 min | 5 min, then 15 min |
 | Auth failure / CAPTCHA | 1 h | 6 h, then 24 h |
 | Timeout or 5xx | 30 s after three in a row | resets on success |
-| Parse failure | 6 h | resets on success |
+| Parse failure | 15 min after two in a row | resets on success |
 | Empty answer | no bench | yield demotion behind the chain |
 
 Each bench carries bounded jitter (20% by default) so a fleet does not retry

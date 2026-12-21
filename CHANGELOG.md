@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.21 — Release 2026.12.21
 
 - Release pipeline now runs a cheap static preflight before AI edits and one
   full final gate on the tree to ship, with targeted repair checks instead of

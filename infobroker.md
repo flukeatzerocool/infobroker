@@ -1,6 +1,6 @@
 # Infobroker — Research & Writing Professional MCP Server
 
-**Spec version:** 2026.12.20
+**Spec version:** 2026.12.21
 
 ## Contents
 
@@ -33,22 +33,22 @@ and a failed fetch re-enters direction.
 
 | Function | Obligation | Evidence |
 |---|---|---|
-| **Direction** | Turn the consumer's need into an executable requirement — intent, sources, language, depth, shape, audience and handling — disclose what was inferred, and offer the choice instead of searching when two materially different requirements are plausible. | §7 dispatch; REQ-020a, REQ-020b, REQ-020c, REQ-020e, REQ-124, REQ-128, REQ-131, REQ-131a |
-| **Collection** | Reach the right sources across search, reference, scholarly, code, Q&A, news, filings and macro data, and degrade rather than fail when a provider is unavailable. | §A provider catalog; REQ-020h, REQ-031, REQ-031a, REQ-031b |
-| **Processing and exploitation** | Turn raw provider responses into citable evidence: source identity and modality, dates, snapshots, deduplication, truncation and quota accounting. | REQ-003, REQ-004, REQ-021c, REQ-038, REQ-121, REQ-122 |
+| **Direction** | Turn the consumer's need into an executable requirement — intent, sources, language, depth, shape, audience, and handling — disclose what was inferred, and offer the choice instead of searching when two materially different requirements are plausible. | §7 dispatch; REQ-020a, REQ-020b, REQ-020c, REQ-020e, REQ-124, REQ-128, REQ-131, REQ-131a |
+| **Collection** | Reach the right sources across search, reference, scholarly, code, Q&A, news, filings, and macro data, and degrade rather than fail when a provider is unavailable. | §A provider catalog; REQ-020h, REQ-031, REQ-031a, REQ-031b |
+| **Processing and exploitation** | Turn raw provider responses into citable evidence: source identity and modality, dates, snapshots, deduplication, truncation, and quota accounting. | REQ-003, REQ-004, REQ-021c, REQ-038, REQ-121, REQ-122 |
 | **Analysis and production** | Corroborate, attribute, calibrate confidence and likelihood, and state alternatives and gaps — judgments and graded claims, not link lists. | REQ-026a, REQ-115, REQ-123, REQ-132 |
 | **Dissemination** | Deliver manifest-bearing reports that pass the quality gate, archive with a receipt, and stay recallable and re-checkable. | REQ-114, REQ-116, REQ-119, REQ-110 |
 
 The knowledge base is the loop's memory, not a side cache: a disseminated
 product is stored with its claims and source hashes, the next direction step
 recalls it before collecting anything new (KB-First Sufficiency, REQ-076), and
-monitoring compares against it later (REQ-117, REQ-125). With no knowledge base
+monitoring compares against it later (REQ-117, REQ-125). With no knowledge base,
 the pipeline still runs end to end, statelessly; the knowledge base is an
 accelerator and a memory, never a prerequisite.
 
 Constraints hold across every function: zero-config operation answers without an
 API key; one connection is one configuration; API keys never appear in tool
-output, logs or errors; and every tool input is validated server-side before any
+output, logs, or errors; and every tool input is validated server-side before any
 outbound request (SR-001–SR-010).
 
 The five-function model follows the intelligence cycle formalized in 1948 by
@@ -68,7 +68,7 @@ through a single, impartial interface. It doesn't collect secrets, cultivate
 sources, or pick sides. It retrieves, normalizes, and delivers.
 
 In intelligence-cycle terms: the requirement is direction; provider backends are
-collection; the normalizer, rate limiter and quota tracker are processing and
+collection; the normalizer, rate limiter, and quota tracker are processing and
 exploitation; corroboration and calibration are analysis and production; and the
 report is dissemination. The knowledge base carries the feedback that closes the
 circuit, so the next question starts from what the last answer established —
@@ -106,7 +106,7 @@ route to Infobroker first, falling back to built-ins only on error.
 - **SR-001 Outbound by design.** Infobroker's primary operation is outbound HTTP requests. A local knowledge base may cache and index prior research results for semantic retrieval. The knowledge base is derivative — the server must function correctly when the KB is uninitialized or disabled.
 - **SR-002 Single user.** One connection = one config. No multi-tenancy.
 - **SR-003 API keys never surfaced.** Keys from env vars are injected at startup and never appear in tool output, logs, errors, or `inspect_providers` health responses.
-- **SR-004 Zero-config works.** DuckDuckGo and Wiby (in-process scraping) + Jina Reader, Wikipedia, Wiktionary, Wikiquote, Wikisource, Wikidata, OpenStreetMap, Internet Archive, Open Library, ClinicalTrials.gov, arXiv, Semantic Scholar, Stack Exchange, GitHub, OpenAlex, Europe PMC, Crossref, OpenAIRE, DOAJ, Hacker News, GDELT, SEC EDGAR, World Bank (free HTTP, no API key required) provide a functional default.
+- **SR-004 Zero-config works.** DuckDuckGo and Wiby (in-process scraping) + Jina Reader, Wikipedia, Wiktionary, Wikiquote, Wikisource, Wikidata, OpenStreetMap, Internet Archive, Open Library, ClinicalTrials.gov, arXiv, Semantic Scholar, Stack Exchange, GitHub, OpenAlex, Europe PMC, Crossref, OpenAIRE, DOAJ, OpenCitations, Hacker News, GDELT, SEC EDGAR, World Bank (free HTTP, no API key required) provide a functional default.
 - **SR-005 Providers are standalone modules.** Each search/content backend exports functions matching a common signature convention. Adding, removing, or swapping a provider requires updating the tool dispatch table but does not require modifying the tool surface — tool names, schemas, and response formats remain unchanged.
 - **SR-006 Config hot-reloadable.** The config file is reloaded on `reload_config` invocation (or SIGHUP on the process) without dropping active connections.
 - **SR-007 Quota state persists.** Quota counters survive restarts via a JSON state file.
@@ -177,7 +177,7 @@ route to Infobroker first, falling back to built-ins only on error.
 | **URL-based provider** | A provider whose endpoint is configured through `INFOBROKER_<PROVIDER>_URL` rather than a fixed host, including the built-in scholarly providers. |
 | **Reserve tier** | The providers named by the top-level `reserve` configuration list, appended behind the selected chain when its primary is quota-warned (REQ-020a, REQ-034). |
 | **Dispatch chain** | The ordered provider list for a task type (§7.2), primary first; used for auto-selection (REQ-020a) and, on failure, as the fallback chain (REQ-031). |
-| **Capability** | A function a provider declares (e.g. `web_search`, `academic`, `content_fetch`). Capability tokens name the task types (§7.1) a provider serves plus `web_search`, `suggest`, and `content_fetch`; they are declarative metadata, and chain membership comes from the `dispatch` configuration (§7.2). |
+| **Capability** | A function a provider declares (e.g. `web_search`, `academic`, `content_fetch`). Capability tokens name the task types (§7.1) a provider serves plus `web_search`, `suggest`, `content_fetch`, and `citation`; they are declarative metadata, and chain membership comes from the `dispatch` configuration (§7.2). |
 | **Provider status** | A configured provider's assessed state: `active`, `inactive` (missing key or unreachable), `degraded` (latency above a configurable threshold, a provider that reports itself degraded, an active cooldown, or quota at the warning threshold), or `exhausted` (quota consumed; REQ-013, REQ-034). |
 | **Source type** | A label carried by a normalized result, a corroborating source, or a KB document. On results it is the provider-declared content kind (e.g. `academic`, `news`); in corroboration it denotes the source-authority class (REQ-026a); on KB documents it is a caller-assigned tag (e.g. `report`). |
 | **Quota** | Per-provider daily and monthly usage counters, persisted across restarts (REQ-033). |
@@ -883,7 +883,8 @@ assessed state, which additionally includes `exhausted`. Rate limits are not an
 interface member: each provider's limits are configuration
 (`ProviderConfig.rate_limit`) enforced by the shared throttle (REQ-030).
 Capability tokens name the functions a provider serves and match the configured
-token vocabulary (§7.1) plus `web_search`, `suggest`, and `content_fetch`; they
+token vocabulary (§7.1) plus `web_search`, `suggest`, `content_fetch`, and
+`citation`; they
 are declarative metadata read by configuration validation and provider
 reporting, not a routing table. Dispatch is keyed by task type and comes from
 the `dispatch` configuration (§7.2): a provider serves a task type when the
