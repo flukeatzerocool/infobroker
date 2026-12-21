@@ -1,6 +1,6 @@
 # Push Pipeline
 
-The read-through reviews the change set since the last release tag plus every
+The read-through reviews the change set since the release base plus every
 REQ that references a changed tool, file, flag, or provider, then one rotating
 spec shard as a drift pass. Six shards keyed to section anchors cover the whole
 file every six releases; the cursor is the newest line-initial
@@ -12,10 +12,10 @@ the whole spec in one pass instead.
 The release change set is the diff from the last published release base through
 the working tree. `release_base_ref` resolves that base to a full commit SHA:
 the highest numeric CalVer tag merged into HEAD and published on origin; when
-the origin probe is disabled (`--no-push`), fails, or no merged tag is
-published, it warns and falls back to the highest local merged tag (a
-local-only tag never outranks a published one), then `origin/main`, then the
-root commit. The read-through scope, sync and changelog prompts, and the
+the origin probe is disabled by `--no-push`, fails, or finds no published
+merged tag, it falls back to the highest local merged tag (warning on probe
+failure or local-only fallback; a local-only tag never outranks a published
+one), then `origin/main`, then the root commit. The read-through scope, sync and changelog prompts, and the
 semantic/README guards all diff from that base; untracked files are added
 separately. REQ-body change detection parses `**REQ-...**` blocks and their body
 paragraphs, so wrapped bodies and case-only body changes count while
@@ -38,7 +38,8 @@ changed no source or config, halts on a critical finding, and repairs high
 findings within the same fix budget. Exhausting the budget
 stops the run for human attention; it never loops unbounded. The default run
 commits the prepared tree once, keeping the `(review SN/K)` shard marker in the
-subject; `--split-commits` opts into the convention series (spec → source →
+subject (split-series commits carry the marker in their shared body);
+`--split-commits` opts into the convention series (spec → source →
 tests → pipeline → docs → release, from the pure `planCommits` classifier in
 `scripts/lib/release-policy.ts`), where each earlier commit is `typecheck`-
 verified and the version stamps plus the new CHANGELOG entry are snapshotted,
@@ -101,11 +102,12 @@ no `## Unreleased` heading remains. A `CHANGELOG NO CHANGE.` reply fails this
 check if the title is empty or Unreleased remains. Ranges excluding
 `changelog`, `--to`, `--dry-run`, `--no-ai`, and stub runs skip both promotion
 and check. `Unreleased` stays valid outside a pipeline release; the repository
-CHANGELOG is not retroactively rewritten, only the next pipeline release (and
-Increment 10's bullet) edit it.
+CHANGELOG is not retroactively rewritten; only the next pipeline release and
+the pipeline-reliability bullet added in this change edit it.
 
-The tag version is read from `package.json` after the sync
-step, so a mid-run version bump cannot relabel an old tag onto new code.
+The release version and tag name are derived once from `package.json` after
+the sync block, so a mid-run version bump cannot relabel an old tag onto new
+code.
 
 Publication is idempotent per participating remote. The participating remote
 set is defined once: `origin`, plus `github` when that remote is configured

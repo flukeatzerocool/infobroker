@@ -9,6 +9,15 @@
 
 ## Unreleased — Search responsiveness and fallback transparency
 
+- The release pipeline now recovers a failed mirror push on re-run, anchors
+  change-set checks to the last published release base, bumps the version
+  deterministically with a crash-safe journal, serializes runs with a kernel
+  lock while refusing detached HEAD and moved branch tips, promotes unreleased
+  changelog notes with release-header validation, gates completion tokens, and
+  fails closed when deterministic scans crash; recovery guidance, commit
+  summaries, run-id validation, dry-run tree checks, split-review shard
+  tracking, and pre-flight divergence detection are corrected.
+
 - Bundled skill guidance now requires caller hygiene: reading and reporting
   `meta.kb_recall`, `meta.collection`, `meta.relevance.band`, direction and
   attempt diagnostics, `notices`, and error bodies; running a `verify_claims`

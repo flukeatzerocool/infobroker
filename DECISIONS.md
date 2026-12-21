@@ -16,6 +16,36 @@ the configuration. REQ-143, the §9.2 scenario, `docs/upgrade.md`, and the
 changelog state reporting-only as settled, and the deferred nested-enforcement
 item is removed from `ROADMAP.md`.
 
+### D-207: Release Pipeline Reliability Guarantees (2026-12-20)
+
+Release publication rests on seven invariants. One release base anchors every
+change-set check: the highest numeric CalVer tag merged into HEAD and published
+on origin, falling back to the highest local merged tag, `origin/main`, then
+the root commit; REQ-body changes are detected by parsing REQ blocks so wrapped
+bodies and case-only body edits count while narrative and header-only edits do
+not. The version bump is deterministic inside the sync block with crash-safe
+`version_bumping`/`version_bumped` journal flags; release identity is derived
+once; and a staged commit whose version tag already exists on a participating
+remote refuses before local HEAD advances. Publication is idempotent per
+participating remote (`origin`, plus a configured mirror unless `--no-mirror`)
+with `create`/`move`/`keep`/`refuse` tag decisions, per-remote stale refspec
+plans, atomic pushes, post-push verification, and mirror-failure recovery.
+
+Non-dry runs hold a kernel `flock` on `infobroker-pipeline.lock` in the git
+common directory and refuse detached HEAD, a moved branch tip, or an
+interleaved commit before staging, before commit, after commit, and before
+tag/push. Changelog promotion is deterministic and range-gated, and the release
+header requires one dated top heading with a non-empty title and no
+`## Unreleased`. Promised completion tokens and deterministic scan summaries
+fail closed, and README high-severity counts refuse the run. Recovery advice is
+non-destructive, commit summaries derive only from passed steps, `--run-id` is
+validated before any directory is created, dry runs verify the working tree is
+unchanged, split-series reviews carry the shard cursor in the commit body, and
+pre-flight divergence fetches origin before committing. D-085 (prep/release
+split), D-092 (published tag immutability), and D-123/D-124 (increment record
+and seal ordering) are preserved. The change landed as ten local commits with
+no push.
+
 ### D-205: Document the Configuration Upgrade and Deprecation Window (REQ-054, REQ-105, REQ-143, REQ-144, REQ-148; 2026-12-17)
 
 Operator guidance now lives in `docs/upgrade.md` and the README Operational
