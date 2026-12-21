@@ -146,7 +146,17 @@ present remote target equals HEAD the tag is satisfied (`keep`): the local tag
 is created or aligned to HEAD if needed, and no remote tag is ever moved. With
 no present remote target, `create` tags HEAD, while `move` applies only to an
 interrupted publish's local-only tag that still carries the release version and
-is an ancestor of HEAD. Annotated tags are compared by their peeled commit SHA.
+is an ancestor of HEAD. Release tags are created annotated (`git tag -a -m` with `release_tag_message`:
+`v<version> — <title>` from the CHANGELOG heading, or `Release v<version>` when
+bare); git's `tag.gpgSign` remains authoritative for signing. Annotated tags
+are compared by their peeled commit SHA. Release commits (single and
+split-series alike) carry trailers after the summary: `Release-Base`,
+`Release-Version`, `Review-Shard`, `Run-Id`, and `Repairs`. Every successful
+non-dry completion, including `--no-push`, archives the run record under
+`${INFOBROKER_RELEASE_ARCHIVE:-${XDG_STATE_HOME:-$HOME/.local/state}/infobroker/releases}/run-<version>-<timestamp>`
+with `state.json`, `publish-snapshot.tsv`, `readthrough.json`, `sync-review.json`,
+`scan-refs.json`, `scan-git-refs.json`, `fixture-freshness.txt`, `timings/`,
+and `readiness.txt`, and prints the archive path.
 
 The publish plan emits only the stale refspecs per remote (branch first, then
 tag) and pushes them with `--atomic` in one push per remote, so a rejected tag

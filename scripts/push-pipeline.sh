@@ -386,33 +386,39 @@ print_readiness_report() {
     stat=$(git -C "$PROJECT_DIR" diff --shortstat HEAD~1..HEAD 2>/dev/null || true)
     [[ -z "$stat" ]] && stat="no file changes in HEAD"
   fi
+  local report_file="$PIPELINE_RUN_DIR/readiness.txt" label
+  {
+    printf '═══════════════════════════════════════════════\n'
+    printf 'Readiness report\n'
+    printf '═══════════════════════════════════════════════\n'
+    printf '  Branch:        %s\n' "$BRANCH"
+    printf '  Version:       %s\n' "${RELEASE_VERSION:-$VERSION}"
+    printf '  HEAD:          %s (%s)\n' "$sha" "$stat"
+    if $DEEP_REVIEW; then
+      printf '  Review:        deep (whole spec)\n'
+    elif [[ -n "$REVIEW_SHARD" ]]; then
+      printf '  Review:        change set + shard %s/%s\n' "$REVIEW_SHARD" "$REVIEW_SHARD_COUNT"
+    fi
+    for step in $STEP_ORDER; do
+      printf '  %-13s %s\n' "$step:" "${STEP_STATUS[$step]:-not run}"
+    done
+    if ((${#REPAIR_ATTEMPTS[@]} > 0)); then
+      for label in "${!REPAIR_ATTEMPTS[@]}"; do
+        (( ${REPAIR_ATTEMPTS[$label]:-0} > 0 )) || continue
+        printf '  repaired:      %s (%s attempt(s))\n' "$label" "${REPAIR_ATTEMPTS[$label]}"
+      done
+    fi
+    if [[ -n "${SYNC_REVIEW_COUNTS:-}" ]]; then
+      printf '  Code review:   %s\n' "$SYNC_REVIEW_COUNTS"
+    fi
+    printf '  Scan findings: %s\n' "${SCAN_FINDINGS:-?}"
+    printf '  Fixtures:      %s stale\n' "${FIXTURE_STALE:-?}"
+    printf '  Run dir:       %s\n' "$PIPELINE_RUN_DIR"
+  } > "$report_file"
   info "═══════════════════════════════════════════════"
   info "Readiness report"
   info "═══════════════════════════════════════════════"
-  printf '  Branch:        %s\n' "$BRANCH"
-  printf '  Version:       %s\n' "${RELEASE_VERSION:-$VERSION}"
-  printf '  HEAD:          %s (%s)\n' "$sha" "$stat"
-  if $DEEP_REVIEW; then
-    printf '  Review:        deep (whole spec)\n'
-  elif [[ -n "$REVIEW_SHARD" ]]; then
-    printf '  Review:        change set + shard %s/%s\n' "$REVIEW_SHARD" "$REVIEW_SHARD_COUNT"
-  fi
-  for step in $STEP_ORDER; do
-    printf '  %-13s %s\n' "$step:" "${STEP_STATUS[$step]:-not run}"
-  done
-  if ((${#REPAIR_ATTEMPTS[@]} > 0)); then
-    local label
-    for label in "${!REPAIR_ATTEMPTS[@]}"; do
-      (( ${REPAIR_ATTEMPTS[$label]:-0} > 0 )) || continue
-      printf '  repaired:      %s (%s attempt(s))\n' "$label" "${REPAIR_ATTEMPTS[$label]}"
-    done
-  fi
-  if [[ -n "${SYNC_REVIEW_COUNTS:-}" ]]; then
-    printf '  Code review:   %s\n' "$SYNC_REVIEW_COUNTS"
-  fi
-  printf '  Scan findings: %s\n' "${SCAN_FINDINGS:-?}"
-  printf '  Fixtures:      %s stale\n' "${FIXTURE_STALE:-?}"
-  printf '  Run dir:       %s\n' "$PIPELINE_RUN_DIR"
+  tail -n +4 "$report_file"
   echo ""
 }
 
@@ -1324,17 +1330,36 @@ else
   elif [[ -n "$REVIEW_SHARD" ]]; then
     REVIEW_SUFFIX=" (review ${REVIEW_SHARD}/${REVIEW_SHARD_COUNT})"
   fi
+  REVIEW_SHARD_LABEL="none"
+  if $DEEP_REVIEW; then
+    REVIEW_SHARD_LABEL="deep"
+  elif [[ -n "$REVIEW_SHARD" ]]; then
+    REVIEW_SHARD_LABEL="$REVIEW_SHARD"
+  fi
+  REPAIRS_CSV=""
+  if ((${#REPAIR_ATTEMPTS[@]} > 0)); then
+    while IFS= read -r repair_label; do
+      [[ -n "$repair_label" ]] || continue
+      repair_count="${REPAIR_ATTEMPTS[$repair_label]:-0}"
+      (( repair_count > 0 )) || continue
+      [[ -n "$REPAIRS_CSV" ]] && REPAIRS_CSV+=","
+      REPAIRS_CSV+="${repair_label}=${repair_count}"
+    done < <(printf '%s\n' "${!REPAIR_ATTEMPTS[@]}" | sort)
+  fi
+  [[ -n "$REPAIRS_CSV" ]] || REPAIRS_CSV="none"
+  COMMIT_TRAILERS=$(compose_commit_trailers "$RELEASE_BASE" "$RELEASE_VERSION" \
+    "$REVIEW_SHARD_LABEL" "$(basename "$PIPELINE_RUN_DIR")" "$REPAIRS_CSV")
   COMMIT_BODY="Push pipeline ${COMMIT_DATE}${REVIEW_SUFFIX}
 
-${COMMIT_SUMMARY}"
+${COMMIT_SUMMARY}
+
+${COMMIT_TRAILERS}"
 
   if ! $SPLIT_COMMITS; then
     # Default (AGENTS.md): one commit per increment. The subject keeps the
     # rotating-shard marker, which is the cursor last_review_shard reads.
     warn "Committing changes as a single commit..."
-    git -C "$PROJECT_DIR" commit -m "Push pipeline ${COMMIT_DATE}${REVIEW_SUFFIX}
-
-${COMMIT_SUMMARY}"
+    git -C "$PROJECT_DIR" commit -m "$COMMIT_BODY"
     assert_commit_parent "$PROJECT_DIR" "$RUN_START_HEAD"
     COMMITTED=true
     info "Commit: DONE"
@@ -1413,6 +1438,8 @@ print_readiness_report
 
 if $NO_PUSH; then
   warn "No-push mode: push, tag, and mirror sync skipped (commit is local only)."
+  RELEASE_ARCHIVE_PATH=$(write_release_archive "$RELEASE_VERSION" || true)
+  [[ -n "$RELEASE_ARCHIVE_PATH" ]] && info "Release archive: $RELEASE_ARCHIVE_PATH"
   exit 0
 fi
 
@@ -1461,16 +1488,22 @@ fi
 case "$ACTION" in
   nothing)
     info "Nothing to ship — every participating remote matches HEAD."
+    RELEASE_ARCHIVE_PATH=$(write_release_archive "$RELEASE_VERSION" || true)
+    [[ -n "$RELEASE_ARCHIVE_PATH" ]] && info "Release archive: $RELEASE_ARCHIVE_PATH"
     exit 0
     ;;
   skip)
     warn "No-push mode: push, tag, and mirror sync skipped (commit is local only)."
+    RELEASE_ARCHIVE_PATH=$(write_release_archive "$RELEASE_VERSION" || true)
+    [[ -n "$RELEASE_ARCHIVE_PATH" ]] && info "Release archive: $RELEASE_ARCHIVE_PATH"
     exit 0
     ;;
   prompt)
     read -r -p "Push ${BRANCH}, tag ${TAG_NAME}, and publish to ${PARTICIPATING_REMOTES[*]}? (y/N) " confirm
     if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
       warn "Push declined — the local commit is kept. Re-run with --yes to publish."
+      RELEASE_ARCHIVE_PATH=$(write_release_archive "$RELEASE_VERSION" || true)
+      [[ -n "$RELEASE_ARCHIVE_PATH" ]] && info "Release archive: $RELEASE_ARCHIVE_PATH"
       exit 0
     fi
     ;;
@@ -1608,5 +1641,9 @@ if [[ -d "$PIPELINE_RUN_DIR/timings" ]]; then
 fi
 echo "  Pushed to origin/${BRANCH} — v${RELEASE_VERSION}"
 echo "  Logs: $PIPELINE_RUN_DIR"
+RELEASE_ARCHIVE_PATH=$(write_release_archive "$RELEASE_VERSION" || true)
+if [[ -n "$RELEASE_ARCHIVE_PATH" ]]; then
+  echo "  Archive: $RELEASE_ARCHIVE_PATH"
+fi
 echo ""
 info "Done."

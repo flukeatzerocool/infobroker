@@ -1743,6 +1743,73 @@ describe("ai_diff_gate_action", () => {
   }
 });
 
+describe("release_tag_message", () => {
+  it("uses the CHANGELOG title when the version heading has one", () => {
+    const dir = tempDir("pipe-tagmsg-");
+    writeFileSync(
+      join(dir, "CHANGELOG.md"),
+      "# Changelog\n\n## 2026.12.20 — Release pipeline process improvements\n\n- Entry.\n",
+    );
+    expect(runLib('release_tag_message "$1"', ["2026.12.20"], { PROJECT_DIR: dir }).trim()).toBe(
+      "v2026.12.20 — Release pipeline process improvements",
+    );
+  });
+
+  it("falls back to Release v<version> for a bare heading", () => {
+    const dir = tempDir("pipe-tagmsg-bare-");
+    writeFileSync(join(dir, "CHANGELOG.md"), "# Changelog\n\n## 2026.12.20\n\n- Entry.\n");
+    expect(runLib('release_tag_message "$1"', ["2026.12.20"], { PROJECT_DIR: dir }).trim()).toBe(
+      "Release v2026.12.20",
+    );
+    writeFileSync(join(dir, "CHANGELOG.md"), "# Changelog\n\n## 2026.12.20 — \n\n- Entry.\n");
+    expect(runLib('release_tag_message "$1"', ["2026.12.20"], { PROJECT_DIR: dir }).trim()).toBe(
+      "Release v2026.12.20",
+    );
+  });
+});
+
+describe("compose_commit_trailers", () => {
+  it("emits all five trailers with normalized none values", () => {
+    const out = runLib('compose_commit_trailers "$1" "$2" "$3" "$4" "$5"', [
+      "abc123",
+      "2026.12.20",
+      "S3",
+      "run-20261220-000000",
+      "",
+    ]).trim();
+    expect(out).toBe(
+      [
+        "Release-Base: abc123",
+        "Release-Version: 2026.12.20",
+        "Review-Shard: S3",
+        "Run-Id: run-20261220-000000",
+        "Repairs: none",
+      ].join("\n"),
+    );
+  });
+
+  it("carries single/split labels and repair counts", () => {
+    const single = runLib('compose_commit_trailers "$1" "$2" "$3" "$4" "$5"', [
+      "base",
+      "1.0.0",
+      "none",
+      "run-single",
+      "none",
+    ]).trim();
+    expect(single).toContain("Review-Shard: none");
+    expect(single).toContain("Repairs: none");
+    const split = runLib('compose_commit_trailers "$1" "$2" "$3" "$4" "$5"', [
+      "base",
+      "1.0.0",
+      "deep",
+      "run-split",
+      "Read-through=1,Final gate=2",
+    ]).trim();
+    expect(split).toContain("Review-Shard: deep");
+    expect(split).toContain("Repairs: Read-through=1,Final gate=2");
+  });
+});
+
 describe("deterministic generated references", () => {
   it("regenerates config.schema.json with the other generated references", () => {
     const script = readFileSync(join(ROOT, "scripts", "push-pipeline.sh"), "utf8");

@@ -917,6 +917,26 @@ participating_remotes() {
   fi
 }
 
+# release_tag_message <version> — the annotated tag message: `v<version> — <title>`
+# from the top `## <version> — <title>` CHANGELOG heading, or `Release v<version>`
+# when no title exists.
+release_tag_message() {
+  local version="$1" changelog="${PROJECT_DIR:-.}/CHANGELOG.md" heading title="" escaped
+  escaped="${version//./\\.}"
+  if [[ -f "$changelog" ]]; then
+    heading=$(grep -m1 -E "^##[[:space:]]+${escaped}([[:space:]]|$)" "$changelog" || true)
+    if [[ "$heading" =~ ^##[[:space:]]+[^[:space:]]+[[:space:]]+—[[:space:]]*(.*)$ ]]; then
+      title="${BASH_REMATCH[1]}"
+      title="${title%"${title##*[![:space:]]}"}"
+    fi
+  fi
+  if [[ -n "$title" ]]; then
+    printf 'v%s — %s\n' "$version" "$title"
+  else
+    printf 'Release v%s\n' "$version"
+  fi
+}
+
 # tag_release <version> <policy-cli> <snapshot-file>
 # Publication is idempotent per participating remote: a tag present at HEAD on
 # every present remote is kept, a tag present elsewhere is refused, and only a
@@ -925,8 +945,9 @@ participating_remotes() {
 tag_release() {
   local version="$1" policy="$2" snapshot="${3:-}"
   local tag="v${version}" exists=0 tag_version="-" ancestor=0 local_commit="-" head_sha
-  local name b t decision action reason tagged
+  local name b t decision action reason tagged tag_msg
   local -a args=()
+  tag_msg=$(release_tag_message "$version")
   head_sha=$(git -C "$PROJECT_DIR" rev-parse HEAD)
   git -C "$PROJECT_DIR" rev-parse -q --verify "refs/tags/${tag}" >/dev/null 2>&1 && exists=1
   if [[ "$exists" == "1" ]]; then
@@ -952,18 +973,18 @@ tag_release() {
   reason="${decision#*|}"
   case "$action" in
     create)
-      git -C "$PROJECT_DIR" tag "$tag"
+      git -C "$PROJECT_DIR" tag -a -m "$tag_msg" "$tag"
       ;;
     move)
       warn "Tag ${tag} — ${reason}."
-      git -C "$PROJECT_DIR" tag -f "$tag"
+      git -C "$PROJECT_DIR" tag -f -a -m "$tag_msg" "$tag"
       ;;
     keep)
       if [[ "$exists" != "1" ]]; then
-        git -C "$PROJECT_DIR" tag "$tag"
+        git -C "$PROJECT_DIR" tag -a -m "$tag_msg" "$tag"
       elif [[ "$local_commit" != "$head_sha" ]]; then
         warn "Tag ${tag} — ${reason}."
-        git -C "$PROJECT_DIR" tag -f "$tag"
+        git -C "$PROJECT_DIR" tag -f -a -m "$tag_msg" "$tag"
       fi
       ;;
     refuse)
@@ -1277,6 +1298,40 @@ compose_commit_summary() {
   fi
   local IFS=' '
   printf '%s\n' "${parts[*]}"
+}
+
+# compose_commit_trailers <release_base> <version> <review_shard> <run_id> <repairs>
+# — stable commit trailers appended after the summary. Empty shard/repairs are
+# normalized to "none".
+compose_commit_trailers() {
+  local base="$1" version="$2" shard="$3" run_id="$4" repairs="$5"
+  [[ -n "$shard" ]] || shard="none"
+  [[ -n "$repairs" ]] || repairs="none"
+  printf 'Release-Base: %s\nRelease-Version: %s\nReview-Shard: %s\nRun-Id: %s\nRepairs: %s\n' \
+    "$base" "$version" "$shard" "$run_id" "$repairs"
+}
+
+# write_release_archive <version> — copy the durable run record to the archive
+# directory: $INFOBROKER_RELEASE_ARCHIVE or
+# ${XDG_STATE_HOME:-$HOME/.local/state}/infobroker/releases/run-<version>-<timestamp>.
+# Prints the archive path. Missing artifacts are skipped.
+write_release_archive() {
+  local version="$1" source_dir="${PIPELINE_RUN_DIR:-}" base ts dest f
+  [[ -n "$source_dir" && -d "$source_dir" ]] || return 0
+  base="${INFOBROKER_RELEASE_ARCHIVE:-${XDG_STATE_HOME:-$HOME/.local/state}/infobroker/releases}"
+  ts="${TIMESTAMP:-$(date +%Y%m%d-%H%M%S)}"
+  dest="$base/run-${version}-${ts}"
+  mkdir -p "$dest" || return 1
+  for f in state.json publish-snapshot.tsv readthrough.json sync-review.json scan-refs.json scan-git-refs.json fixture-freshness.txt readiness.txt; do
+    if [[ -f "$source_dir/$f" ]]; then
+      cp "$source_dir/$f" "$dest/$f" || true
+    fi
+  done
+  if [[ -d "$source_dir/timings" ]]; then
+    mkdir -p "$dest/timings" || true
+    cp -R "$source_dir/timings/." "$dest/timings/" 2>/dev/null || true
+  fi
+  printf '%s\n' "$dest"
 }
 
 # dry_run_tree_unchanged <project-dir> <start-status> — 0 when the porcelain
