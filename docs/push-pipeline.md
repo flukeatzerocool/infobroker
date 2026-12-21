@@ -28,7 +28,11 @@ the tree about to be committed. Repair turns do not invoke `npm run check`:
 they run fast targeted checks for the files they touched, because the
 pipeline re-runs the failed gate immediately and owns the final full gate.
 The sync prompt runs only `validate-spec` and leaves tests, version-sync, and
-typecheck to the single post-sync gate.
+typecheck to the single post-sync gate. The changelog prompt requires a bullet
+for any added or modified REQ body even when behavior is unchanged;
+`CHANGELOG NO CHANGE.` is allowed only when no REQ body changed and no `src/`
+behavior changed (the pipeline also detects semantic `src/` and REQ-body edits
+independently and retries a missing entry).
 
 `scripts/push-pipeline.sh` runs its review-only AI steps (read-through,
 changelog, scan, README) under the non-thinking `pipeline-fast` agent
@@ -131,9 +135,8 @@ validates the pipeline-only release invariant: the first `## ` heading is
 no `## Unreleased` heading remains. A `CHANGELOG NO CHANGE.` reply fails this
 check if the title is empty or Unreleased remains. Ranges excluding
 `changelog`, `--to`, `--dry-run`, `--no-ai`, and stub runs skip both promotion
-and check. `Unreleased` stays valid outside a pipeline release; the repository
-CHANGELOG is not retroactively rewritten; only the next pipeline release and
-the pipeline-reliability bullet added in this change edit it.
+and check. `Unreleased` stays valid outside a pipeline release and the
+repository CHANGELOG is not retroactively rewritten.
 
 The release version and tag name are derived once from `package.json` after
 the sync block, so a mid-run version bump cannot relabel an old tag onto new

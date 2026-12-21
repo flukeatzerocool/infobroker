@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+- Release pipeline now runs a cheap static preflight before AI edits and one
+  full final gate on the tree to ship, with targeted repair checks instead of
+  repeated full suites; AI-modified trees require confirmation before commit
+  (`--accept-ai-diff` for unattended runs); version-only sync changes skip the
+  code review; the README guard ignores version/date stamp lines while catching
+  prose changes; the configuration schema joins the deterministic reference
+  refresh; and each AI step runs in an isolated fresh session.
+
+- Release tags are annotated (signed when git is configured to sign), release
+  commits carry provenance trailers, every successful run archives its record
+  outside the temporary log directory, and `npm run verify-release` checks the
+  published npm package and MCP registry version, with opt-in `--verify-publish`
+  in the pipeline.
+
+- The spec gate now catches recurring authoring defects (decimal score recipes,
+  HTML tag catalogues, lifecycle deferral phrases, transaction mechanics, and
+  §D group-note/Primary-REQ mismatches) and accepts en-dash or hyphen heading
+  separators in security REQs.
+
+- The readiness report shows advisory lines for open roadmap sections, changed
+  fixture/benchmark paths, changed docs/decision files, and local plan records
+  not ending `LOOP PAUSED`.
+
+- Deprecated `--parallel` and `--single-commit` flags are removed, `--no-ai`
+  documentation matches its actual scope, and release docs reflect the final
+  behavior.
+
 ## 2026.12.20 — Search responsiveness and fallback transparency
 
 - The release pipeline now recovers a failed mirror push on re-run, anchors

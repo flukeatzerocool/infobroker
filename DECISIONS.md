@@ -2,6 +2,36 @@
 
 ## Active Decisions
 
+### D-208: Release Pipeline Process Improvements (2026-12-20)
+
+The release pipeline runs one cheap static preflight before AI edits and a
+single full final gate on the tree to ship; repair turns run targeted checks
+and never invoke the full suite themselves, and every gate attempt records its
+timing. AI-modified trees require explicit acceptance before commit: an
+interactive run shows `git status --short` and `git diff HEAD --stat`, while an
+unattended run needs `--accept-ai-diff` (deterministic `--no-ai` prepared
+releases need no extra flag). The deterministic config-schema generator joins
+the reference refresh, a version-only `src/index.ts` diff skips the sync code
+review, and the README guard ignores stamp-only edits. Each AI step runs in its
+own fresh session rather than a shared transcript, and the changelog prompt
+requires a bullet for any added or modified REQ body.
+
+Release tags are annotated and signed when git is configured to sign; release
+commits (single and split-series) carry release-base, version, review-shard,
+run-id, and repair trailers; and every successful non-dry completion archives
+the run record under the release archive directory with `readiness.txt`.
+Post-publish verification is opt-in (`--verify-publish` and
+`npm run verify-release`), reporting npm package and MCP registry status with
+published/pending/error exits rather than making every release wait. Release
+hygiene advisories for open roadmap sections, fixture/benchmark changes, docs
+changes, and open local plan records are advisory only and never block. Narrow
+spec-authoring lint rules (score recipes, HTML tag catalogues, lifecycle
+deferral, transaction mechanics, §D group-note mismatches) became blocking
+errors only because they report zero findings on the live spec, and security
+REQ headings accept em-dash, en-dash, or hyphen separators. Deprecated
+`--parallel` and `--single-commit` flags are removed and `--no-ai`
+documentation states the actual scope.
+
 ### D-206: Keep Nested Unknown Keys Reporting-Only (REQ-143; 2026-12-17)
 
 Nested unknown configuration keys under static sections are reported as drift
