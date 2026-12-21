@@ -435,6 +435,29 @@ withRepo("detached", (repo) => {
   check("detached refusal created no commit", git(repo.work, ["rev-parse", "HEAD"]) === base);
 });
 
+// ── case 21: clean-tree --no-ai --no-commit prints non-destructive guidance ──
+withRepo("no-commit-guidance", (repo) => {
+  const base = git(repo.work, ["rev-parse", "HEAD"]);
+  const remoteBase = hasRef(repo.origin, "refs/heads/main");
+  const result = runPipeline(repo, ["--no-ai", "--no-commit", "--yes", "--no-mirror"]);
+  check("--no-commit clean-tree run exits 0", result.status === 0, tail(result.output));
+  check("--no-commit creates no commit", git(repo.work, ["rev-parse", "HEAD"]) === base);
+  check("--no-commit creates no tag", tryGit(repo.work, ["rev-parse", "-q", "--verify", `refs/tags/${TAG}`]) === null);
+  check("--no-commit publishes nothing", hasRef(repo.origin, "refs/heads/main") === remoteBase && hasRef(repo.origin, `refs/tags/${TAG}`) === null);
+  check("--no-commit prints non-destructive guidance", result.output.includes(`git -C "${repo.work}" reset`) && !result.output.includes("reset --hard") && !result.output.includes("clean -fd"), tail(result.output));
+});
+
+// ── case 22: a bounded range creates no commit and publishes nothing ─────────
+withRepo("bounded-range", (repo) => {
+  const base = git(repo.work, ["rev-parse", "HEAD"]);
+  const remoteBase = hasRef(repo.origin, "refs/heads/main");
+  const result = runPipeline(repo, ["--no-ai", "--from=scan", "--to=scan", "--yes", "--no-mirror"]);
+  check("bounded range exits 0", result.status === 0, tail(result.output));
+  check("bounded range creates no commit", git(repo.work, ["rev-parse", "HEAD"]) === base);
+  check("bounded range creates no tag", tryGit(repo.work, ["rev-parse", "-q", "--verify", `refs/tags/${TAG}`]) === null);
+  check("bounded range publishes nothing", hasRef(repo.origin, "refs/heads/main") === remoteBase && hasRef(repo.origin, `refs/tags/${TAG}`) === null);
+});
+
 if (failures > 0) {
   console.error(`\ntest-push-pipeline: FAIL (${failures} case failure(s))`);
   process.exit(1);

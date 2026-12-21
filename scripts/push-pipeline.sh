@@ -148,6 +148,10 @@ for arg in "$@"; do
   esac
 done
 
+if [[ -n "$RUN_ID" && ! "$RUN_ID" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  die "Invalid --run-id '${RUN_ID}': use only letters, digits, '.', '_', and '-'."
+fi
+
 if $PARALLEL; then
   warn "--parallel is deprecated: generate-auth now runs sequentially before read-through."
 fi
@@ -474,6 +478,7 @@ fi
 # Capture the validated starting point after the lock and clean-tree check.
 RUN_START_HEAD=$(git -C "$PROJECT_DIR" rev-parse HEAD)
 RUN_START_BRANCH=$(git -C "$PROJECT_DIR" symbolic-ref --short -q HEAD 2>/dev/null || printf '%s' "$BRANCH")
+DRY_RUN_START_STATUS=$(git -C "$PROJECT_DIR" status --porcelain 2>/dev/null || true)
 
 # One release base anchors every change-set check (read-through, sync,
 # changelog, guards). --no-push disables the origin tag probe so a local-only
@@ -1109,12 +1114,14 @@ if [[ "${STEP_STATUS[readme]:-}" == "passed" ]] && spec_req_change; then
   fi
 fi
 
-# validate-readme as a post-session shell gate
-warn "Validating README..."
-repair_loop "README validation" "npm run validate-readme" "$PROMPT_DIR/fix-gate.md" \
-  "$PIPELINE_FIX_ATTEMPTS" "$PIPELINE_RUN_DIR/validate-readme.txt" "$PIPELINE_RUN_DIR/readme-fix.txt" \
-  || die "README validation FAILED after ${PIPELINE_FIX_ATTEMPTS} repair attempt(s) (see $PIPELINE_RUN_DIR/validate-readme.txt)."
-info "README validation: PASSED"
+# validate-readme as a post-session shell gate (skipped under --dry-run)
+if ! $DRY_RUN; then
+  warn "Validating README..."
+  repair_loop "README validation" "npm run validate-readme" "$PROMPT_DIR/fix-gate.md" \
+    "$PIPELINE_FIX_ATTEMPTS" "$PIPELINE_RUN_DIR/validate-readme.txt" "$PIPELINE_RUN_DIR/readme-fix.txt" \
+    || die "README validation FAILED after ${PIPELINE_FIX_ATTEMPTS} repair attempt(s) (see $PIPELINE_RUN_DIR/validate-readme.txt)."
+  info "README validation: PASSED"
+fi
 echo ""
 
 info "README + references update: DONE"
@@ -1123,6 +1130,11 @@ echo ""
 # ── Dry-run / no-commit exits ────────────────────────────────────────────────
 if $DRY_RUN; then
   print_readiness_report
+  if dry_run_tree_unchanged "$PROJECT_DIR" "$DRY_RUN_START_STATUS"; then
+    info "working tree unchanged since run start."
+  else
+    die "Dry run modified the working tree; inspect git status."
+  fi
   warn "[DRY RUN] Non-mutating checks passed. Working tree left clean."
   exit 0
 fi
@@ -1131,7 +1143,7 @@ if $NO_COMMIT; then
   warn "[NO COMMIT] All steps passed. Working tree left dirty for inspection:"
   git -C "$PROJECT_DIR" status --short || true
   echo ""
-  warn "Reset with: git -C \"$PROJECT_DIR\" checkout -- . && git -C \"$PROJECT_DIR\" clean -fd"
+  print_no_commit_guidance "$PROJECT_DIR"
   exit 0
 fi
 
@@ -1209,11 +1221,31 @@ require_git_identity
 COMMIT_DATE=$(date +%Y-%m-%d)
 COMMIT_PHASE_START=$(date +%s)
 
-COMMIT_SUMMARY=""
-grep -q "SYNC COMPLETE" "$OUT_SYNC" 2>/dev/null && COMMIT_SUMMARY="${COMMIT_SUMMARY}Server synced to spec. "
-grep -q "CHANGELOG UPDATED." "$OUT_CHANGELOG" 2>/dev/null && COMMIT_SUMMARY="${COMMIT_SUMMARY}Changelog updated. "
-[[ -n "$SCAN_FINDINGS" && "$SCAN_FINDINGS" != "?" ]] && COMMIT_SUMMARY="${COMMIT_SUMMARY}Dead-code scan: ${SCAN_FINDINGS} findings. "
-COMMIT_SUMMARY="${COMMIT_SUMMARY}Spec audited, README and references refreshed."
+PASSED_STEPS=()
+[[ "${STEP_STATUS[audit]:-}" == "passed" ]] && PASSED_STEPS+=(audit)
+for summary_step in readthrough sync auth changelog scan readme; do
+  [[ "${STEP_STATUS[$summary_step]:-}" == "passed" ]] && PASSED_STEPS+=("$summary_step")
+done
+if (( ${#PASSED_STEPS[@]} > 0 )); then
+  STEPS_PASSED_CSV=$(IFS=,; printf '%s' "${PASSED_STEPS[*]}")
+else
+  STEPS_PASSED_CSV="-"
+fi
+if $NO_AI; then SUMMARY_MODE=deterministic; else SUMMARY_MODE=full; fi
+if [[ "$SYNC_KIND" != "complete" && "$SYNC_KIND" != "no-req" ]]; then
+  SUMMARY_SYNC_KIND="skipped"
+else
+  SUMMARY_SYNC_KIND="$SYNC_KIND"
+fi
+if grep -q "CHANGELOG UPDATED." "$OUT_CHANGELOG" 2>/dev/null; then
+  SUMMARY_CHANGELOG_STATE="updated"
+elif grep -q "CHANGELOG NO CHANGE." "$OUT_CHANGELOG" 2>/dev/null; then
+  SUMMARY_CHANGELOG_STATE="no-change"
+else
+  SUMMARY_CHANGELOG_STATE="skipped"
+fi
+COMMIT_SUMMARY=$(compose_commit_summary "$SUMMARY_MODE" "$SUMMARY_SYNC_KIND" \
+  "$SUMMARY_CHANGELOG_STATE" "$SCAN_FINDINGS" "$STEPS_PASSED_CSV")
 
 STAGED_DIFF_RC=0
 git -C "$PROJECT_DIR" diff --staged --quiet 2>/dev/null || STAGED_DIFF_RC=$?

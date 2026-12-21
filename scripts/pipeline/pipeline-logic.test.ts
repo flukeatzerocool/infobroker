@@ -1404,3 +1404,99 @@ writeFileSync(out, JSON.stringify({ status: "running", findings: 0 }) + "\\n");
     expect(res.status).not.toBe(0);
   });
 });
+
+// ── recovery guidance, summaries, run-id, and dry-run invariant ──────────────
+describe("print_no_commit_guidance", () => {
+  it("prints only non-destructive commands, each anchored with -C <project-dir>", () => {
+    const dir = tempDir("pipe-guide-");
+    const out = runLib('print_no_commit_guidance "$1"', [dir]);
+    expect(out).not.toContain("reset --hard");
+    expect(out).not.toContain("clean -fd");
+    expect(out).toContain(`git -C "${dir}" status --short`);
+    expect(out).toContain(`git -C "${dir}" diff --cached --stat`);
+    expect(out).toContain(`git -C "${dir}" reset`);
+    expect(out).toContain(`git -C "${dir}" checkout -- <path>`);
+    for (const line of out.split("\n")) {
+      if (line.includes("git ")) expect(line).toContain(`git -C "${dir}"`);
+    }
+  });
+});
+
+describe("compose_commit_summary", () => {
+  const summary = (...args: string[]): string =>
+    runLib('compose_commit_summary "$1" "$2" "$3" "$4" "$5"', args).trim();
+
+  it("reports deterministic mode truthfully", () => {
+    expect(summary("deterministic", "skipped", "skipped", "0", "-")).toBe(
+      "Deterministic release. Dead-code scan: 0 findings.",
+    );
+    expect(summary("deterministic", "complete", "updated", "?", "audit,readme")).toBe(
+      "Deterministic release.",
+    );
+    expect(summary("deterministic", "skipped", "skipped", "4", "-")).toBe(
+      "Deterministic release. Dead-code scan: 4 findings.",
+    );
+  });
+
+  it("reports full mode only for steps that actually passed", () => {
+    expect(
+      summary(
+        "full",
+        "complete",
+        "updated",
+        "2",
+        "audit,readthrough,sync,auth,changelog,scan,readme",
+      ),
+    ).toBe(
+      "Spec audited. Server synced to spec. Changelog updated. Dead-code scan: 2 findings. README and references refreshed.",
+    );
+    expect(summary("full", "no-req", "no-change", "?", "readthrough,sync,changelog,scan,readme")).toBe(
+      "README and references refreshed.",
+    );
+    expect(summary("full", "missing", "skipped", "3", "audit,readthrough,scan")).toBe(
+      "Spec audited. Dead-code scan: 3 findings.",
+    );
+    expect(summary("full", "skipped", "updated", "?", "audit")).toBe(
+      "Spec audited. Changelog updated.",
+    );
+    expect(summary("full", "complete", "no-change", "0", "-")).toBe(
+      "Server synced to spec. Dead-code scan: 0 findings.",
+    );
+    expect(summary("full", "skipped", "skipped", "?", "-")).toBe("");
+  });
+
+  it("keeps the exact Dead-code sentence for every numeric count", () => {
+    expect(summary("full", "skipped", "skipped", "7", "-")).toContain(
+      "Dead-code scan: 7 findings.",
+    );
+  });
+});
+
+describe("run-id validation", () => {
+  it("rejects an invalid --run-id before creating a run directory", () => {
+    const tmp = tempDir("pipe-runid-");
+    const res = spawnSync("bash", ["scripts/push-pipeline.sh", "--run-id=bad/name"], {
+      cwd: ROOT,
+      env: { ...process.env, TMPDIR: tmp },
+      encoding: "utf8",
+    });
+    expect(res.status).toBe(1);
+    expect(`${res.stdout}${res.stderr}`).toContain("Invalid --run-id");
+    expect(existsSync(join(tmp, "infobroker", "pipeline-logs"))).toBe(false);
+  });
+});
+
+describe("dry_run_tree_unchanged", () => {
+  it("compares the porcelain status with the run-start snapshot", () => {
+    const repo = tempDir("pipe-dry-");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, "a.txt"), "a\n");
+    gitIn(repo, "add", "-A");
+    gitIn(repo, "commit", "-q", "-m", "seed");
+    expect(runLibStatus('dry_run_tree_unchanged "$1" "$2"', [repo, ""]).status).toBe(0);
+    writeFileSync(join(repo, "new.txt"), "new\n");
+    expect(runLibStatus('dry_run_tree_unchanged "$1" "$2"', [repo, ""]).status).not.toBe(0);
+    const status = gitIn(repo, "status", "--porcelain");
+    expect(runLibStatus('dry_run_tree_unchanged "$1" "$2"', [repo, status]).status).toBe(0);
+  });
+});

@@ -168,6 +168,22 @@ either scanner exits non-zero or either expected summary (`scan-refs.json`,
 numeric or array `findings` field. Finding counts stay advisory in AI runs and
 blocking under `--no-ai`; `check-fixtures` stays advisory.
 
+Recovery and reporting details: `--no-commit` prints non-destructive guidance
+anchored with `git -C <project-dir>` (inspect `status --short` and
+`diff --cached --stat`; keep by committing; unstage all with a mixed `reset`;
+restore only named paths with `checkout -- <path>`; remove untracked files only
+after review; never `reset --hard` or `clean -fd`). Commit summaries are
+composed from what actually ran: deterministic releases report
+`Deterministic release.` (plus the numeric scan sentence when available), and
+full runs report `Spec audited.`, `Server synced to spec.`, `Changelog updated.`,
+the numeric `Dead-code scan: N findings.`, and `README and references refreshed.`
+only for steps that passed, with skipped steps omitted. `--run-id` accepts only
+letters, digits, `.`, `_`, and `-` and is validated before any run directory is
+created. A dry run captures the porcelain status before work, skips the
+redundant post-README validation block, and before exiting refuses with
+`Dry run modified the working tree; inspect git status.` if the status changed
+(otherwise it prints `working tree unchanged since run start.`).
+
 `npm run test-push-pipeline` exercises that control flow hermetically: a
 disposable repository, a bare remote, the real pipeline scripts, and a
 toolchain stub that is honored only when `INFOBROKER_PIPELINE_STUB=1` and

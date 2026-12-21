@@ -1117,6 +1117,61 @@ should_commit() {
   fi
 }
 
+# print_no_commit_guidance <project-dir> — non-destructive recovery advice
+# after a --no-commit run. Every command carries -C <project-dir>; it never
+# suggests reset --hard or clean -fd.
+print_no_commit_guidance() {
+  local project_dir="$1"
+  printf '%s\n' \
+    "Inspect what the run left behind:" \
+    "  git -C \"${project_dir}\" status --short" \
+    "  git -C \"${project_dir}\" diff --cached --stat" \
+    "" \
+    "Keep the reviewed changes by committing them:" \
+    "  git -C \"${project_dir}\" add -A" \
+    "  git -C \"${project_dir}\" commit" \
+    "Or unstage all changes with a mixed reset (keeps the working tree):" \
+    "  git -C \"${project_dir}\" reset" \
+    "Then review what remains:" \
+    "  git -C \"${project_dir}\" status --short" \
+    "Restore only named paths from HEAD:" \
+    "  git -C \"${project_dir}\" checkout -- <path>" \
+    "Remove untracked files only after reviewing them."
+}
+
+# compose_commit_summary <mode> <sync_kind> <changelog_state> <scan_findings>
+#   <steps_passed_csv> — truthful commit message summary. Steps not passed or
+#   skipped are never claimed. Deterministic mode reports only the release and
+#   numeric scan count; full mode reports each step that actually passed.
+compose_commit_summary() {
+  local mode="$1" sync_kind="$2" changelog_state="$3" scan_findings="$4" passed="$5"
+  local -a parts=()
+  if [[ "$mode" == "deterministic" ]]; then
+    parts+=("Deterministic release.")
+    if [[ "$scan_findings" =~ ^[0-9]+$ ]]; then
+      parts+=("Dead-code scan: ${scan_findings} findings.")
+    fi
+  else
+    [[ ",${passed}," == *",audit,"* ]] && parts+=("Spec audited.")
+    [[ "$sync_kind" == "complete" ]] && parts+=("Server synced to spec.")
+    [[ "$changelog_state" == "updated" ]] && parts+=("Changelog updated.")
+    if [[ "$scan_findings" =~ ^[0-9]+$ ]]; then
+      parts+=("Dead-code scan: ${scan_findings} findings.")
+    fi
+    [[ ",${passed}," == *",readme,"* ]] && parts+=("README and references refreshed.")
+  fi
+  local IFS=' '
+  printf '%s\n' "${parts[*]}"
+}
+
+# dry_run_tree_unchanged <project-dir> <start-status> — 0 when the porcelain
+# working-tree status still equals the status captured before dry-run work.
+dry_run_tree_unchanged() {
+  local project_dir="$1" start_status="$2" current
+  current=$(git -C "$project_dir" status --porcelain 2>/dev/null || true)
+  [[ "$current" == "$start_status" ]]
+}
+
 # push_action <no_push> <yes> <interactive> <shippable> → one of:
 #   skip | nothing | auto | prompt | require-tty
 # Returns 1 for require-tty so the caller can fail closed.
