@@ -21,7 +21,7 @@ refreshKbStoreStatus(getConfig().kb);
 const startupNotices = collectNotices();
 const server = new McpServer({
   name: "infobroker",
-  version: "2026.12.17",
+  version: "2026.12.20",
   ...(startupNotices.length > 0
     ? { instructions: `Infobroker state needs attention: ${startupNotices.map((notice) => notice.message).join(" ")}` }
     : {}),

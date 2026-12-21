@@ -1,6 +1,6 @@
 # Infobroker — Research & Writing Professional MCP Server
 
-**Spec version:** 2026.12.17
+**Spec version:** 2026.12.20
 
 ## Contents
 
@@ -236,7 +236,7 @@ After normalization, any result whose URL is absent or empty SHALL be discarded.
 The server SHALL support a configurable output verbosity that applies to all tool responses. In compact verbosity, responses SHALL omit optional metadata and per-result fields beyond title, URL, and snippet while retaining the REQ-001 envelope and any required result fields. Action-required notices reported per REQ-111 SHALL be retained in compact verbosity. Diagnostic metadata for provider attempts and empty results SHALL be retained in compact verbosity. _Check:_ G1.
 
 **REQ-141 — Diagnostic metadata**
-Responses SHALL share a diagnostic vocabulary for provider `attempts` and empty outcomes: entries name provider, outcome, optional duration, reason, detail, and scope; cancelled attempts SHALL NOT count as failures or alter cooldown/quota; trails are bounded, sanitized, and survive compact verbosity; zero-result successes carry a fixed-vocabulary `no_results_reason`; batches carry per-item metadata, lifting fields only when all agree. WHEN a single search returns non-empty top-level results outside suggest/expand/research, it SHALL include `meta.relevance` with band (strong at ≥0.75, moderate ≥0.5, weak >0, none 0/no tokens), coverage (4 decimals) of distinct whole-word query tokens, and weak_count of unmatched results; batch items report relevance individually, lifting it when all agree. _Check:_ G1.
+Responses SHALL share a diagnostic vocabulary for provider `attempts` and empty outcomes: entries name provider, outcome, optional duration, reason, detail, and scope; cancelled attempts SHALL NOT count as failures or alter cooldown/quota; trails are bounded, sanitized, and survive compact verbosity; zero-result successes carry a fixed-vocabulary `no_results_reason`; batches carry per-item metadata, lifting fields only when all agree. WHEN a single search returns non-empty top-level results outside suggest/expand/research, it SHALL include `meta.relevance` with an advisory band (strong, moderate, weak, or none), a query-token coverage share, and a count of unmatched results; batch items report relevance individually, lifting it when all agree. _Check:_ G1.
 
 ### 4.2 Provider Configuration
 
@@ -267,7 +267,7 @@ Credential-requiring providers SHALL accept an ordered pool of credentials suppl
 `search_web` unifies web search. Parameters: `query` (required, ≤5), `provider`, `task_type`, `max_results` (default 8, max 30), `safe_search` (default on), `time_range`, `page` (default 1), `priority`, `effort`, `sub_questions` (max 8), `content_type` (default all), `region`, `language`, `collection` (default, or `*` for all on KB recall), `audience`, `include_domains`, `include_domains_mode`, and the flags `suggest`, `expand`, `research`, `fresh` (blend), `deep`, `analyze` (each default false). `suggest` SHALL return autocomplete strings. Otherwise it SHALL return normalized results with provenance, enforce `max_results`, fall back through its chain, and report `meta.collection`. Arrays SHALL be searched concurrently and merged. Unsupported parameters SHALL be ignored without error. _Check:_ G0, G1.
 
 **REQ-020a — `search_web` task-type selection**
-WHEN `task_type` is supplied, it SHALL use that chain without reclassifying. WHEN `provider` is supplied, it SHALL use it without hedging, then fall back sequentially. Otherwise it SHALL classify (§7.1) unless REQ-131 defers; scholarly identifiers, journal or cited titles, and explicit author–year citations route to `academic`. Author–year context is `Name et al. YYYY`, a scholarly cue, or by/as/according-to lead-in, no other capitalized token before the year, and no month/weekday name. Below the floor it SHALL keep `general_web`; semantic-only matches SHALL NOT pick narrow chains (place, fact, filing, definition, code, academic, books, trials, quotations, primary text). Selection SHALL exclude unusable providers, demote quota-warning ones, and try reserve for quota-warned primaries. _Check:_ G1.
+WHEN `task_type` is supplied, the tool SHALL use that chain without reclassifying. WHEN `provider` is supplied, the tool SHALL use it without hedging, then fall back sequentially. Otherwise the tool SHALL classify (§7.1) unless REQ-131 defers; scholarly identifiers, journal or cited titles, and explicit author–year citations naming an author SHALL route to `academic`, and a year alone or a capitalized title SHALL NOT qualify. Below the floor the tool SHALL keep `general_web`; semantic-only matches SHALL NOT pick narrow chains (place, fact, filing, definition, code, academic, books, trials, quotations, primary text). Selection SHALL exclude unusable providers, demote quota-warning ones, and try reserve for quota-warned primaries. _Check:_ G1.
 
 **REQ-020b — `search_web` suggestion mode**
 WHEN `suggest` is true, the tool SHALL return autocomplete suggestions for the query from a suggestion-capable provider, presenting each as a result with a title and no URL. Suggestions SHALL be ordered by semantic relatedness to the query; when no embedding capability is available, provider order SHALL be preserved. WHEN the primary suggestion provider fails, the tool SHALL attempt another suggestion-capable provider before returning an error; when none is available or all fail, the tool SHALL return an error per REQ-002. _Check:_ G0, G1.
@@ -309,7 +309,7 @@ A research request SHALL derive a query plan from the question: one variant per 
 WHEN the quality intent fuses provider lists and second-stage reranking is enabled, the tool SHALL reorder only the fused top-N results before returning them and SHALL preserve every result outside that window in its existing order. The stage SHALL be opt-in and default off and SHALL NOT run on the default fast path. Its window size and scoring mode SHALL come from configuration, and a mode that is unavailable SHALL leave the fused order unchanged rather than fail the request. The response SHALL report the applied mode and the count of results reordered. _Check:_ G0, G1.
 
 **REQ-021 — `fetch_page`**
-Fetch and extract URL content. Parameters: `url` (required; one URL or up to five), optional `renderer`, `max_length` (default 50000), `question`, `passage_size`, `max_passages`, `detect_date`, `crawl`, `extract`, and `raw`; an explicit `renderer` SHALL pin it for the fetch and any DOI or archive fallback. A slow, throttled, or failing renderer SHALL fall back, racing another renderer, preferring the primary in a configurable grace window, returning first success and cancelling losers. HTML extraction SHALL drop script, style, noscript, template, svg, iframe, head, and comments, and drop nav, header, footer, aside, form, button, and dialog outside main/article while retaining other main/article descendants. Array inputs SHALL run concurrently and merge with serving provider and provenance. _Check:_ G0, G1.
+Fetch and extract URL content. Parameters: `url` (required; one URL or up to five), optional `renderer`, `max_length` (default 50000), `question`, `passage_size`, `max_passages`, `detect_date`, `crawl`, `extract`, and `raw`; an explicit `renderer` SHALL pin it for the fetch and any DOI or archive fallback. A slow, throttled, or failing renderer SHALL fall back, racing another renderer, preferring the primary in a configurable grace window, returning first success and cancelling losers. HTML extraction SHALL retain the main article content and omit boilerplate page chrome and embedded markup. Array inputs SHALL run concurrently and merge with serving provider and provenance. _Check:_ G0, G1.
 
 **REQ-021a — `fetch_page` network-target safety**
 WHEN `fetch_page` receives a URL whose host resolves to a loopback, private, link-local, or metadata address, the tool SHALL refuse to fetch it and SHALL return an error per REQ-002 unless the configuration permits private-network targets. The guard SHALL be reapplied after each redirect hop, up to a maximum number of hops that SHALL be configurable in the configuration file. A refused target SHALL be reported with a code that distinguishes the safety refusal from a general fetch failure. A client-supplied configuration patch SHALL NOT alter a provider's network target. _Check:_ G1.
@@ -2121,7 +2121,7 @@ Notes:
   that bind to every tool; the per-tool behavior REQs live in their thematic
   group (1–5). A cross-tool MCP contract suite exercises all seven tools in compact and verbose modes.
 - **Group 7** and **Group 10** are build concerns with no runtime tool surface:
-  Group 7 is the server-side report contract (REQ-114–126), Group 10 is the
+  Group 7 is the server-side report contract (REQ-114–120a, REQ-125, REQ-126, REQ-134), Group 10 is the
   client skills that write the prose (REQ-050–054, REQ-107). Group 7 is verified
   by the report fixtures and the G3 drift detector; Group 10 by file presence.
 - **Group 11** is the processing response contract (REQ-133): it governs fields on
@@ -2185,7 +2185,7 @@ explicitly named here so the security posture is auditable without guessing.
 | LLM01 Prompt Injection | REQ-097 (content policy flags injection-style content and refuses storage of flagged material), REQ-138 (retrieved text is marked untrusted in every response that carries it); residual: a client that ignores the marker can still follow injected instructions |
 | LLM02 Sensitive Information Disclosure | REQ-011 (keys never surfaced), REQ-084 (KB at-rest encryption), REQ-103 (embedding stays local), REQ-004 + truncation permissions |
 | LLM03 Supply Chain | REQ-101 |
-| LLM04 Data and Model Poisoning | REQ-097 (policy before storage), REQ-026e/REQ-076 (KB recall limited to corroboration, never sole source) |
+| LLM04 Data and Model Poisoning | REQ-097 (policy before storage), REQ-026e (KB recall never confirms alone), REQ-076 (KB-first results retain original source URLs) |
 | LLM05 Improper Output Handling | Residual: output shaping is the client skills' responsibility (REQ-051/052) |
 | LLM06 Excessive Agency | REQ-099 (tool-surface file confinement), REQ-021a (fetch target safety), REQ-090/092 (tool behavioral disclosure) |
 | LLM07 System Prompt Leakage | Residual: the server never inspects client prompts; keys are env-only (REQ-011) |

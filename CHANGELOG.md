@@ -1,13 +1,6 @@
 # Changelog
 
-## 2026.12.17 — Spec wording clarifications
-
-- Clarified the specification for provider error classification and
-  auto-indexing failure isolation, and removed a non-contract deferral note
-  from configuration drift reporting; behavior is unchanged. (REQ-038,
-  REQ-038a, REQ-064, REQ-143, REQ-145)
-
-## Unreleased — Search responsiveness and fallback transparency
+## 2026.12.20 — Search responsiveness and fallback transparency
 
 - The release pipeline now recovers a failed mirror push on re-run, anchors
   change-set checks to the last published release base, bumps the version
@@ -79,6 +72,12 @@
   with explicit citation context (a scholarly cue token or a by/as/
   according-to lead-in) or the et-al form, so entity-year, month-year, and
   session-banner queries stay on `general_web`. (REQ-020a)
+
+- The specification now describes search routing, relevance diagnostics, and
+  page extraction by their observable outcomes rather than parser heuristics,
+  numeric scoring recipes, or HTML tag lists, keeping the contract
+  authoritative while runtime behavior is unchanged. (REQ-020a, REQ-021,
+  REQ-141)
 
 - Documented configuration override, path resolution, migration preview,
   backup cleanup, deprecation window, and compatibility-gate guidance in
@@ -379,6 +378,13 @@
   builds when the store generation or knowledge-base epoch changes, and
   leaves early searches on the existing full-scan fallback until the prefilter
   is ready. (REQ-108, REQ-060a)
+
+## 2026.12.17 — Spec wording clarifications
+
+- Clarified the specification for provider error classification and
+  auto-indexing failure isolation, and removed a non-contract deferral note
+  from configuration drift reporting; behavior is unchanged. (REQ-038,
+  REQ-038a, REQ-064, REQ-143, REQ-145)
 
 ## 2026.12.9 — Distribution contract admits the published package
 

@@ -262,17 +262,18 @@ A measurable question — attendance, population, a date — returns a sourced
 `include_domains` narrows a search to trusted hosts, and `effort` sets the
 budget tier. When two task types are equally supported and would reach
 different providers, the tool offers both instead of guessing; re-issue with
-`task_type` to settle it. Pass `provider` to pin one source: it is attempted
+`task_type`. Pass `provider` to pin one source: it is attempted
 first without hedging, and another provider is tried sequentially only when it
 fails, returns nothing, times out, is cooling down, has no quota left, or is
 unusable. Responses that fall back, cancel, or skip an attempt carry `meta.attempts`
 (or `error.details.attempts` on exhaustion) naming each provider, its outcome,
 reason, and detail; compact output keeps these diagnostics, and batch responses
-report per-item values in `meta.per_query`, lifting a field to the top level
-only when every item agrees. A successful empty result names why in
-`meta.no_results_reason` (all providers empty, filtered, ambiguous, suggest or
-expand empty, research empty) and includes the attempt trail when providers
-were tried.
+report per-item values in `meta.per_query`, lifting a field when all agree.
+A non-empty single search carries an advisory `meta.relevance`
+band, coverage share, and weak-result count. An empty
+success names why in `meta.no_results_reason` (all providers empty, filtered,
+ambiguous, suggest or expand empty, research empty) and includes the attempt
+trail when providers were tried.
 
 Failed providers fall back through a configurable chain, so you get results,
 not errors, and the response states which providers were tried. Other tools
@@ -287,7 +288,8 @@ lock you to one engine; Infobroker routes around failure. Have a URL?
 The server knows its own capabilities. `search_web` auto-selects the
 best backend for your task, weighing capability, quota, and latency —
 or routes by your intent when you ask for privacy, speed, or free-only
-sources. When the automatic choice misses, pass `task_type` to force a
+sources. Explicit author–year citations, scholarly identifiers, and journal
+titles route to the academic chain, while a bare year does not. When the automatic choice misses, pass `task_type` to force a
 dispatch chain (for example `academic`), and `meta.task_type` reports the
 chain that served the query. `inspect_providers` surfaces every configured
 source, reports its
@@ -321,8 +323,8 @@ and Internet Archive have dedicated renderers for source-specific extraction.
 Ask a page a question — pass `question` to `fetch_page` and it returns the
 passages that answer it, each scored and ranked, instead of the whole document.
 Fetch several URLs at once and each result keeps its own renderer, ranked
-passages, and top score. Pass `raw: true` to get the page text directly,
-without the JSON wrapper. Pass `extract: true` for structured metadata —
+passages, and top score. Pass `raw: true` for page text without the JSON
+wrapper. Pass `extract: true` for structured metadata —
 JSON-LD, OpenGraph, and microdata — alongside the content. Long pages are
 truncated to 50,000 characters by default; set `max_length` to change the cap.
 Set `crawl` to walk same-origin links from a page: a crawl is bounded by
@@ -330,15 +332,16 @@ configurable page-count and depth caps, and the page-count cap counts outbound
 attempts as `page_attempts`, so a page full of dead links cannot multiply
 requests; a page-less crawl reports `crawl_empty`.
 
-Built-in web fetchers return raw HTML; Infobroker gives you clean, readable
-content from any source — ready for summarization or analysis. Fetch also
-reports the page's date when it can determine one, on plain fetches, crawls,
-and structured extraction alike, so you know how current your source is; on a
+Built-in web fetchers return raw HTML; Infobroker extracts the main article,
+strips page chrome and embedded markup, and gives you clean content from any
+source — ready to summarize or analyze. Fetch also
+reports the page's date when it knows one, on plain fetches, crawls,
+and extraction alike, so you know how current your source is; on a
 crawl or an extract the date comes from document metadata, so a page dated only
 by a response header reports none there. When a page is paywalled, access-restricted, or
 bot-blocked, `fetch_page` reports `access_blocked` and falls back to Crossref
 metadata or an open-access copy for a DOI, and to an Internet Archive
-snapshot when no metadata record exists. An offline answer benchmark checks that a supporting
+snapshot otherwise. An offline answer benchmark checks that a supporting
 passage is returned, that a deterministic extractor recovers the answer, and
 that each cited span contains it. Need a reference list instead of a page?
 [Citations](#citations-cite) formats one.
@@ -470,7 +473,8 @@ Keep your user configuration layer small. Prefer `dispatch_append` over replacin
 `search_web` with `suggest: true`
 returns query autocomplete. `inspect_providers` reports the server's build
 health, request stats, and local state health — configuration drift,
-pending migrations, backend capabilities, and update status. Its `pool` action
+pending migrations, backend capabilities, storage format and lock state, and
+update status. Its `pool` action
 reports each provider's circuit state, cooldown remaining, recent success rate,
 p95 latency, and masked key rows; `probe` runs a live, quota-consuming check;
 and `reset` clears a circuit. When something
@@ -654,7 +658,9 @@ Provider entries are strict: a key outside the provider schema — for example
 layer invalid instead of being ignored, so a single typo can suppress every
 override in the file. The server reports the offending key and the invalid
 value, and the fix belongs in `config.local.json`; a key the current schema no
-longer recognizes is reported as drift rather than silently dropped.
+longer recognizes is reported as drift rather than silently dropped. Nested
+unknown keys under static sections are reported and ignored without rejecting
+your layer.
 
 `state.update_check` (off by default) checks the published npm package in the
 background, caches the result for a day, and never downloads or applies an
@@ -799,7 +805,7 @@ contradiction, and gaps. The bundled skills close the loop from raw
 research to finished writing. One server. Every source. Research that
 delivers.
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-20.
 
 ## Contribute
 
@@ -846,7 +852,7 @@ is a named non-commercial exception that commercial users can disable, and
 
 The server is built from a single source specification,
 [`infobroker.md`](https://git.gay/flukeatzerocool/Infobroker/src/branch/main/infobroker.md)
-(v2026.12.17), which defines every requirement and the gates that verify it.
+(v2026.12.20), which defines every requirement and the gates that verify it.
 Each requirement traces to an implementation file, and `npm run check`
 reconciles the code, the spec, and this README so what is documented is what
 the server actually delivers. The routing gate resolves every cited tool and
