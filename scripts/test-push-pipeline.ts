@@ -12,8 +12,8 @@
  * Usage: npx tsx scripts/test-push-pipeline.ts [--keep]
  * Exit codes: 0 = every case passed, 1 = a case failed, 2 = fatal.
  */
-import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { handleHelp, parseFlag, rejectUnknown } from "./lib/args.js";
 
@@ -256,6 +256,7 @@ withRepo("dry-run", (repo) => {
   check("--dry-run leaves the tree clean", git(repo.work, ["status", "--porcelain"]) === "");
   check("--dry-run creates no commit", git(repo.work, ["rev-parse", "HEAD"]) === base);
   check("--dry-run creates no tag", tryGit(repo.work, ["rev-parse", "-q", "--verify", `refs/tags/${TAG}`]) === null);
+  check("--dry-run does not create or lock the run lock", !existsSync(join(repo.work, ".git", "infobroker-pipeline.lock")));
 });
 
 // ── case 10: a mirror-only published tag is refused ────────────────────────
@@ -383,6 +384,55 @@ withRepo("annotated-tag", (repo) => {
   check("annotated same-commit remote tag exits 0", result.status === 0, tail(result.output));
   check("origin branch reached HEAD", hasRef(repo.origin, "refs/heads/main") === head);
   check("annotated tag object was not moved", git(repo.origin, ["rev-parse", `refs/tags/${TAG}`]) === tagObject);
+});
+
+// ── case 18: a held run lock refuses; release allows a re-run ───────────────
+withRepo("lock-held", (repo) => {
+  const lock = join(repo.work, ".git", "infobroker-pipeline.lock");
+  const ready = join(repo.root, "lock-ready");
+  const holder = spawn("bash", ["-c", 'exec 9<>"$1"; flock 9; touch "$2"; sleep 30', "_", lock, ready], {
+    stdio: "ignore",
+  });
+  try {
+    const deadline = Date.now() + 3000;
+    while (!existsSync(ready) && Date.now() < deadline) execFileSync("sleep", ["0.02"]);
+    check("lock holder became ready", existsSync(ready));
+    prepareChange(repo);
+    const base = git(repo.work, ["rev-parse", "HEAD"]);
+    const refused = runPipeline(repo, ["--no-ai", "--yes", "--no-mirror"]);
+    check("a held lock refuses the run", refused.status === 1, tail(refused.output));
+    check("the refusal names the lock file", refused.output.includes("infobroker-pipeline.lock"), tail(refused.output));
+    check("the refused run created no commit", git(repo.work, ["rev-parse", "HEAD"]) === base);
+  } finally {
+    holder.kill();
+  }
+  const deadline = Date.now() + 3000;
+  while (spawnSync("flock", ["-n", lock, "true"]).status !== 0 && Date.now() < deadline) {
+    execFileSync("sleep", ["0.02"]);
+  }
+  const second = runPipeline(repo, ["--no-ai", "--yes", "--no-mirror"]);
+  check("a released lock allows the run to succeed", second.status === 0, tail(second.output));
+  check("the completed run leaves the lock acquirable", spawnSync("flock", ["-n", lock, "true"]).status === 0);
+});
+
+// ── case 19: stale PID text in the lock file does not block ─────────────────
+withRepo("lock-stale", (repo) => {
+  const lock = join(repo.work, ".git", "infobroker-pipeline.lock");
+  writeFileSync(lock, "999999\n");
+  prepareChange(repo);
+  const result = runPipeline(repo, ["--no-ai", "--yes", "--no-mirror"]);
+  check("stale PID text does not block a run", result.status === 0, tail(result.output));
+});
+
+// ── case 20: detached HEAD is refused before any work ───────────────────────
+withRepo("detached", (repo) => {
+  git(repo.work, ["checkout", "-q", "--detach", "HEAD"]);
+  const base = git(repo.work, ["rev-parse", "HEAD"]);
+  prepareChange(repo);
+  const result = runPipeline(repo, ["--no-ai", "--yes", "--no-mirror"]);
+  check("detached HEAD is refused", result.status === 1, tail(result.output));
+  check("the refusal names detached HEAD", /Detached HEAD/.test(result.output), tail(result.output));
+  check("detached refusal created no commit", git(repo.work, ["rev-parse", "HEAD"]) === base);
 });
 
 if (failures > 0) {

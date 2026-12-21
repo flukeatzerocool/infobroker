@@ -647,6 +647,63 @@ spec_req_change() {
   [[ "$verdict" == "changed" ]]
 }
 
+# ── Run lock and HEAD guards ─────────────────────────────────────────────────
+# acquire_repo_lock <project-dir> — open fd 9 on the lock file in the git common
+# directory and take a non-blocking kernel flock. A held lock refuses naming
+# the file and any recorded PID. The file is never unlinked; the kernel
+# releases the lock when the process exits. LOCK_FILE is exported for release.
+acquire_repo_lock() {
+  local project_dir="$1" common
+  common=$(cd "$project_dir" && cd "$(git rev-parse --git-common-dir)" && pwd -P) \
+    || { error "Cannot locate the git common directory for $project_dir."; return 1; }
+  LOCK_FILE="$common/infobroker-pipeline.lock"
+  if ! exec 9<>"$LOCK_FILE"; then
+    error "Cannot open lock file $LOCK_FILE."
+    return 1
+  fi
+  if ! flock -n 9; then
+    local holder
+    holder=$(tr -d '[:space:]' < "$LOCK_FILE" 2>/dev/null || true)
+    if [[ -n "$holder" ]]; then
+      die "Another push-pipeline run holds $LOCK_FILE (recorded PID ${holder}). Wait for it to finish or stop that process, then re-run."
+    fi
+    die "Another push-pipeline run holds $LOCK_FILE. Wait for it to finish, then re-run."
+  fi
+  : > "$LOCK_FILE"
+  printf '%s\n' "$$" > "$LOCK_FILE"
+}
+
+# release_repo_lock — close fd 9, releasing the kernel lock.
+release_repo_lock() {
+  if [[ -n "${LOCK_FILE:-}" ]]; then
+    flock -u 9 2>/dev/null || true
+    exec 9>&- 2>/dev/null || true
+  fi
+}
+
+# assert_head_unchanged <project-dir> <expected-head> <expected-branch> <phase>
+# compares the full HEAD SHA and symbolic branch name; mismatch dies naming
+# old/new and the phase. Non-committing concurrent edits remain unguarded.
+assert_head_unchanged() {
+  local project_dir="$1" expected_head="$2" expected_branch="$3" phase="$4"
+  local actual_head actual_branch
+  actual_head=$(git -C "$project_dir" rev-parse HEAD 2>/dev/null || true)
+  actual_branch=$(git -C "$project_dir" symbolic-ref --short -q HEAD 2>/dev/null || printf 'detached')
+  if [[ "$actual_head" != "$expected_head" || "$actual_branch" != "$expected_branch" ]]; then
+    die "HEAD guard (${phase}): expected ${expected_branch} at ${expected_head}, found ${actual_branch} at ${actual_head}."
+  fi
+}
+
+# assert_commit_parent <project-dir> <parent-sha> — verifies HEAD^ equals the
+# validated pre-commit SHA after a single commit.
+assert_commit_parent() {
+  local project_dir="$1" expected_parent="$2" actual_parent
+  actual_parent=$(git -C "$project_dir" rev-parse -q --verify HEAD^ 2>/dev/null || true)
+  if [[ "$actual_parent" != "$expected_parent" ]]; then
+    die "Commit parent guard: expected HEAD^ == ${expected_parent}, found ${actual_parent:-none}."
+  fi
+}
+
 # ── Release tagging ──────────────────────────────────────────────────────────
 # probe_remote_refs <remote> <branch> <tag> — one `git ls-remote` for the branch
 # and tag, printing "<branchSha|-> <tagTargetSha|->". Annotated tags resolve to
@@ -1089,8 +1146,14 @@ split_commit_series() {
     if [[ -z "$(git -C "$project_dir" diff --cached --name-only)" ]]; then
       continue
     fi
+    local commit_parent
+    commit_parent="$(git -C "$project_dir" rev-parse HEAD)"
     if ! git -C "$project_dir" commit -q -m "$bsubject" -m "$body"; then
       error "Split commit series: ${bkey} commit FAILED."
+      rc=1; break
+    fi
+    if [[ "$(git -C "$project_dir" rev-parse -q --verify HEAD^ 2>/dev/null || true)" != "$commit_parent" ]]; then
+      error "Split commit series: ${bkey} commit parent mismatch."
       rc=1; break
     fi
     if ! _split_typecheck_commit "$project_dir" "$snapshot_dir/verify"; then
@@ -1116,8 +1179,13 @@ split_commit_series() {
     for (( j = 0; j < n; j++ )); do
       if [[ "${p_keys[$j]}" == "release" ]]; then rel_subject="${p_subjects[$j]}"; break; fi
     done
+    local release_parent
+    release_parent="$(git -C "$project_dir" rev-parse HEAD)"
     if git -C "$project_dir" commit -q -m "$rel_subject" -m "$body"; then
-      if _split_typecheck_commit "$project_dir" "$snapshot_dir/verify"; then
+      if [[ "$(git -C "$project_dir" rev-parse -q --verify HEAD^ 2>/dev/null || true)" != "$release_parent" ]]; then
+        error "Split commit series: release commit parent mismatch."
+        rc=1
+      elif _split_typecheck_commit "$project_dir" "$snapshot_dir/verify"; then
         info "  committed: ${rel_subject}"
       else
         error "Split commit series: typecheck FAILED for the release commit."

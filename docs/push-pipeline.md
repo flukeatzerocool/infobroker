@@ -116,6 +116,20 @@ record that lets `.githooks/pre-push` skip its own duplicate suite for exactly
 that commit when the tree is clean and CI is unset. An unexpected command
 failure exits 2; gate failures and required human approval exit 1.
 
+Runs are serialized with a kernel lock: `flock` is a pre-flight dependency for
+non-dry runs, and the lock is held on `infobroker-pipeline.lock` inside the git
+common directory for the whole run. A live holder refuses with its recorded PID
+and the lock path; a crashed or completed run releases the kernel lock
+automatically (the file is never unlinked, and stale PID text is harmless).
+`--dry-run` takes no lock. Detached HEAD is refused before lock acquisition.
+After the lock and clean-tree check the pipeline captures the start commit and
+branch: each staging step and the commit re-verify they are unchanged, a
+single commit must have `HEAD^` equal to the start commit (each split-series
+commit checks its own parent and rolls back on mismatch), and tag/push
+re-verify the validated post-commit HEAD and branch. Non-committing concurrent
+edits by another process are not detected by this guard; it protects against
+a moved branch tip or an interleaved commit, not working-tree edits.
+
 `npm run test-push-pipeline` exercises that control flow hermetically: a
 disposable repository, a bare remote, the real pipeline scripts, and a
 toolchain stub that is honored only when `INFOBROKER_PIPELINE_STUB=1` and

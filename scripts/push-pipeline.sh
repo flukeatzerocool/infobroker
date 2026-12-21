@@ -159,7 +159,9 @@ fi
 # ── Paths, branch, run directory ──
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(git -C "$PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PROJECT_DIR")"
-BRANCH="$(git -C "$PROJECT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || printf 'detached')"
+if ! BRANCH=$(git -C "$PROJECT_DIR" symbolic-ref --short -q HEAD 2>/dev/null); then
+  die "Detached HEAD is not allowed — check out a branch before running the pipeline."
+fi
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
 PIPELINE_LOG_DIR="${TMPDIR:-/tmp}/infobroker/pipeline-logs"
 
@@ -212,6 +214,26 @@ else
   state_init "$STATE_FILE" "$REPO_ROOT" "$BRANCH" "$(git -C "$PROJECT_DIR" rev-parse HEAD 2>/dev/null || true)"
 fi
 
+# ── required-tools pre-flight (before traps and lock) ───────────────────────
+FAILED_PRECHECKS=""
+required_tools=(node npm git npx)
+# flock serializes non-dry runs; opencode/curl are only needed for AI steps.
+if ! $DRY_RUN; then
+  required_tools+=(flock)
+fi
+if ! $DRY_RUN && ! $NO_AI; then
+  required_tools+=(opencode curl)
+fi
+for tool in "${required_tools[@]}"; do
+  command -v "$tool" >/dev/null 2>&1 || FAILED_PRECHECKS="$FAILED_PRECHECKS $tool"
+done
+if [[ -n "$FAILED_PRECHECKS" ]]; then
+  die "Pre-flight failed: missing tools:$FAILED_PRECHECKS"
+fi
+
+NODE_VERSION=$(node -v 2>/dev/null | grep -oE '[0-9]+' | head -1 || echo 0)
+[[ "$NODE_VERSION" -ge 20 ]] || die "node 20+ required, found $(node -v)"
+
 # ── Traps ──
 cleanup() {
   stop_server
@@ -225,6 +247,7 @@ cleanup() {
     sleep 1
     kill -9 "${pids[@]}" 2>/dev/null || true
   fi
+  release_repo_lock
 }
 on_err() {
   local rc=$?
@@ -235,6 +258,17 @@ on_err() {
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT TERM
 trap on_err ERR
+
+# ── Run lock (non-dry runs) ──────────────────────────────────────────────────
+if ! $DRY_RUN; then
+  acquire_repo_lock "$PROJECT_DIR"
+fi
+
+# ── dependency check ─────────────────────────────────────────────────────────
+npm ls --depth=0 >/dev/null 2>&1 || die "npm dependencies missing — run 'npm install' first."
+
+info "Pre-flight checks: PASSED"
+echo ""
 
 PROMPT_DIR="$SCRIPT_DIR/pipeline/prompts"
 
@@ -411,28 +445,6 @@ run_forked_step() {
   )
 }
 
-# ── pre-flight checks ────────────────────────────────────────────────────────
-FAILED_PRECHECKS=""
-required_tools=(node npm git npx)
-# opencode/curl are only needed when AI steps can run.
-if ! $DRY_RUN && ! $NO_AI; then
-  required_tools+=(opencode curl)
-fi
-for tool in "${required_tools[@]}"; do
-  command -v "$tool" >/dev/null 2>&1 || FAILED_PRECHECKS="$FAILED_PRECHECKS $tool"
-done
-if [[ -n "$FAILED_PRECHECKS" ]]; then
-  die "Pre-flight failed: missing tools:$FAILED_PRECHECKS"
-fi
-
-NODE_VERSION=$(node -v 2>/dev/null | grep -oE '[0-9]+' | head -1 || echo 0)
-[[ "$NODE_VERSION" -ge 20 ]] || die "node 20+ required, found $(node -v)"
-
-npm ls --depth=0 >/dev/null 2>&1 || die "npm dependencies missing — run 'npm install' first."
-
-info "Pre-flight checks: PASSED"
-echo ""
-
 # ── clean working tree ──────────────────────────────────────────────────────
 if $RESUMED; then
   # A failed run leaves its edits behind by design; resuming must accept them.
@@ -472,6 +484,10 @@ if $NO_AI; then
   fi
 fi
 
+# Capture the validated starting point after the lock and clean-tree check.
+RUN_START_HEAD=$(git -C "$PROJECT_DIR" rev-parse HEAD)
+RUN_START_BRANCH=$(git -C "$PROJECT_DIR" symbolic-ref --short -q HEAD 2>/dev/null || printf '%s' "$BRANCH")
+
 # One release base anchors every change-set check (read-through, sync,
 # changelog, guards). --no-push disables the origin tag probe so a local-only
 # run never touches the network.
@@ -493,6 +509,7 @@ echo ""
 # report an AI edit made later. A dry run stays non-mutating, --no-ai keeps its
 # prepared-tree premise, and the hermetic stub has no config.json.
 if ! $DRY_RUN && ! $NO_AI && ! pipeline_stub_active && [[ -f "$PROJECT_DIR/config.json" ]]; then
+  assert_head_unchanged "$PROJECT_DIR" "$RUN_START_HEAD" "$RUN_START_BRANCH" "before generated-ref staging"
   REF_SNAPSHOT_DIR="$PIPELINE_RUN_DIR/generated-refs.pre-readthrough"
   mkdir -p "$REF_SNAPSHOT_DIR"
   i=0
@@ -1115,6 +1132,7 @@ echo ""
 # Stage the whole tree (including new files, deletions, and tracked paths the
 # old hardcoded allowlist silently omitted: test-fixtures/, DECISIONS.md,
 # ROADMAP.md, bin/, .githooks/, and others), then prove nothing is left over.
+assert_head_unchanged "$PROJECT_DIR" "$RUN_START_HEAD" "$RUN_START_BRANCH" "before staging"
 git -C "$PROJECT_DIR" add -A -- .
 
 # Deny-list: artifacts that must never be committed even if a bad .gitignore
@@ -1191,6 +1209,7 @@ else
   warn "Changes about to be committed:"
   git -C "$PROJECT_DIR" diff --staged --stat
   echo ""
+  assert_head_unchanged "$PROJECT_DIR" "$RUN_START_HEAD" "$RUN_START_BRANCH" "before commit"
   REVIEW_SUFFIX=""
   if $DEEP_REVIEW; then
     REVIEW_SUFFIX=" (deep review)"
@@ -1208,6 +1227,7 @@ ${COMMIT_SUMMARY}"
     git -C "$PROJECT_DIR" commit -m "Push pipeline ${COMMIT_DATE}${REVIEW_SUFFIX}
 
 ${COMMIT_SUMMARY}"
+    assert_commit_parent "$PROJECT_DIR" "$RUN_START_HEAD"
     COMMITTED=true
     info "Commit: DONE"
   else
@@ -1257,6 +1277,13 @@ EOF
   fi
 fi
 record_timing "$PIPELINE_RUN_DIR/timings" "phase-commit" "$(( $(date +%s) - COMMIT_PHASE_START ))"
+if $COMMITTED; then
+  EXPECTED_PUBLISH_HEAD=$(git -C "$PROJECT_DIR" rev-parse HEAD)
+else
+  EXPECTED_PUBLISH_HEAD="$RUN_START_HEAD"
+fi
+assert_head_unchanged "$PROJECT_DIR" "$EXPECTED_PUBLISH_HEAD" "$RUN_START_BRANCH" "after commit"
+
 # The commit moved HEAD. Record it so a resume after a later failure (tag or
 # push) accepts the tree this run produced instead of failing closed on
 # "HEAD moved".
@@ -1273,6 +1300,7 @@ echo ""
 # The commit is local and reversible. Publication happens only after the
 # report below and an explicit approval (or --yes). --no-push exits before any
 # remote probe.
+assert_head_unchanged "$PROJECT_DIR" "$EXPECTED_PUBLISH_HEAD" "$RUN_START_BRANCH" "before readiness"
 print_readiness_report
 
 if $NO_PUSH; then
@@ -1354,8 +1382,10 @@ echo ""
 # Tag first, so branch and tag travel together in one atomic push per remote.
 # The tag decision uses the same pre-push snapshot as the publish plan, so
 # branch and tag always agree about which remotes already hold HEAD.
+assert_head_unchanged "$PROJECT_DIR" "$EXPECTED_PUBLISH_HEAD" "$RUN_START_BRANCH" "before tag"
 warn "Tagging ${TAG_NAME}..."
 tag_release "$RELEASE_VERSION" "$SCRIPT_DIR/lib/release-policy.ts" "$PUBLISH_SNAPSHOT"
+assert_head_unchanged "$PROJECT_DIR" "$EXPECTED_PUBLISH_HEAD" "$RUN_START_BRANCH" "before push"
 info "Tag ${TAG_NAME}: ready (local)"
 echo ""
 

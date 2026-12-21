@@ -2,8 +2,8 @@
 // pipeline-logic.test.ts — tests for the push-pipeline's shared decision
 // helpers in lib.sh: step-range selection, findings parsing, secret redaction,
 // run-directory resume selection, and the CLI surface. Offline and deterministic.
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -1102,5 +1102,96 @@ describe("sync prompt bump ownership", () => {
     const prompt = readFileSync(join(ROOT, "scripts", "pipeline", "prompts", "sync.md"), "utf8");
     expect(prompt).not.toContain("version-bump");
     expect(prompt).toContain("<BASE_REF>");
+  });
+});
+
+// ── run lock and HEAD guards ─────────────────────────────────────────────────
+function seedGuardRepo(): { repo: string; head: string; parent: string } {
+  const repo = tempDir("pipe-guard-");
+  execFileSync("git", ["init", "-q", "-b", "main", repo]);
+  writeFileSync(join(repo, "a.txt"), "one\n");
+  gitIn(repo, "add", "-A");
+  gitIn(repo, "commit", "-q", "-m", "first");
+  const parent = gitIn(repo, "rev-parse", "HEAD");
+  writeFileSync(join(repo, "a.txt"), "two\n");
+  gitIn(repo, "add", "-A");
+  gitIn(repo, "commit", "-q", "-m", "second");
+  return { repo, head: gitIn(repo, "rev-parse", "HEAD"), parent };
+}
+
+function waitUntil(predicate: () => boolean, ms = 3000): boolean {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    execFileSync("sleep", ["0.02"]);
+  }
+  return predicate();
+}
+
+describe("assert_head_unchanged", () => {
+  it("passes when HEAD and branch match", () => {
+    const { repo, head } = seedGuardRepo();
+    expect(runLibStatus('assert_head_unchanged "$1" "$2" "$3" "$4"', [repo, head, "main", "test"]).status).toBe(0);
+  });
+
+  it("fails on a different commit and names the phase", () => {
+    const { repo, head } = seedGuardRepo();
+    const res = runLibStatus('assert_head_unchanged "$1" "$2" "$3" "$4"', [repo, "0".repeat(40), "main", "before commit"]);
+    expect(res.status).not.toBe(0);
+    expect(`${res.stdout}${res.stderr}`).toContain("before commit");
+    expect(`${res.stdout}${res.stderr}`).toContain(head);
+  });
+
+  it("fails on a different branch", () => {
+    const { repo, head } = seedGuardRepo();
+    const res = runLibStatus('assert_head_unchanged "$1" "$2" "$3" "$4"', [repo, head, "other", "test"]);
+    expect(res.status).not.toBe(0);
+    expect(`${res.stdout}${res.stderr}`).toContain("other");
+  });
+});
+
+describe("assert_commit_parent", () => {
+  it("passes when HEAD^ matches the expected parent", () => {
+    const { repo, parent } = seedGuardRepo();
+    expect(runLibStatus('assert_commit_parent "$1" "$2"', [repo, parent]).status).toBe(0);
+  });
+
+  it("fails when HEAD^ is different", () => {
+    const { repo, head } = seedGuardRepo();
+    const res = runLibStatus('assert_commit_parent "$1" "$2"', [repo, head]);
+    expect(res.status).not.toBe(0);
+    expect(`${res.stdout}${res.stderr}`).toContain("Commit parent guard");
+  });
+});
+
+describe("acquire_repo_lock", () => {
+  it("refuses a held lock and allows a released lock to be reused", () => {
+    const { repo } = seedGuardRepo();
+    const lock = join(repo, ".git", "infobroker-pipeline.lock");
+    const ready = join(tempDir("pipe-lock-"), "ready");
+    const holder = spawn("bash", ["-c", 'exec 9<>"$1"; flock 9; touch "$2"; sleep 20', "_", lock, ready], {
+      stdio: "ignore",
+    });
+    try {
+      expect(waitUntil(() => existsSync(ready))).toBe(true);
+      const refused = runLibStatus('acquire_repo_lock "$1"', [repo]);
+      expect(refused.status).not.toBe(0);
+      expect(`${refused.stdout}${refused.stderr}`).toContain("infobroker-pipeline.lock");
+    } finally {
+      holder.kill();
+    }
+    expect(waitUntil(() => spawnSync("flock", ["-n", lock, "true"]).status === 0)).toBe(true);
+    const out = runLib('acquire_repo_lock "$1"; release_repo_lock; echo ok', [repo]).trim();
+    expect(out).toBe("ok");
+    expect(existsSync(lock)).toBe(true);
+    expect(spawnSync("flock", ["-n", lock, "true"]).status).toBe(0);
+  });
+
+  it("ignores stale PID text when no process holds the flock", () => {
+    const { repo } = seedGuardRepo();
+    const lock = join(repo, ".git", "infobroker-pipeline.lock");
+    writeFileSync(lock, "999999\n");
+    const out = runLib('acquire_repo_lock "$1"; release_repo_lock; echo ok', [repo]).trim();
+    expect(out).toBe("ok");
   });
 });
