@@ -306,8 +306,9 @@ GENERATED_REFS=(
   skills/infobroker/references/provider-auth.md
   skills/infobroker/references/provider-map.md
   skills/infobroker/references/provider-privacy.md
+  config.schema.json
 )
-GENERATED_GENS=(generate-auth generate-provider-map generate-privacy)
+GENERATED_GENS=(generate-auth generate-provider-map generate-privacy generate-config-schema)
 # Display-only startup snapshot. The sync block applies the deterministic
 # version bump; RELEASE_VERSION and TAG_NAME are derived once after the sync
 # block and reused for tag and push. This value never decides a release action.

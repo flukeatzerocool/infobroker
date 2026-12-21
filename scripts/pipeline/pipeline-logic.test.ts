@@ -1714,6 +1714,16 @@ describe("readme_content_changed", () => {
   });
 });
 
+describe("deterministic generated references", () => {
+  it("regenerates config.schema.json with the other generated references", () => {
+    const script = readFileSync(join(ROOT, "scripts", "push-pipeline.sh"), "utf8");
+    const refsBlock = /GENERATED_REFS=\(([\s\S]*?)\)/.exec(script)?.[1] ?? "";
+    const gensBlock = /GENERATED_GENS=\(([^)]*)\)/.exec(script)?.[1] ?? "";
+    expect(refsBlock).toContain("config.schema.json");
+    expect(gensBlock).toContain("generate-config-schema");
+  });
+});
+
 describe("repair_loop gate timing", () => {
   it("records the timing file for a passing gate", () => {
     const dir = tempDir("pipe-timing-pass-");

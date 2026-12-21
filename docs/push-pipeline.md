@@ -33,8 +33,10 @@ typecheck to the single post-sync gate.
 `scripts/push-pipeline.sh` runs its review-only AI steps (read-through,
 changelog, scan, README) under the non-thinking `pipeline-fast` agent
 (`.opencode/agents/pipeline-fast.md`); the server-sync step keeps the full
-`build` agent. Provider auth is generated deterministically before the
-read-through (the old `--parallel` auth race is a deprecated no-op). Step 6 is
+`build` agent. Config-derived references — provider auth, provider map, provider privacy,
+and the configuration schema (`config.schema.json`) — are generated
+deterministically before the read-through (the old `--parallel` auth race is a
+deprecated no-op). Step 6 is
 deterministic (`scripts/scan-refs.ts`,
 `scripts/scan-git-refs.ts`); pass `--scan-ai` for the deep AI scan, which runs
 its two prompts concurrently in isolated sessions. Every failing gate enters a
