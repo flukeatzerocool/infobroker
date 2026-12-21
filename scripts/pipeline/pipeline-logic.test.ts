@@ -861,11 +861,18 @@ describe("participating_remotes", () => {
 
 describe("tag_release snapshot parsing", () => {
   const policy = join(ROOT, "scripts", "lib", "release-policy.ts");
+  // Ignore any global/system identity so these tests exercise the CI-runner
+  // condition (no global git config) rather than passing on a dev machine.
+  const gitEnv = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
   function seedVersionRepo(): { repo: string; head: string } {
     const repo = tempDir("pipe-tag-");
     writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "tag", version: "1.0.0" }) + "\n");
     gitIn(repo, "init", "-q", "-b", "main");
+    // tag_release runs plain `git tag -a`; a CI runner has no global identity,
+    // and per-command `-c user.name` flags only cover the fixture's own commits.
+    gitIn(repo, "config", "user.email", "test@example.com");
+    gitIn(repo, "config", "user.name", "Test");
     gitIn(repo, "add", "-A");
     gitIn(repo, "commit", "-q", "-m", "seed");
     return { repo, head: gitIn(repo, "rev-parse", "HEAD") };
@@ -875,7 +882,7 @@ describe("tag_release snapshot parsing", () => {
     const { repo, head } = seedVersionRepo();
     const snap = join(tempDir("pipe-tag-snap-"), "snapshot.tsv");
     writeFileSync(snap, "origin\t-\t-\n");
-    runLib('PROJECT_DIR="$1"; tag_release "$2" "$3" "$4"', [repo, "1.0.0", policy, snap]);
+    runLib('PROJECT_DIR="$1"; tag_release "$2" "$3" "$4"', [repo, "1.0.0", policy, snap], gitEnv);
     expect(gitIn(repo, "rev-parse", "refs/tags/v1.0.0^{commit}")).toBe(head);
   });
 
@@ -883,7 +890,7 @@ describe("tag_release snapshot parsing", () => {
     const { repo, head } = seedVersionRepo();
     const snap = join(tempDir("pipe-tag-snap-"), "snapshot.tsv");
     writeFileSync(snap, `origin\t${head}\t${head}\n`);
-    runLib('PROJECT_DIR="$1"; tag_release "$2" "$3" "$4"', [repo, "1.0.0", policy, snap]);
+    runLib('PROJECT_DIR="$1"; tag_release "$2" "$3" "$4"', [repo, "1.0.0", policy, snap], gitEnv);
     expect(gitIn(repo, "rev-parse", "refs/tags/v1.0.0^{commit}")).toBe(head);
   });
 
@@ -891,7 +898,7 @@ describe("tag_release snapshot parsing", () => {
     const { repo } = seedVersionRepo();
     const snap = join(tempDir("pipe-tag-snap-"), "snapshot.tsv");
     writeFileSync(snap, `origin\t-\t${"0".repeat(40)}\n`);
-    const res = runLibStatus('PROJECT_DIR="$1"; tag_release "$2" "$3" "$4"', [repo, "1.0.0", policy, snap]);
+    const res = runLibStatus('PROJECT_DIR="$1"; tag_release "$2" "$3" "$4"', [repo, "1.0.0", policy, snap], gitEnv);
     expect(res.status).not.toBe(0);
     expect(res.stdout).toContain("already published");
   });

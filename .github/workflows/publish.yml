@@ -28,6 +28,10 @@ jobs:
       # forced, and the v4 setup-node rejected `package-manager-cache`, so the
       # cache setting below did nothing but warn.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history + tags: npm run check runs check-config-compat, which
+          # diffs against the latest release tag a depth-1 checkout lacks.
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
