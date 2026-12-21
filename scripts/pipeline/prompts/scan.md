@@ -1,6 +1,7 @@
 Deep semantic scan of the project directories in `<SCAN_DIRS>` plus the root
 docs (README.md, infobroker.md, config.json, package.json, tsconfig.json,
-AGENTS.md, DECISIONS.md). This is a read-only audit — do NOT modify files.
+AGENTS.md, DECISIONS.md) and `docs/`. This is a read-only audit — do NOT
+modify files.
 
 The deterministic scan (`scripts/scan-refs.ts`, `scripts/scan-git-refs.ts`)
 and the step-1 gates (`validate-spec`, `validate-readme`, `version-sync`)

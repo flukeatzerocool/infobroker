@@ -420,6 +420,10 @@ print_readiness_report() {
     printf '  Scan findings: %s\n' "${SCAN_FINDINGS:-?}"
     printf '  Fixtures:      %s stale\n' "${FIXTURE_STALE:-?}"
     printf '  Run dir:       %s\n' "$PIPELINE_RUN_DIR"
+    if [[ -s "$PIPELINE_RUN_DIR/release-hygiene.txt" ]]; then
+      printf '  Hygiene advisories:\n'
+      sed 's/^/    /' "$PIPELINE_RUN_DIR/release-hygiene.txt"
+    fi
   } > "$report_file"
   info "═══════════════════════════════════════════════"
   info "Readiness report"
@@ -1135,6 +1139,17 @@ fi
 SCAN_FINDINGS=$(scan_findings)
 FIXTURE_STALE=$(grep -oE '[0-9]+ stale fixture' "$PIPELINE_RUN_DIR/fixture-freshness.txt" 2>/dev/null | grep -oE '^[0-9]+' | head -1 || true)
 [[ -z "$FIXTURE_STALE" ]] && FIXTURE_STALE="?"
+
+# Release hygiene advisories: roadmap/fixture/docs/open-plan reminders for the
+# readiness report. Advisory only — never fail the run from these.
+: > "$PIPELINE_RUN_DIR/release-hygiene.txt"
+if ! pipeline_stub_active && [[ -f "$PROJECT_DIR/ROADMAP.md" ]]; then
+  if ! npx tsx "$SCRIPT_DIR/lib/release-hygiene.ts" --project "$PROJECT_DIR" --base "$RELEASE_BASE" \
+      > "$PIPELINE_RUN_DIR/release-hygiene.txt" 2>/dev/null; then
+    warn "Release hygiene advisories failed — continuing (advisory only)."
+    : > "$PIPELINE_RUN_DIR/release-hygiene.txt"
+  fi
+fi
 
 # README-sync guard: a REQ-body change this run alters what the server does,
 # so the README must reflect it (AGENTS.md README governance). Only enforced

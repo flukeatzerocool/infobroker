@@ -1651,6 +1651,10 @@ describe("static preflight and prompt alignment", () => {
     }
   });
 
+  it("scan prompt includes docs/ in the root docs scope", () => {
+    expect(prompt("scan.md")).toContain("and `docs/`");
+  });
+
   it("fix-gate forbids invoking the full check from a repair turn", () => {
     const text = prompt("fix-gate.md");
     expect(text).toContain("Never invoke");

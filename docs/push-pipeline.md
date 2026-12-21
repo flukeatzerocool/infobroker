@@ -245,6 +245,14 @@ after the push and remote check with `PIPELINE_VERIFY_PUBLISH_SECONDS`
 registry check. The default run prints `Verify after CI publish: npm run
 verify-release -- --version <version> --wait 1800` unless `--no-mirror` is set.
 
+Release hygiene advisories (`scripts/lib/release-hygiene.ts`) are written to
+`release-hygiene.txt` after scan/fixture data is available and printed in the
+readiness report under `Hygiene advisories:`. They list open roadmap sections
+(excluding `Non-goals`), changed fixture/benchmark paths with a reminder to
+re-record baselines and update fixture dates, changed docs/decision files for
+claim review, and local plan records not ending `LOOP PAUSED`. They are
+advisory only and never fail the run.
+
 `npm run test-push-pipeline` exercises that control flow hermetically: a
 disposable repository, a bare remote, the real pipeline scripts, and a
 toolchain stub that is honored only when `INFOBROKER_PIPELINE_STUB=1` and
