@@ -234,6 +234,17 @@ before committing with
 With `--force-push` it warns and proceeds; a failed pre-flight fetch warns with
 `fetch-failed` and leaves the push-time checks authoritative.
 
+Post-publish verification is opt-in. `npm run verify-release -- --version <v>`
+checks the npm package (`npm view infobroker@<v> version`) and the MCP registry
+version endpoint; `--wait <seconds>` polls both until published or timeout
+(default 0 = one check), `--interval <seconds>` sets the poll interval (default
+10), and `--json` prints machine-readable output. Exit codes are 0 published,
+1 pending or not found, 2 fatal. `--verify-publish` on the pipeline runs it
+after the push and remote check with `PIPELINE_VERIFY_PUBLISH_SECONDS`
+(default 30), and fails naming the already-published git refs plus the pending
+registry check. The default run prints `Verify after CI publish: npm run
+verify-release -- --version <version> --wait 1800` unless `--no-mirror` is set.
+
 `npm run test-push-pipeline` exercises that control flow hermetically: a
 disposable repository, a bare remote, the real pipeline scripts, and a
 toolchain stub that is honored only when `INFOBROKER_PIPELINE_STUB=1` and

@@ -239,6 +239,7 @@ describe("CLI surface", () => {
     expect(res.stdout).toContain("--commit");
     expect(res.stdout).toContain("--no-mirror");
     expect(res.stdout).toContain("--accept-ai-diff");
+    expect(res.stdout).toContain("--verify-publish");
     expect(res.stdout).not.toContain("--single-commit");
     expect(res.stdout).not.toContain("--parallel");
   });

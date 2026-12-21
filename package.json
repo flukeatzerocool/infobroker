@@ -45,6 +45,7 @@
     "test:upgrade": "vitest run src/kb-upgrade.test.ts",
     "clean:tmp": "npx tsx scripts/clean-test-tmp.ts",
     "test-push-pipeline": "npx tsx scripts/test-push-pipeline.ts",
+    "verify-release": "npx tsx scripts/verify-release.ts",
     "test-skills": "bash scripts/test-skills.sh",
     "test-research": "bash scripts/test-research.sh",
     "test-debate-club": "npx tsc -p debate-club/tsconfig.json && bash debate-club/run.sh arena",

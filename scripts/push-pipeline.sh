@@ -19,7 +19,7 @@
 #                              [--from=<step>] [--to=<step>]
 #                              [--scan-ai] [--force-push] [--no-mirror]
 #                              [--allow-secrets] [--commit] [--accept-ai-diff]
-#                              [--help]
+#                              [--verify-publish] [--help]
 #   --dry-run        Non-mutating: spec audit + deterministic scans only; no AI
 #                    steps, no commit, no run-log pruning. The working tree
 #                    stays clean; run logs still land under TMPDIR.
@@ -49,6 +49,8 @@
 #   --no-mirror      Publish to origin only; skip the GitHub mirror and its CI.
 #   --allow-secrets  Warn but do not block when staged content matches secret patterns.
 #   --accept-ai-diff Accept an AI-modified tree without the interactive diff review.
+#   --verify-publish After push, poll npm and the MCP registry for the version
+#                    (PIPELINE_VERIFY_PUBLISH_SECONDS, default 30).
 #   --help (-h)      Show this message.
 #
 # Model tiering: review-only steps (read-through, changelog, scan, README) run
@@ -78,7 +80,8 @@ Usage: ./scripts/push-pipeline.sh [--dry-run] [--yes] [--no-push] [--no-commit]
                                   [--split-commits] [--no-ai]
                                   [--deep-review] [--scan-ai]
                                   [--force-push] [--no-mirror] [--allow-secrets]
-                                  [--commit] [--accept-ai-diff] [--help]
+                                  [--commit] [--accept-ai-diff] [--verify-publish]
+                                  [--help]
 
   --dry-run        Non-mutating: spec audit + deterministic scans only; no AI
                    steps, no commit, no run-log pruning. Working tree stays
@@ -105,6 +108,8 @@ Usage: ./scripts/push-pipeline.sh [--dry-run] [--yes] [--no-push] [--no-commit]
   --no-mirror      Publish to origin only; skip the GitHub mirror (and its CI publish).
   --allow-secrets  Warn only on secret patterns.
   --accept-ai-diff Accept an AI-modified tree without the interactive diff review.
+  --verify-publish After push, poll npm and the MCP registry for the version
+                   (PIPELINE_VERIFY_PUBLISH_SECONDS, default 30).
   --help (-h)      Show this message.
 EOF
 }
@@ -113,7 +118,7 @@ EOF
 DRY_RUN=false; FORCE=false; RESUME=false
 FORCE_PUSH=false; ALLOW_SECRETS=false
 NO_PUSH=false; SCAN_AI=false; NO_COMMIT=false; NO_MIRROR=false; COMMIT=false; NO_AI=false
-ACCEPT_AI_DIFF=false
+ACCEPT_AI_DIFF=false; VERIFY_PUBLISH=false
 SPLIT_COMMITS=false
 DEEP_REVIEW=false; REVIEW_SCOPE=""; REVIEW_SHARD=""; REVIEW_SHARD_COUNT=0
 START_STEP=""; END_STEP=""; RUN_ID=""
@@ -133,6 +138,7 @@ for arg in "$@"; do
     --split-commits) SPLIT_COMMITS=true ;;
     --no-ai) NO_AI=true ;;
     --accept-ai-diff) ACCEPT_AI_DIFF=true ;;
+    --verify-publish) VERIFY_PUBLISH=true ;;
     --deep-review) DEEP_REVIEW=true ;;
     --commit) COMMIT=true ;;
     --from=*) START_STEP="${arg#--from=}" ;;
@@ -1608,6 +1614,19 @@ info "npm + MCP Registry publish: handled by the GitHub mirror CI (OIDC)."
 
 git -C "$PROJECT_DIR" ls-remote origin HEAD >/dev/null 2>&1
 info "Remote check: OK"
+echo ""
+
+if [[ "$VERIFY_PUBLISH" == "true" && "$NO_PUSH" != "true" ]]; then
+  VERIFY_WAIT="${PIPELINE_VERIFY_PUBLISH_SECONDS:-30}"
+  warn "Post-publish verification (waiting up to ${VERIFY_WAIT}s for npm and the MCP registry)..."
+  if ! npx tsx "$SCRIPT_DIR/verify-release.ts" --version "$RELEASE_VERSION" --wait "$VERIFY_WAIT"; then
+    die "Post-publish verification pending or failed for v${RELEASE_VERSION} — git refs are published; the package/registry check is still pending. Re-run: npm run verify-release -- --version ${RELEASE_VERSION} --wait 1800"
+  fi
+  info "Post-publish verification: PASSED"
+fi
+if [[ "$NO_MIRROR" != "true" ]]; then
+  info "Verify after CI publish: npm run verify-release -- --version ${RELEASE_VERSION} --wait 1800"
+fi
 echo ""
 
 # ── post-run cleanliness report ─────────────────────────────────────────────
