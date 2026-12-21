@@ -773,3 +773,114 @@ describe("ref_drift", () => {
     expect(runLib('ref_drift "$1" "$2"', [join(dir, "snapshot.md"), join(dir, "work.md")]).trim()).toBe("drifted");
   });
 });
+
+// ── publication probes and remote enumeration ────────────────────────────────
+function gitIn(cwd: string, ...args: string[]): string {
+  return execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
+    cwd,
+    encoding: "utf8",
+  }).trim();
+}
+
+function seedProbeRemote(): { work: string; remote: string; head: string } {
+  const root = tempDir("pipe-probe-");
+  const remote = join(root, "origin.git");
+  const work = join(root, "work");
+  execFileSync("git", ["init", "-q", "--bare", remote]);
+  execFileSync("git", ["init", "-q", "-b", "main", work]);
+  writeFileSync(join(work, "package.json"), JSON.stringify({ name: "probe", version: "2026.11.7" }) + "\n");
+  gitIn(work, "add", "-A");
+  gitIn(work, "commit", "-q", "-m", "seed");
+  gitIn(work, "remote", "add", "origin", remote);
+  gitIn(work, "push", "-q", "origin", "main");
+  return { work, remote, head: gitIn(work, "rev-parse", "HEAD") };
+}
+
+describe("probe_remote_refs", () => {
+  it("reads branch and lightweight tag targets", () => {
+    const { work, head } = seedProbeRemote();
+    gitIn(work, "tag", "v1");
+    gitIn(work, "push", "-q", "origin", "refs/tags/v1");
+    const out = runLib('probe_remote_refs origin main v1', [], { PROJECT_DIR: work }).trim();
+    expect(out).toBe(`${head} ${head}`);
+  });
+
+  it("prefers the peeled commit for an annotated tag", () => {
+    const { work, head } = seedProbeRemote();
+    gitIn(work, "tag", "-a", "v2", "-m", "annotated");
+    gitIn(work, "push", "-q", "origin", "refs/tags/v2");
+    const out = runLib('probe_remote_refs origin main v2', [], { PROJECT_DIR: work }).trim();
+    expect(out).toBe(`${head} ${head}`);
+  });
+
+  it("reports absent refs as dashes", () => {
+    const { work, head } = seedProbeRemote();
+    const out = runLib('probe_remote_refs origin missing v9', [], { PROJECT_DIR: work }).trim();
+    expect(out).toBe(`- -`);
+    const branchOnly = runLib('probe_remote_refs origin main v9', [], { PROJECT_DIR: work }).trim();
+    expect(branchOnly).toBe(`${head} -`);
+  });
+
+  it("fails on an unreachable remote", () => {
+    const { work } = seedProbeRemote();
+    const res = runLibStatus('probe_remote_refs nowhere main v1', [], { PROJECT_DIR: work });
+    expect(res.status).not.toBe(0);
+  });
+});
+
+describe("participating_remotes", () => {
+  it("returns origin only without a github remote", () => {
+    const { work } = seedProbeRemote();
+    expect(runLib('participating_remotes "$1" false', [work]).trim()).toBe("origin");
+  });
+
+  it("adds github when configured", () => {
+    const { work } = seedProbeRemote();
+    gitIn(work, "remote", "add", "github", "/tmp/elsewhere.git");
+    expect(runLib('participating_remotes "$1" false', [work]).trim().split("\n")).toEqual(["origin", "github"]);
+  });
+
+  it("omits github under --no-mirror", () => {
+    const { work } = seedProbeRemote();
+    gitIn(work, "remote", "add", "github", "/tmp/elsewhere.git");
+    expect(runLib('participating_remotes "$1" true', [work]).trim()).toBe("origin");
+  });
+});
+
+describe("tag_release snapshot parsing", () => {
+  const policy = join(ROOT, "scripts", "lib", "release-policy.ts");
+
+  function seedVersionRepo(): { repo: string; head: string } {
+    const repo = tempDir("pipe-tag-");
+    writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "tag", version: "1.0.0" }) + "\n");
+    gitIn(repo, "init", "-q", "-b", "main");
+    gitIn(repo, "add", "-A");
+    gitIn(repo, "commit", "-q", "-m", "seed");
+    return { repo, head: gitIn(repo, "rev-parse", "HEAD") };
+  }
+
+  it("creates the tag for an absent remote snapshot", () => {
+    const { repo, head } = seedVersionRepo();
+    const snap = join(tempDir("pipe-tag-snap-"), "snapshot.tsv");
+    writeFileSync(snap, "origin\t-\t-\n");
+    runLib('PROJECT_DIR="$1"; tag_release "$2" "$3" "$4"', [repo, "1.0.0", policy, snap]);
+    expect(gitIn(repo, "rev-parse", "refs/tags/v1.0.0^{commit}")).toBe(head);
+  });
+
+  it("keeps a remote tag already at HEAD and creates the local tag", () => {
+    const { repo, head } = seedVersionRepo();
+    const snap = join(tempDir("pipe-tag-snap-"), "snapshot.tsv");
+    writeFileSync(snap, `origin\t${head}\t${head}\n`);
+    runLib('PROJECT_DIR="$1"; tag_release "$2" "$3" "$4"', [repo, "1.0.0", policy, snap]);
+    expect(gitIn(repo, "rev-parse", "refs/tags/v1.0.0^{commit}")).toBe(head);
+  });
+
+  it("refuses a remote tag at a different commit from the snapshot", () => {
+    const { repo } = seedVersionRepo();
+    const snap = join(tempDir("pipe-tag-snap-"), "snapshot.tsv");
+    writeFileSync(snap, `origin\t-\t${"0".repeat(40)}\n`);
+    const res = runLibStatus('PROJECT_DIR="$1"; tag_release "$2" "$3" "$4"', [repo, "1.0.0", policy, snap]);
+    expect(res.status).not.toBe(0);
+    expect(res.stdout).toContain("already published");
+  });
+});

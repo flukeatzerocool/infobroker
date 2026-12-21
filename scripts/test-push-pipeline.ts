@@ -288,6 +288,88 @@ withRepo("mirror-tag-optout", (repo) => {
   check("--no-mirror does not claim a mirror failure", !result.output.includes("Cannot verify mirror tag"));
   const head = git(repo.work, ["rev-parse", "HEAD"]);
   check("--no-mirror publishes the tag to origin", hasRef(repo.origin, `refs/tags/${TAG}`) === head);
+  check("--no-mirror leaves the mirror untouched", hasRef(mirror, `refs/tags/${TAG}`) === base && hasRef(mirror, "refs/heads/main") === null);
+});
+
+// ── case 12: mirror failure recovers on the next run ────────────────────────
+withRepo("mirror-failure", (repo) => {
+  const mirror = join(repo.root, "github.git");
+  execFileSync("git", ["init", "-q", "--bare", mirror]);
+  git(repo.work, ["remote", "add", "github", mirror]);
+  writeFileSync(join(mirror, "hooks", "pre-receive"), "#!/usr/bin/env bash\nexit 1\n", { mode: 0o755 });
+  prepareChange(repo);
+  const first = runPipeline(repo, ["--no-ai", "--yes"]);
+  check("mirror failure fails the run", first.status === 1, tail(first.output));
+  check("mirror failure names the pending mirror and CI", /origin is published.*mirror/i.test(first.output), tail(first.output));
+  const head = git(repo.work, ["rev-parse", "HEAD"]);
+  check("origin published branch and tag before the mirror failed", hasRef(repo.origin, "refs/heads/main") === head && hasRef(repo.origin, `refs/tags/${TAG}`) === head);
+  check("the mirror is still missing the branch", hasRef(mirror, "refs/heads/main") === null);
+  const originTag = hasRef(repo.origin, `refs/tags/${TAG}`);
+  rmSync(join(mirror, "hooks", "pre-receive"));
+  const second = runPipeline(repo, ["--no-ai", "--yes", "--resume"], repo.runDir);
+  check("resume after a mirror failure exits 0", second.status === 0, tail(second.output));
+  check("both remotes hold branch and tag at HEAD", hasRef(mirror, "refs/heads/main") === head && hasRef(mirror, `refs/tags/${TAG}`) === head && hasRef(repo.origin, "refs/heads/main") === head && hasRef(repo.origin, `refs/tags/${TAG}`) === head);
+  check("recovery did not move the origin tag", hasRef(repo.origin, `refs/tags/${TAG}`) === originTag);
+});
+
+// ── case 13: a local tag at an older commit aligns to HEAD when origin is there
+withRepo("local-tag-align", (repo) => {
+  const base = git(repo.work, ["rev-parse", "HEAD"]);
+  write(repo.work, "local-ahead.txt", "ahead\n");
+  git(repo.work, ["add", "local-ahead.txt"]);
+  git(repo.work, ["commit", "-q", "-m", "local ahead"]);
+  const head = git(repo.work, ["rev-parse", "HEAD"]);
+  git(repo.work, ["tag", TAG, head]);
+  git(repo.work, ["push", "-q", "origin", `refs/tags/${TAG}`]);
+  git(repo.work, ["tag", "-f", TAG, base]);
+  const result = runPipeline(repo, ["--no-ai", "--yes", "--no-mirror"]);
+  check("local tag alignment exits 0", result.status === 0, tail(result.output));
+  check("local tag is re-pointed to HEAD", git(repo.work, ["rev-parse", `${TAG}^{commit}`]) === head);
+  check("origin tag is unchanged", hasRef(repo.origin, `refs/tags/${TAG}`) === head);
+  check("origin branch reached HEAD", hasRef(repo.origin, "refs/heads/main") === head);
+});
+
+// ── case 14: a same-commit remote tag pushes the branch only ─────────────────
+withRepo("same-commit-tag", (repo) => {
+  write(repo.work, "local-ahead.txt", "ahead\n");
+  git(repo.work, ["add", "local-ahead.txt"]);
+  git(repo.work, ["commit", "-q", "-m", "local ahead"]);
+  const head = git(repo.work, ["rev-parse", "HEAD"]);
+  git(repo.work, ["tag", TAG, head]);
+  git(repo.work, ["push", "-q", "origin", `refs/tags/${TAG}`]);
+  git(repo.work, ["tag", "-d", TAG]);
+  const result = runPipeline(repo, ["--no-ai", "--yes", "--no-mirror"]);
+  check("same-commit remote tag exits 0", result.status === 0, tail(result.output));
+  check("origin branch reached HEAD while the tag stayed put", hasRef(repo.origin, "refs/heads/main") === head && hasRef(repo.origin, `refs/tags/${TAG}`) === head);
+  check("local tag was created at HEAD", tryGit(repo.work, ["rev-parse", "-q", "--verify", `refs/tags/${TAG}^{commit}`]) === head);
+});
+
+// ── case 15: --no-push skips every remote probe ──────────────────────────────
+withRepo("no-push-unreachable", (repo) => {
+  prepareChange(repo);
+  git(repo.work, ["remote", "set-url", "origin", "/nonexistent/origin.git"]);
+  git(repo.work, ["remote", "add", "github", "/nonexistent/github.git"]);
+  const base = git(repo.work, ["rev-parse", "HEAD"]);
+  const result = runPipeline(repo, ["--no-ai", "--yes", "--no-push"]);
+  check("--no-push with unreachable remotes exits 0", result.status === 0, tail(result.output));
+  check("--no-push still commits locally", git(repo.work, ["rev-parse", "HEAD"]) !== base);
+  check("--no-push creates no local tag", tryGit(repo.work, ["rev-parse", "-q", "--verify", `refs/tags/${TAG}`]) === null);
+});
+
+// ── case 16: an annotated remote tag resolves to its peeled commit ───────────
+withRepo("annotated-tag", (repo) => {
+  write(repo.work, "local-ahead.txt", "ahead\n");
+  git(repo.work, ["add", "local-ahead.txt"]);
+  git(repo.work, ["commit", "-q", "-m", "local ahead"]);
+  const head = git(repo.work, ["rev-parse", "HEAD"]);
+  git(repo.work, ["tag", "-a", TAG, "-m", "annotated", head]);
+  git(repo.work, ["push", "-q", "origin", `refs/tags/${TAG}`]);
+  const tagObject = git(repo.origin, ["rev-parse", `refs/tags/${TAG}`]);
+  git(repo.work, ["tag", "-d", TAG]);
+  const result = runPipeline(repo, ["--no-ai", "--yes", "--no-mirror"]);
+  check("annotated same-commit remote tag exits 0", result.status === 0, tail(result.output));
+  check("origin branch reached HEAD", hasRef(repo.origin, "refs/heads/main") === head);
+  check("annotated tag object was not moved", git(repo.origin, ["rev-parse", `refs/tags/${TAG}`]) === tagObject);
 });
 
 if (failures > 0) {

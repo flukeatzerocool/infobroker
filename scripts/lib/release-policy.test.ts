@@ -2,47 +2,186 @@
 // Role: test. Vitest discovers scripts/**/*.test.ts via vitest.config.ts.
 
 import { describe, expect, it } from "vitest";
-import { planCommits, resolveRunMode, tagAction } from "./release-policy.js";
+import { planCommits, publishPlan, resolveRunMode, tagAction } from "./release-policy.js";
 
+const HEAD = "a".repeat(40);
+const OLD = "b".repeat(40);
 const base = {
   currentVersion: "2026.11.04",
+  headSha: HEAD,
+  tagExists: false,
+  tagVersion: null,
+  isAncestor: false,
+  localTagCommit: null,
+  remoteTargets: [],
+};
+
+const localTag = {
+  ...base,
   tagExists: true,
-  remoteExists: false,
   tagVersion: "2026.11.04",
   isAncestor: true,
+  localTagCommit: OLD,
 };
 
 describe("tagAction", () => {
   it("creates a tag that does not exist", () => {
-    expect(tagAction({ ...base, tagExists: false }).action).toBe("create");
+    expect(tagAction(base).action).toBe("create");
   });
 
   it("moves a local-only tag for the same version when it is an ancestor", () => {
-    expect(tagAction(base).action).toBe("move");
+    expect(tagAction(localTag).action).toBe("move");
   });
 
-  it("refuses a tag that is already published, even for the same version", () => {
-    const decision = tagAction({ ...base, remoteExists: true });
+  it("keeps a tag present at HEAD on one remote only", () => {
+    const decision = tagAction({
+      ...base,
+      remoteTargets: [{ name: "origin", target: HEAD }],
+    });
+    expect(decision.action).toBe("keep");
+    expect(decision.reason).toContain("already published at HEAD");
+  });
+
+  it("keeps a tag present at HEAD on both remotes", () => {
+    const decision = tagAction({
+      ...base,
+      remoteTargets: [
+        { name: "origin", target: HEAD },
+        { name: "github", target: HEAD },
+      ],
+    });
+    expect(decision.action).toBe("keep");
+  });
+
+  it("keeps when origin is at HEAD and the mirror is absent", () => {
+    const decision = tagAction({
+      ...base,
+      remoteTargets: [
+        { name: "origin", target: HEAD },
+        { name: "github", target: null },
+      ],
+    });
+    expect(decision.action).toBe("keep");
+  });
+
+  it("refuses any remote tag at a different commit", () => {
+    const decision = tagAction({
+      ...base,
+      remoteTargets: [
+        { name: "origin", target: HEAD },
+        { name: "github", target: OLD },
+      ],
+    });
     expect(decision.action).toBe("refuse");
     expect(decision.reason).toContain("already published");
   });
 
+  it("keeps and aligns a local tag at a different commit when a remote is at HEAD", () => {
+    const decision = tagAction({
+      ...localTag,
+      remoteTargets: [{ name: "origin", target: HEAD }],
+    });
+    expect(decision.action).toBe("keep");
+    expect(decision.reason).toContain("aligning the local-only tag");
+  });
+
+  it("refuses a published tag at HEAD when the local tag commit is unreadable", () => {
+    const decision = tagAction({
+      ...base,
+      tagExists: true,
+      localTagCommit: null,
+      remoteTargets: [{ name: "origin", target: HEAD }],
+    });
+    expect(decision.action).toBe("refuse");
+    expect(decision.reason).toContain("unreadable");
+  });
+
   it("refuses a same-version tag that is not an ancestor of HEAD", () => {
-    expect(tagAction({ ...base, isAncestor: false }).action).toBe("refuse");
+    expect(tagAction({ ...localTag, isAncestor: false }).action).toBe("refuse");
   });
 
   it("refuses to relabel a tag that points at a different version", () => {
-    const decision = tagAction({ ...base, tagVersion: "2026.10.28" });
+    const decision = tagAction({ ...localTag, tagVersion: "2026.10.28" });
     expect(decision.action).toBe("refuse");
     expect(decision.reason).toContain("2026.10.28");
   });
 
   it("refuses an unreadable tag version instead of guessing", () => {
-    expect(tagAction({ ...base, tagVersion: null }).action).toBe("refuse");
+    expect(tagAction({ ...localTag, tagVersion: null }).action).toBe("refuse");
   });
 
   it("never moves a published tag regardless of ancestry", () => {
-    expect(tagAction({ ...base, remoteExists: true, isAncestor: false }).action).toBe("refuse");
+    const decision = tagAction({
+      ...localTag,
+      isAncestor: false,
+      remoteTargets: [{ name: "origin", target: OLD }],
+    });
+    expect(decision.action).toBe("refuse");
+  });
+});
+
+describe("publishPlan", () => {
+  const input = { headSha: HEAD, branch: "main", tag: "v2026.11.04" };
+  const branchRef = "refs/heads/main:refs/heads/main";
+  const tagRef = "refs/tags/v2026.11.04:refs/tags/v2026.11.04";
+
+  it("pushes only the branch when the tag already matches", () => {
+    const plan = publishPlan({
+      ...input,
+      remotes: [{ name: "origin", branchTarget: OLD, tagTarget: HEAD }],
+    });
+    expect(plan).toEqual({
+      needsPush: true,
+      pushes: [{ remote: "origin", refspecs: [branchRef] }],
+    });
+  });
+
+  it("pushes only the tag when the branch already matches", () => {
+    const plan = publishPlan({
+      ...input,
+      remotes: [{ name: "origin", branchTarget: HEAD, tagTarget: null }],
+    });
+    expect(plan).toEqual({
+      needsPush: true,
+      pushes: [{ remote: "origin", refspecs: [tagRef] }],
+    });
+  });
+
+  it("pushes branch then tag in input remote order", () => {
+    const plan = publishPlan({
+      ...input,
+      remotes: [
+        { name: "github", branchTarget: null, tagTarget: null },
+        { name: "origin", branchTarget: OLD, tagTarget: OLD },
+      ],
+    });
+    expect(plan.pushes).toEqual([
+      { remote: "github", refspecs: [branchRef, tagRef] },
+      { remote: "origin", refspecs: [branchRef, tagRef] },
+    ]);
+    expect(plan.needsPush).toBe(true);
+  });
+
+  it("reports nothing to push when every remote matches HEAD", () => {
+    const plan = publishPlan({
+      ...input,
+      remotes: [
+        { name: "origin", branchTarget: HEAD, tagTarget: HEAD },
+        { name: "github", branchTarget: HEAD, tagTarget: HEAD },
+      ],
+    });
+    expect(plan).toEqual({ needsPush: false, pushes: [] });
+  });
+
+  it("omits remotes with nothing stale and keeps the stale one", () => {
+    const plan = publishPlan({
+      ...input,
+      remotes: [
+        { name: "origin", branchTarget: HEAD, tagTarget: HEAD },
+        { name: "github", branchTarget: HEAD, tagTarget: OLD },
+      ],
+    });
+    expect(plan.pushes).toEqual([{ remote: "github", refspecs: [tagRef] }]);
   });
 });
 

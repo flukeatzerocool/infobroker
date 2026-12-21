@@ -499,43 +499,72 @@ stop_server() {
 }
 
 # ── Release tagging ──────────────────────────────────────────────────────────
-# tag_release <version> <policy-cli>
-# A published tag is immutable: the remote is probed before any local tag is
-# created or moved, and a failed probe is fatal (an unknown remote must never
-# be treated as "not published"). The only move permitted is the retry of an
-# interrupted publish: the tag is local-only, an ancestor of HEAD, and carries
-# the version being released.
+# probe_remote_refs <remote> <branch> <tag> — one `git ls-remote` for the branch
+# and tag, printing "<branchSha|-> <tagTargetSha|->". Annotated tags resolve to
+# their peeled commit target (refs/tags/<tag>^{}) when present.
+probe_remote_refs() {
+  local remote="$1" branch="$2" tag="$3"
+  local out sha ref branch_sha="-" tag_direct="-" tag_peeled="-" tagged
+  if [[ -z "${PROJECT_DIR:-}" ]]; then
+    echo "probe_remote_refs: PROJECT_DIR is not set" >&2
+    return 1
+  fi
+  out=$(git -C "$PROJECT_DIR" ls-remote "$remote" \
+    "refs/heads/$branch" "refs/tags/$tag" "refs/tags/$tag^{}" 2>/dev/null) || return 1
+  while IFS=$'\t' read -r sha ref; do
+    [[ -n "$ref" ]] || continue
+    case "$ref" in
+      "refs/heads/$branch") branch_sha="$sha" ;;
+      "refs/tags/$tag") tag_direct="$sha" ;;
+      "refs/tags/$tag^{}") tag_peeled="$sha" ;;
+    esac
+  done <<<"$out"
+  tagged="$tag_direct"
+  [[ "$tag_peeled" != "-" ]] && tagged="$tag_peeled"
+  printf '%s %s\n' "$branch_sha" "$tagged"
+}
+
+# participating_remotes <project-dir> <no-mirror:true|false> — one remote name
+# per line: origin always, plus github when configured and not opted out.
+participating_remotes() {
+  local project="$1" no_mirror="${2:-false}"
+  printf 'origin\n'
+  if [[ "$no_mirror" != "true" ]] \
+      && git -C "$project" config --get remote.github.url >/dev/null 2>&1; then
+    printf 'github\n'
+  fi
+}
+
+# tag_release <version> <policy-cli> <snapshot-file>
+# Publication is idempotent per participating remote: a tag present at HEAD on
+# every present remote is kept, a tag present elsewhere is refused, and only a
+# local-only tag may be created or moved (never a remote tag). A failed probe
+# is fatal before any decision (update-policy D-092).
 tag_release() {
-  local version="$1" policy="$2"
-  local tag="v${version}" exists=0 remote_exists=0 tag_version="-" ancestor=0
-  local decision action reason tagged remote_tags
+  local version="$1" policy="$2" snapshot="${3:-}"
+  local tag="v${version}" exists=0 tag_version="-" ancestor=0 local_commit="-" head_sha
+  local name b t decision action reason tagged
+  local -a args=()
+  head_sha=$(git -C "$PROJECT_DIR" rev-parse HEAD)
   git -C "$PROJECT_DIR" rev-parse -q --verify "refs/tags/${tag}" >/dev/null 2>&1 && exists=1
   if [[ "$exists" == "1" ]]; then
     tag_version=$(git -C "$PROJECT_DIR" show "${tag}:package.json" 2>/dev/null \
       | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).version))}catch{process.stdout.write("-")}})' \
       || printf '%s' "-")
+    local_commit=$(git -C "$PROJECT_DIR" rev-parse -q --verify "refs/tags/${tag}^{commit}" 2>/dev/null \
+      || printf '%s' "-")
     git -C "$PROJECT_DIR" merge-base --is-ancestor "$tag" HEAD 2>/dev/null && ancestor=1
   fi
-  if ! remote_tags=$(git -C "$PROJECT_DIR" ls-remote --tags origin "refs/tags/${tag}" 2>/dev/null); then
-    die "Cannot verify remote tag ${tag}: git ls-remote origin failed. Retry with network access."
+  args=(tag-action --current "$version" --exists "$exists" --head "$head_sha" \
+    --local-tag-commit "$local_commit" --tag-version "$tag_version" --ancestor "$ancestor")
+  if [[ -n "$snapshot" ]]; then
+    while IFS=$'\t' read -r name b t; do
+      [[ -n "$name" ]] || continue
+      [[ -n "$t" ]] || t="-"
+      args+=(--remote-tag "$name=$t")
+    done < "$snapshot"
   fi
-  [[ -n "$remote_tags" ]] && remote_exists=1
-  # The mirror is where CI publishes, and it receives its own atomic push. A tag
-  # already there is just as published as one on origin, so probe it before the
-  # origin push rather than discovering the collision after the branch shipped.
-  # --no-mirror opts out: a user who is not publishing to the mirror must not be
-  # refused over mirror state. The config lookup sits in the condition so `set -e`
-  # does not fire when the remote is absent.
-  if git -C "$PROJECT_DIR" config --get remote.github.url >/dev/null 2>&1 \
-      && [[ "${NO_MIRROR:-false}" != "true" ]]; then
-    if ! mirror_tags=$(git -C "$PROJECT_DIR" ls-remote --tags github "refs/tags/${tag}" 2>/dev/null); then
-      die "Cannot verify mirror tag ${tag}: git ls-remote github failed. Retry with network access."
-    fi
-    [[ -n "$mirror_tags" ]] && remote_exists=1
-  fi
-  decision=$(npx tsx "$policy" tag-action \
-    --current "$version" --exists "$exists" --remote-exists "$remote_exists" \
-    --tag-version "$tag_version" --ancestor "$ancestor") \
+  decision=$(npx tsx "$policy" "${args[@]}") \
     || die "release-policy tag-action FAILED."
   action="${decision%%|*}"
   reason="${decision#*|}"
@@ -546,6 +575,14 @@ tag_release() {
     move)
       warn "Tag ${tag} — ${reason}."
       git -C "$PROJECT_DIR" tag -f "$tag"
+      ;;
+    keep)
+      if [[ "$exists" != "1" ]]; then
+        git -C "$PROJECT_DIR" tag "$tag"
+      elif [[ "$local_commit" != "$head_sha" ]]; then
+        warn "Tag ${tag} — ${reason}."
+        git -C "$PROJECT_DIR" tag -f "$tag"
+      fi
       ;;
     refuse)
       die "Tag ${tag}: ${reason}."

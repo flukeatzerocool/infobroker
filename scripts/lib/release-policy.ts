@@ -10,19 +10,28 @@
 
 import { readFileSync } from "node:fs";
 
-export type TagActionKind = "create" | "move" | "refuse";
+export type TagActionKind = "create" | "move" | "keep" | "refuse";
+
+export interface RemoteTagTarget {
+  name: string;
+  target: string | null;
+}
 
 export interface TagState {
   /** Version being released (package.json at release time). */
   currentVersion: string;
+  /** Full SHA of the commit about to be published. */
+  headSha: string;
   /** Whether refs/tags/v<currentVersion> exists locally. */
   tagExists: boolean;
-  /** Whether refs/tags/v<currentVersion> exists on the push remote. */
-  remoteExists: boolean;
   /** package.json version recorded at that tag, or null when unreadable. */
   tagVersion: string | null;
   /** Whether the existing tag is an ancestor of HEAD. */
   isAncestor: boolean;
+  /** Commit the local tag resolves to, or null when unreadable/absent. */
+  localTagCommit: string | null;
+  /** Each participating remote's tag target commit, or null when absent. */
+  remoteTargets: RemoteTagTarget[];
 }
 
 export interface TagDecision {
@@ -31,25 +40,42 @@ export interface TagDecision {
 }
 
 /**
- * tagAction — a published tag is immutable.
+ * tagAction — publication is idempotent per participating remote, and a
+ * published tag is immutable.
  *
- * A tag that exists on the remote is never moved: a correction is a new
- * version (a new CalVer), because a moved tag silently changes what every
- * downstream pin resolves to. The only move this policy permits is the retry
- * of an interrupted publish: the tag exists locally, is absent from the
- * remote, is an ancestor of HEAD, and carries the version being released.
- *
- * The 2026-11-04 release moved v2026.10.28 onto 2026.11.04 code; looking up
- * v<currentVersion> made that class impossible, and the version check below is
- * the backstop for a tag that was already corrupted. D-092 records why the
- * old `--force-tag` override was retired.
+ * A tag present on any participating remote at a commit other than HEAD is
+ * refused: a correction is a new version. When every present remote target is
+ * HEAD, the tag is satisfied ("keep") and the shell aligns only the local tag;
+ * no remote tag is ever moved. With no present remote target, the existing
+ * local-only retry rules apply (create, or move an ancestor carrying the same
+ * version). D-092 records the immutability ruling.
  */
 export function tagAction(state: TagState): TagDecision {
   const tag = `v${state.currentVersion}`;
-  if (state.remoteExists) {
+  const present = state.remoteTargets.filter((remote) => remote.target !== null);
+  const different = present.find((remote) => remote.target !== state.headSha);
+  if (different) {
     return {
       action: "refuse",
       reason: `${tag} is already published; a correction is a new version, never a moved tag`,
+    };
+  }
+  if (present.length > 0) {
+    if (state.tagExists && state.localTagCommit === null) {
+      return {
+        action: "refuse",
+        reason: `${tag} exists locally but its commit is unreadable; delete the local tag or bump the version`,
+      };
+    }
+    if (state.tagExists && state.localTagCommit !== state.headSha) {
+      return {
+        action: "keep",
+        reason: `${tag} is published at HEAD; aligning the local-only tag to HEAD`,
+      };
+    }
+    return {
+      action: "keep",
+      reason: `${tag} is already published at HEAD`,
     };
   }
   if (!state.tagExists) {
@@ -77,6 +103,43 @@ export function tagAction(state: TagState): TagDecision {
     action: "move",
     reason: `${tag} is local-only (an interrupted publish); moving it onto HEAD`,
   };
+}
+
+export interface PublishPlanRemote {
+  name: string;
+  branchTarget: string | null;
+  tagTarget: string | null;
+}
+
+export interface PublishPlanInput {
+  headSha: string;
+  branch: string;
+  tag: string;
+  remotes: PublishPlanRemote[];
+}
+
+export interface PublishPlan {
+  needsPush: boolean;
+  pushes: Array<{ remote: string; refspecs: string[] }>;
+}
+
+/**
+ * publishPlan — the minimal per-remote refspecs needed to publish HEAD.
+ * A remote is omitted when its branch and tag already match HEAD.
+ */
+export function publishPlan(input: PublishPlanInput): PublishPlan {
+  const pushes: Array<{ remote: string; refspecs: string[] }> = [];
+  for (const remote of input.remotes) {
+    const refspecs: string[] = [];
+    if (remote.branchTarget !== input.headSha) {
+      refspecs.push(`refs/heads/${input.branch}:refs/heads/${input.branch}`);
+    }
+    if (remote.tagTarget !== input.headSha) {
+      refspecs.push(`refs/tags/${input.tag}:refs/tags/${input.tag}`);
+    }
+    if (refspecs.length > 0) pushes.push({ remote: remote.name, refspecs });
+  }
+  return { needsPush: pushes.length > 0, pushes };
 }
 
 export interface RunModeInput {
@@ -210,6 +273,21 @@ function flag(args: string[], name: string): string | undefined {
   return i === -1 ? undefined : args[i + 1];
 }
 
+function flags(args: string[], name: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === `--${name}` && i + 1 < args.length) {
+      out.push(args[i + 1]);
+      i += 1;
+    }
+  }
+  return out;
+}
+
+function remoteTarget(value: string): string | null {
+  return value === "-" ? null : value;
+}
+
 function truthy(value: string | undefined): boolean {
   return value === "1" || value === "true";
 }
@@ -219,21 +297,75 @@ function main(argv: string[]): number {
   if (command === "tag-action") {
     const current = flag(rest, "current");
     const exists = flag(rest, "exists");
-    const remoteExists = flag(rest, "remote-exists");
-    if (!current || exists === undefined || remoteExists === undefined) {
+    const head = flag(rest, "head");
+    const localTagCommit = flag(rest, "local-tag-commit");
+    if (
+      !current ||
+      exists === undefined ||
+      !head ||
+      localTagCommit === undefined
+    ) {
       process.stderr.write(
-        "usage: release-policy tag-action --current <v> --exists <0|1> --remote-exists <0|1> [--tag-version <v|->] [--ancestor <0|1>]\n",
+        "usage: release-policy tag-action --current <v> --exists <0|1> --head <sha> --local-tag-commit <sha|-> [--tag-version <v|->] [--ancestor <0|1>] [--remote-tag <name>=<sha|->]...\n",
       );
       return 1;
     }
+    const remoteTargets: RemoteTagTarget[] = [];
+    for (const spec of flags(rest, "remote-tag")) {
+      const eq = spec.indexOf("=");
+      if (eq <= 0) {
+        process.stderr.write(`invalid --remote-tag value: ${spec}\n`);
+        return 1;
+      }
+      remoteTargets.push({
+        name: spec.slice(0, eq),
+        target: remoteTarget(spec.slice(eq + 1)),
+      });
+    }
     const decision = tagAction({
       currentVersion: current,
+      headSha: head,
       tagExists: truthy(exists),
-      remoteExists: truthy(remoteExists),
       tagVersion: flag(rest, "tag-version") === "-" ? null : (flag(rest, "tag-version") ?? null),
       isAncestor: truthy(flag(rest, "ancestor")),
+      localTagCommit: remoteTarget(localTagCommit),
+      remoteTargets,
     });
     process.stdout.write(`${decision.action}|${decision.reason}\n`);
+    return 0;
+  }
+  if (command === "publish-plan") {
+    const head = flag(rest, "head");
+    const branch = flag(rest, "branch");
+    const tag = flag(rest, "tag");
+    if (!head || !branch || !tag) {
+      process.stderr.write(
+        "usage: release-policy publish-plan --head <sha> --branch <b> --tag <t> [--remote <name>=<branchSha|->:<tagSha|->]...\n",
+      );
+      return 1;
+    }
+    const remotes: PublishPlanRemote[] = [];
+    for (const spec of flags(rest, "remote")) {
+      const eq = spec.indexOf("=");
+      const colon = eq === -1 ? -1 : spec.indexOf(":", eq + 1);
+      if (eq <= 0 || colon <= eq + 1 || colon === spec.length - 1) {
+        process.stderr.write(`invalid --remote value: ${spec}\n`);
+        return 1;
+      }
+      remotes.push({
+        name: spec.slice(0, eq),
+        branchTarget: remoteTarget(spec.slice(eq + 1, colon)),
+        tagTarget: remoteTarget(spec.slice(colon + 1)),
+      });
+    }
+    const plan = publishPlan({ headSha: head, branch, tag, remotes });
+    if (!plan.needsPush) {
+      process.stdout.write("nothing\n");
+    } else {
+      for (const push of plan.pushes) {
+        process.stdout.write(`${push.remote}\t${push.refspecs.join(" ")}\n`);
+      }
+    }
     return 0;
   }
   if (command === "commit-plan") {
@@ -277,7 +409,7 @@ function main(argv: string[]): number {
     );
     return 0;
   }
-  process.stderr.write("usage: release-policy <commit-plan|run-mode|tag-action> [flags]\n");
+  process.stderr.write("usage: release-policy <commit-plan|run-mode|tag-action|publish-plan> [flags]\n");
   return 1;
 }
 

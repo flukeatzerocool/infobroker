@@ -1321,16 +1321,50 @@ TAG_NAME=$(derive_release_tag "$RELEASE_VERSION")
 
 # ── readiness report + push approval ────────────────────────────────────────
 # The commit is local and reversible. Publication happens only after the
-# report below and an explicit approval (or --yes).
+# report below and an explicit approval (or --yes). --no-push exits before any
+# remote probe.
 print_readiness_report
 
-git -C "$PROJECT_DIR" fetch origin >/dev/null 2>&1 || true
-AHEAD=$(git -C "$PROJECT_DIR" rev-list --count @{u}..HEAD 2>/dev/null || echo 1)
+if $NO_PUSH; then
+  warn "No-push mode: push, tag, and mirror sync skipped (commit is local only)."
+  exit 0
+fi
+
+HEAD_SHA=$(git -C "$PROJECT_DIR" rev-parse HEAD)
+mapfile -t PARTICIPATING_REMOTES < <(participating_remotes "$PROJECT_DIR" "$NO_MIRROR")
+PUBLISH_SNAPSHOT="$PIPELINE_RUN_DIR/publish-snapshot.tsv"
+: > "$PUBLISH_SNAPSHOT"
+declare -A PROBED_BRANCH=() PROBED_TAG=()
+for REMOTE in "${PARTICIPATING_REMOTES[@]}"; do
+  if ! PROBE=$(probe_remote_refs "$REMOTE" "$BRANCH" "$TAG_NAME"); then
+    die "Cannot verify remote ${REMOTE} for ${BRANCH} and ${TAG_NAME}: git ls-remote failed. Retry with network access."
+  fi
+  read -r REMOTE_BRANCH REMOTE_TAG <<<"$PROBE"
+  [[ -n "${REMOTE_BRANCH:-}" ]] || REMOTE_BRANCH="-"
+  [[ -n "${REMOTE_TAG:-}" ]] || REMOTE_TAG="-"
+  PROBED_BRANCH["$REMOTE"]="$REMOTE_BRANCH"
+  PROBED_TAG["$REMOTE"]="$REMOTE_TAG"
+  printf '%s\t%s\t%s\n' "$REMOTE" "$REMOTE_BRANCH" "$REMOTE_TAG" >> "$PUBLISH_SNAPSHOT"
+done
+
+PUBLISH_ARGS=(publish-plan --head "$HEAD_SHA" --branch "$BRANCH" --tag "$TAG_NAME")
+while IFS=$'\t' read -r REMOTE REMOTE_BRANCH REMOTE_TAG; do
+  [[ -n "$REMOTE" ]] || continue
+  PUBLISH_ARGS+=(--remote "${REMOTE}=${REMOTE_BRANCH}:${REMOTE_TAG}")
+done < "$PUBLISH_SNAPSHOT"
+PUSH_PLAN=$(npx tsx "$SCRIPT_DIR/lib/release-policy.ts" "${PUBLISH_ARGS[@]}") \
+  || die "release-policy publish-plan FAILED."
+declare -A PLAN_REFS=()
+if [[ "$PUSH_PLAN" != "nothing" ]]; then
+  while IFS=$'\t' read -r REMOTE REMOTE_REFS; do
+    [[ -n "$REMOTE" ]] || continue
+    PLAN_REFS["$REMOTE"]="$REMOTE_REFS"
+  done <<<"$PUSH_PLAN"
+fi
+
 SHIPPABLE=false
 if $COMMITTED; then SHIPPABLE=true; fi
-[[ "${AHEAD:-0}" -gt 0 ]] && SHIPPABLE=true
-# A moved local tag also needs publishing.
-if ! git -C "$PROJECT_DIR" rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null 2>&1; then SHIPPABLE=true; fi
+if [[ "$PUSH_PLAN" != "nothing" ]]; then SHIPPABLE=true; fi
 
 INTERACTIVE=false
 [[ -t 0 ]] && INTERACTIVE=true
@@ -1339,16 +1373,16 @@ if ! ACTION=$(push_action "$NO_PUSH" "$FORCE" "$INTERACTIVE" "$SHIPPABLE"); then
   die "Push approval required: re-run with --yes (or --no-push to stop after the local commit)."
 fi
 case "$ACTION" in
+  nothing)
+    info "Nothing to ship — every participating remote matches HEAD."
+    exit 0
+    ;;
   skip)
     warn "No-push mode: push, tag, and mirror sync skipped (commit is local only)."
     exit 0
     ;;
-  nothing)
-    info "Nothing to ship — no new commit, nothing ahead of upstream, tag present."
-    exit 0
-    ;;
   prompt)
-    read -r -p "Push ${BRANCH}, tag v${RELEASE_VERSION}, and sync the mirror? (y/N) " confirm
+    read -r -p "Push ${BRANCH}, tag ${TAG_NAME}, and publish to ${PARTICIPATING_REMOTES[*]}? (y/N) " confirm
     if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
       warn "Push declined — the local commit is kept. Re-run with --yes to publish."
       exit 0
@@ -1363,64 +1397,86 @@ echo ""
 # ── push ────────────────────────────────────────────────────────────────────
 PUSH_PHASE_START=$(date +%s)
 info "═══════════════════════════════════════════════"
-info "Push to origin"
+info "Push to participating remotes: ${PARTICIPATING_REMOTES[*]}"
 info "═══════════════════════════════════════════════"
 echo ""
 
 # Tag first, so branch and tag travel together in one atomic push per remote.
-# The tag name follows the version on disk *now*; a tag that already exists on
-# the remote is refused (a published tag is immutable, D-092), so the refspec
-# never needs a leading '+'.
+# The tag decision uses the same pre-push snapshot as the publish plan, so
+# branch and tag always agree about which remotes already hold HEAD.
 warn "Tagging ${TAG_NAME}..."
-tag_release "$RELEASE_VERSION" "$SCRIPT_DIR/lib/release-policy.ts"
-TAG_REFSPEC="refs/tags/${TAG_NAME}:refs/tags/${TAG_NAME}"
-info "Tag ${TAG_NAME}: created (local)"
+tag_release "$RELEASE_VERSION" "$SCRIPT_DIR/lib/release-policy.ts" "$PUBLISH_SNAPSHOT"
+info "Tag ${TAG_NAME}: ready (local)"
 echo ""
 
-# Fetch and check divergence before pushing.
-git -C "$PROJECT_DIR" fetch origin >/dev/null 2>&1 || warn "fetch origin failed — proceeding with local state."
-UPSTREAM=$(git -C "$PROJECT_DIR" rev-parse --abbrev-ref --symbolic-full-name @{u} 2>/dev/null || true)
-if [[ -n "$UPSTREAM" ]]; then
-  BEHIND=$(git -C "$PROJECT_DIR" rev-list --count HEAD..@{u} 2>/dev/null || echo 0)
-  if [[ "$BEHIND" -gt 0 ]]; then
-    if $FORCE_PUSH; then
-      warn "Local is behind remote by ${BEHIND} commit(s) — force-pushing with lease."
-      git -C "$PROJECT_DIR" push --atomic --force-with-lease origin "$BRANCH" "$TAG_REFSPEC" \
-        || die "Push to origin FAILED (force-with-lease). See git output above."
-    else
-      die "Local is behind remote by ${BEHIND} commit(s). Pull/rebase first, or use --force-push."
-    fi
-  else
-    warn "Pushing ${BRANCH} and ${TAG_NAME}..."
-    git -C "$PROJECT_DIR" push --atomic origin "$BRANCH" "$TAG_REFSPEC" \
-      || die "Push to origin FAILED. See git output above."
+for REMOTE in "${PARTICIPATING_REMOTES[@]}"; do
+  REFS="${PLAN_REFS[$REMOTE]:-}"
+  if [[ -z "$REFS" ]]; then
+    info "Remote ${REMOTE}: already matches HEAD — nothing to push."
+    continue
   fi
-else
-  warn "Pushing ${BRANCH} and ${TAG_NAME}..."
-  git -C "$PROJECT_DIR" push --atomic origin "$BRANCH" "$TAG_REFSPEC" \
-    || die "Push to origin FAILED. See git output above."
-fi
-info "Push: DONE (branch + tag)"
+  # shellcheck disable=SC2206
+  REFSPECS=($REFS)
+  REMOTE_BRANCH="${PROBED_BRANCH[$REMOTE]:--}"
+  if [[ "$REMOTE" == "origin" ]]; then
+    git -C "$PROJECT_DIR" fetch origin >/dev/null 2>&1 || warn "fetch origin failed — proceeding with local state."
+    UPSTREAM=$(git -C "$PROJECT_DIR" rev-parse --abbrev-ref --symbolic-full-name @{u} 2>/dev/null || true)
+    if [[ -n "$UPSTREAM" ]]; then
+      BEHIND=$(git -C "$PROJECT_DIR" rev-list --count HEAD..@{u} 2>/dev/null || echo 0)
+      if [[ "$BEHIND" -gt 0 ]]; then
+        if $FORCE_PUSH; then
+          warn "Local is behind remote by ${BEHIND} commit(s) — force-pushing with lease."
+          if [[ "$REMOTE_BRANCH" != "-" ]]; then
+            git -C "$PROJECT_DIR" push --atomic "--force-with-lease=${BRANCH}:${REMOTE_BRANCH}" origin "${REFSPECS[@]}" \
+              || die "Push to origin FAILED (force-with-lease). See git output above."
+          else
+            git -C "$PROJECT_DIR" push --atomic origin "${REFSPECS[@]}" \
+              || die "Push to origin FAILED. See git output above."
+          fi
+        else
+          die "Local is behind remote by ${BEHIND} commit(s). Pull/rebase first, or use --force-push."
+        fi
+        continue
+      fi
+    fi
+    warn "Pushing ${BRANCH} and ${TAG_NAME} to origin..."
+    git -C "$PROJECT_DIR" push --atomic origin "${REFSPECS[@]}" \
+      || die "Push to origin FAILED. See git output above."
+    info "Push: DONE (origin)"
+  else
+    warn "Pushing ${BRANCH} and ${TAG_NAME} to ${REMOTE}..."
+    if $FORCE_PUSH && [[ "$REMOTE_BRANCH" != "-" ]]; then
+      if ! git -C "$PROJECT_DIR" push --atomic "--force-with-lease=${BRANCH}:${REMOTE_BRANCH}" "$REMOTE" "${REFSPECS[@]}"; then
+        die "Mirror push to ${REMOTE} FAILED — origin is published while the mirror and its CI publish are pending. Re-run with --resume to complete the missing copy, or pass --no-mirror to publish origin-only."
+      fi
+    elif ! git -C "$PROJECT_DIR" push --atomic "$REMOTE" "${REFSPECS[@]}"; then
+      die "Mirror push to ${REMOTE} FAILED — origin is published while the mirror and its CI publish are pending. Re-run with --resume to complete the missing copy, or pass --no-mirror to publish origin-only."
+    fi
+    info "Push: DONE (${REMOTE})"
+  fi
+done
 echo ""
 
-# ── Mirror sync: push the canonical origin (git.gay) to the GitHub mirror ──
-# npm and MCP Registry publishing is delegated to the mirror's CI, so a failed
-# mirror push means nothing is published. That is a release failure, not a
-# warning; --no-mirror is the deliberate opt-out.
-info "═══════════════════════════════════════════════"
-info "Mirror sync (github)"
-info "═══════════════════════════════════════════════"
-if $NO_MIRROR; then
-  warn "Mirror sync skipped (--no-mirror): the GitHub mirror and its publish CI will be behind."
-elif git -C "$PROJECT_DIR" config --get remote.github.url >/dev/null 2>&1; then
-  git -C "$PROJECT_DIR" push --atomic github "$BRANCH" "$TAG_REFSPEC" \
-    || die "Mirror push FAILED — npm publishing is delegated to the mirror CI, so nothing was published. Re-run, or pass --no-mirror to publish origin-only."
-  info "Mirror sync: DONE (branch + tag)"
-else
-  warn "No 'github' remote configured — skipping mirror sync (run 'git remote add github <url>')."
-fi
+# Verify every participating remote actually holds HEAD on both refs. A push
+# that silently skipped a ref must not be reported as complete.
+for REMOTE in "${PARTICIPATING_REMOTES[@]}"; do
+  if ! PROBE=$(probe_remote_refs "$REMOTE" "$BRANCH" "$TAG_NAME"); then
+    die "Cannot verify remote ${REMOTE} after push: git ls-remote failed."
+  fi
+  read -r REMOTE_BRANCH REMOTE_TAG <<<"$PROBE"
+  if [[ "$REMOTE_BRANCH" != "$HEAD_SHA" || "$REMOTE_TAG" != "$HEAD_SHA" ]]; then
+    die "Post-push verification failed for ${REMOTE}: branch=${REMOTE_BRANCH:-?} tag=${REMOTE_TAG:-?}, expected ${HEAD_SHA}."
+  fi
+  info "Verified ${REMOTE}: branch and tag equal HEAD (${HEAD_SHA:0:12})."
+done
 record_timing "$PIPELINE_RUN_DIR/timings" "phase-push" "$(( $(date +%s) - PUSH_PHASE_START ))"
 echo ""
+
+if $NO_MIRROR; then
+  warn "Mirror sync skipped (--no-mirror): the GitHub mirror and its publish CI remain deliberately behind."
+elif ! git -C "$PROJECT_DIR" config --get remote.github.url >/dev/null 2>&1; then
+  warn "No 'github' remote configured — skipping mirror sync (run 'git remote add github <url>')."
+fi
 
 # ── npm + MCP Registry publish ─────────────────────────────────────────────
 # Publishing is delegated to the GitHub mirror's CI (.github/workflows/publish.yml)

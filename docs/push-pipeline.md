@@ -62,14 +62,30 @@ and a fail-closed leftover check, so tracked paths the old allowlist omitted
 dropped. Secret scanning reports `path:line` only and never logs the matched
 value. Push, tag, and mirror operations target the current branch rather than
 a hardcoded `main`. The tag version is read from `package.json` after the sync
-step, so a mid-run version bump cannot relabel an old tag onto new code. A tag
-that already exists on the push remote is never moved: a correction is a new
-version (D-092), and `--force-tag` no longer exists. The only permitted move is
-an interrupted publish's local-only tag that still carries the release version
-and is an ancestor of HEAD. Branch and tag are pushed together with `--atomic`,
-one push per remote, so a rejected tag cannot leave the branch published
-without it. The mirror push is fatal because npm publishing is delegated to
-the mirror's CI (`--no-mirror` opts out deliberately). A full `npm run check`
+step, so a mid-run version bump cannot relabel an old tag onto new code.
+
+Publication is idempotent per participating remote. The participating remote
+set is defined once: `origin`, plus `github` when that remote is configured
+and `--no-mirror` is not set. Each remote is probed once before the tag
+decision and publish plan, and the same snapshot feeds both. A tag present on
+any participating remote at a commit other than HEAD is refused — a correction
+is a new version (D-092), and `--force-tag` no longer exists. When every
+present remote target equals HEAD the tag is satisfied (`keep`): the local tag
+is created or aligned to HEAD if needed, and no remote tag is ever moved. With
+no present remote target, `create` tags HEAD, while `move` applies only to an
+interrupted publish's local-only tag that still carries the release version and
+is an ancestor of HEAD. Annotated tags are compared by their peeled commit SHA.
+
+The publish plan emits only the stale refspecs per remote (branch first, then
+tag) and pushes them with `--atomic` in one push per remote, so a rejected tag
+cannot leave the branch published without it. After every push each
+participating remote is re-probed and must report both branch and tag at HEAD;
+success is claimed only then. If origin succeeds and the mirror push fails,
+the message states that origin is published while the mirror and its CI
+publish are pending, and a re-run (or `--resume`) completes only the missing
+copy. `--no-push` exits after the readiness report and performs no remote
+probe, tag, or push. `--no-mirror` skips mirror probing, pushing, and
+verification and reports the deliberate mirror lag. A full `npm run check`
 on the tree to ship runs before staging; its success writes the tree-keyed run
 record that lets `.githooks/pre-push` skip its own duplicate suite for exactly
 that commit when the tree is clean and CI is unset. An unexpected command
