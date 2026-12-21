@@ -35,8 +35,7 @@ changelog, scan, README) under the non-thinking `pipeline-fast` agent
 (`.opencode/agents/pipeline-fast.md`); the server-sync step keeps the full
 `build` agent. Config-derived references — provider auth, provider map, provider privacy,
 and the configuration schema (`config.schema.json`) — are generated
-deterministically before the read-through (the old `--parallel` auth race is a
-deprecated no-op). Step 6 is
+deterministically before the read-through. Step 6 is
 deterministic (`scripts/scan-refs.ts`,
 `scripts/scan-git-refs.ts`); pass `--scan-ai` for the deep AI scan, which runs
 its two prompts concurrently in isolated sessions. Every failing gate enters a
@@ -83,11 +82,13 @@ run logs still land under TMPDIR);
 leaving the tree dirty for inspection. The release path is split in two:
 `npm run prep` is that `--no-commit` run, so the AI diff is reviewed and
 committed in the session loop; `npm run release` runs `--no-ai`, which skips
-the read-through, sync, changelog, and README steps plus the AI scan, requires
-a clean tree whose version and CHANGELOG already agree (`npm run version-sync`),
-then runs the deterministic auth and scan steps, the full gate suite, the
-commit, the tag, and the push. A deterministic release therefore publishes the
-tree that was prepared and reviewed and never needs `opencode` or `curl`. The
+the read-through, sync, changelog, and README steps plus the AI scan and the
+auth refresh (the prepared tree is verified by the final check instead),
+requires a clean tree whose version and CHANGELOG already agree
+(`npm run version-sync`), then runs the deterministic scan steps, the full
+gate suite, the commit, the tag, and the push. A deterministic release
+therefore publishes the tree that was prepared and reviewed and never needs
+`opencode` or `curl`. The
 entry point is `prep`, not `prepare`, because `prepare` is an npm lifecycle
 hook that would run the pipeline on every `npm install`. Staging is whole-tree with a deny-list
 and a fail-closed leftover check, so tracked paths the old allowlist omitted
@@ -104,8 +105,10 @@ set), the pipeline probes every participating remote for `refs/tags/<tag>`;
 any existing tag refuses the commit with
 `v<version> is already published; a correction is a new version, never a moved tag`
 before local HEAD advances, while a probe failure is fatal. `--no-push` skips
-this guard and the release-base probe. `--no-ai` releases remain read-only and
-keep the version-sync precheck.
+this guard and the release-base probe. `--no-ai` releases remain read-only,
+skip the auth refresh, and keep the version-sync precheck. The deprecated
+`--parallel` no-op and `--single-commit` alias have been removed; both are
+rejected as unknown flags.
 
 Changelog promotion is deterministic and range-gated. When the requested step
 range includes `changelog` on a real AI run (not `--dry-run`, `--no-ai`, or the

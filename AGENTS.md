@@ -109,8 +109,8 @@ commands stay the same. These mappings are the standing agreement.
   `npm run gate-cost -- --retire <gate> --note "why"`; the ledger is committed
   and the weekly run never mutates it.
 - **Split limits** — one commit per increment is the default for "commit",
-  "push", and `scripts/push-pipeline.sh` (`--split-commits` is the opt-in;
-  `--single-commit` remains a deprecated alias). Split only when one commit
+  "push", and `scripts/push-pipeline.sh` (`--split-commits` is the opt-in).
+  Split only when one commit
   would exceed roughly 300 changed lines or touches release, credentials, or a
   schema migration; then split by concern, keep each commit under that bound,
   and print the planned grouping before executing.

@@ -230,7 +230,7 @@ describe("state_init", () => {
 });
 
 describe("CLI surface", () => {
-  it("--help lists the new flags and exits 0", () => {
+  it("--help lists the current flags and omits removed aliases", () => {
     const res = spawnSync("bash", ["scripts/push-pipeline.sh", "--help"], { cwd: ROOT, encoding: "utf8" });
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("--run-id=<id>");
@@ -238,6 +238,16 @@ describe("CLI surface", () => {
     expect(res.stdout).toContain("--no-commit");
     expect(res.stdout).toContain("--commit");
     expect(res.stdout).toContain("--no-mirror");
+    expect(res.stdout).not.toContain("--single-commit");
+    expect(res.stdout).not.toContain("--parallel");
+  });
+
+  it("rejects removed deprecated flags as unknown", () => {
+    for (const flag of ["--single-commit", "--parallel"]) {
+      const res = spawnSync("bash", ["scripts/push-pipeline.sh", flag], { cwd: ROOT, encoding: "utf8" });
+      expect(res.status, flag).toBe(1);
+      expect(res.stderr, flag).toContain(`Unknown flag: ${flag}`);
+    }
   });
 
   it("rejects an unknown flag with the full usage", () => {

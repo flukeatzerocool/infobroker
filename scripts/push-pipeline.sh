@@ -14,9 +14,9 @@
 #
 # Usage:
 #   ./scripts/push-pipeline.sh [--dry-run] [--yes] [--no-push] [--no-commit]
-#                              [--split-commits] [--single-commit] [--no-ai]
+#                              [--split-commits] [--no-ai]
 #                              [--deep-review] [--resume] [--run-id=<id>]
-#                              [--from=<step>] [--to=<step>] [--parallel]
+#                              [--from=<step>] [--to=<step>]
 #                              [--scan-ai] [--force-push] [--no-mirror]
 #                              [--allow-secrets] [--commit] [--help]
 #   --dry-run        Non-mutating: spec audit + deterministic scans only; no AI
@@ -29,7 +29,6 @@
 #   --split-commits  Commit one bucket per AGENTS.md concern (spec / source /
 #                    tests / pipeline / docs / release). The default is one
 #                    commit for the whole change set.
-#   --single-commit  Deprecated alias for the default (one commit).
 #   --no-ai          Deterministic release only: skip the read-through, sync,
 #                    changelog, and README steps (and the AI scan). Requires an
 #                    already-prepared tree; see `npm run prep`.
@@ -44,8 +43,6 @@
 #   --from=<step>    Start at a named step (readthrough|sync|auth|changelog|scan|readme).
 #   --to=<step>      Stop after a named step (inclusive). A --to range never
 #                    commits or pushes; it is a testing run.
-#   --parallel       Deprecated no-op (auth now runs sequentially before
-#                    read-through to avoid a working-tree race).
 #   --scan-ai        Also run the AI scan prompts (default: deterministic scan only).
 #   --force-push     Force push with lease (otherwise refuse if diverged).
 #   --no-mirror      Publish to origin only; skip the GitHub mirror and its CI.
@@ -76,8 +73,8 @@ usage() {
 Usage: ./scripts/push-pipeline.sh [--dry-run] [--yes] [--no-push] [--no-commit]
                                   [--resume] [--run-id=<id>]
                                   [--from=<step>] [--to=<step>]
-                                  [--split-commits] [--single-commit] [--no-ai]
-                                  [--deep-review] [--parallel] [--scan-ai]
+                                  [--split-commits] [--no-ai]
+                                  [--deep-review] [--scan-ai]
                                   [--force-push] [--no-mirror] [--allow-secrets]
                                   [--commit] [--help]
 
@@ -90,7 +87,6 @@ Usage: ./scripts/push-pipeline.sh [--dry-run] [--yes] [--no-push] [--no-commit]
   --split-commits  Commit one bucket per convention (spec / source / tests /
                    pipeline / docs / release) instead of the default single
                    commit. Use only when the change needs a bisectable series.
-  --single-commit  Deprecated alias for the default single commit.
   --no-ai          Deterministic release only: skip the read-through, sync,
                    changelog, and README steps (and the AI scan). Requires an
                    already-prepared tree; see `npm run prep`.
@@ -102,7 +98,6 @@ Usage: ./scripts/push-pipeline.sh [--dry-run] [--yes] [--no-push] [--no-commit]
   --run-id=<id>    Attach this invocation to a specific run directory.
   --from=S         Start at step (readthrough|sync|auth|changelog|scan|readme).
   --to=S           Stop after step (inclusive); bounded ranges never commit/push.
-  --parallel       Deprecated no-op (auth runs before read-through).
   --scan-ai        Also run the AI scan prompts (default: deterministic only).
   --force-push     Force-push with lease if diverged.
   --no-mirror      Publish to origin only; skip the GitHub mirror (and its CI publish).
@@ -112,7 +107,7 @@ EOF
 }
 
 # ── Flag parsing ──
-DRY_RUN=false; FORCE=false; RESUME=false; PARALLEL=false
+DRY_RUN=false; FORCE=false; RESUME=false
 FORCE_PUSH=false; ALLOW_SECRETS=false
 NO_PUSH=false; SCAN_AI=false; NO_COMMIT=false; NO_MIRROR=false; COMMIT=false; NO_AI=false
 SPLIT_COMMITS=false
@@ -125,7 +120,6 @@ for arg in "$@"; do
     --yes|-y) FORCE=true ;;
     --resume) RESUME=true ;;
     --run-id=*) RUN_ID="${arg#--run-id=}" ;;
-    --parallel) PARALLEL=true ;;
     --scan-ai) SCAN_AI=true ;;
     --force-push) FORCE_PUSH=true ;;
     --allow-secrets) ALLOW_SECRETS=true ;;
@@ -133,7 +127,6 @@ for arg in "$@"; do
     --no-mirror) NO_MIRROR=true ;;
     --no-commit) NO_COMMIT=true ;;
     --split-commits) SPLIT_COMMITS=true ;;
-    --single-commit) SPLIT_COMMITS=false ;;
     --no-ai) NO_AI=true ;;
     --deep-review) DEEP_REVIEW=true ;;
     --commit) COMMIT=true ;;
@@ -152,9 +145,6 @@ if [[ -n "$RUN_ID" && ! "$RUN_ID" =~ ^[A-Za-z0-9._-]+$ ]]; then
   die "Invalid --run-id '${RUN_ID}': use only letters, digits, '.', '_', and '-'."
 fi
 
-if $PARALLEL; then
-  warn "--parallel is deprecated: generate-auth now runs sequentially before read-through."
-fi
 # A deep review is an AI step; --no-ai has no backend to run it on.
 if $DEEP_REVIEW && $NO_AI; then
   die "--deep-review needs the AI backend, which --no-ai disables. Drop one of them."
