@@ -556,7 +556,7 @@ release_base_ref() {
         | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
       mode="probe"
     else
-      warn "Cannot probe origin tags for the release base — falling back to local tags."
+      warn "Cannot probe origin tags for the release base — falling back to local tags." >&2
     fi
   fi
   selection=$(node -e '
@@ -597,7 +597,7 @@ release_base_ref() {
     outcome="${selection%% *}"
     tag="${selection#* }"
     if [[ "$outcome" == "fallback" ]]; then
-      warn "No merged release tag is published on origin — falling back to local tag ${tag}."
+      warn "No merged release tag is published on origin — falling back to local tag ${tag}." >&2
     fi
     sha=$(git -C "$dir" rev-parse --verify "${tag}^{commit}" 2>/dev/null || true)
   fi

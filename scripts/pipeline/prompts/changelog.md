@@ -3,22 +3,28 @@ including the embedded CHANGELOG WRITING STYLE comment — honor every rule in
 it (human-readable description first, REQ reference in parentheses as a
 traceability anchor, no internal diffs, group by user/operator impact).
 
-Inspect what changed this run:
-1. `git diff <BASE_REF> -- infobroker.md README.md src/` — identify every
-   REQ that was added or modified, and every behavior change to src/ since
-   the last release.
+Inspect what changed since the last release:
+1. `git diff <BASE_REF> -- infobroker.md README.md src/` — identify every REQ
+   that was added or modified, and every behavior change to src/.
 2. The spec requires provenance: any modified or new REQ SHALL have a
    CHANGELOG entry citing the REQ ID and the nature of the change.
-3. Add a single date-stamped entry at the top of CHANGELOG.md with the format
-   `## YYYY.M.D — <short human title>` matching the existing entries.
-   Group bullets by impact area. Each bullet opens with what changed and why
-   it matters in plain English, then the REQ reference in parentheses.
-4. If nothing semantic changed (no REQ added/modified, no behavior change),
-   do not add an entry — and do NOT remove or alter the `## YYYY.M.D — `
-   version header that `version-bump` seeded at the top of CHANGELOG.md.
-   Leave CHANGELOG.md exactly as version-bump left it and report
-   `CHANGELOG NO CHANGE.`
+3. The pipeline promoted the accumulated unreleased notes into the seeded
+   heading `## <VERSION> — ` before this step. After promotion there is
+   exactly one dated top heading:
+   - Keep that heading and never create a second version heading.
+   - If its title is empty, fill it with a short honest human title (even for
+     maintenance or docs-only changes); record that title change as an update.
+   - Add or merge bullets under that heading for the release change set,
+     grouped by impact area. Each bullet opens with what changed and why it
+     matters in plain English, then the REQ reference in parentheses.
+   - Never leave an `## Unreleased` heading in the file.
+4. If the top heading already has a non-empty title and no bullet is needed,
+   leave CHANGELOG.md exactly as it is and report `CHANGELOG NO CHANGE.`.
+   Whenever the file changed (including filling an empty title), report
+   `CHANGELOG UPDATED.`.
 
 Do NOT commit. End your reply with exactly one line:
-- `CHANGELOG UPDATED.` if you added an entry, or
-- `CHANGELOG NO CHANGE.` if nothing semantic changed.
+- `CHANGELOG UPDATED.` if you changed CHANGELOG.md (including filling an empty
+  title), or
+- `CHANGELOG NO CHANGE.` only when the top heading already had a non-empty
+  title and no bullet was needed.

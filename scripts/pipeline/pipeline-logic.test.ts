@@ -955,9 +955,10 @@ describe("release_base_ref", () => {
     const { work, c2 } = seedReleaseRepo();
     gitIn(work, "tag", "v2026.3.1", c2);
     gitIn(work, "remote", "set-url", "origin", "/nonexistent/origin.git");
-    const out = runLib('release_base_ref "$1" true', [work]);
-    expect(out).toContain("Cannot probe origin tags");
-    expect(out.trim().split("\n").pop()).toBe(c2);
+    const res = runLibStatus('release_base_ref "$1" true', [work]);
+    expect(res.status).toBe(0);
+    expect(res.stdout.trim()).toBe(c2);
+    expect(`${res.stdout}${res.stderr}`).toContain("Cannot probe origin tags");
   });
 
   it("does not probe origin when probing is disabled", () => {
@@ -1193,5 +1194,48 @@ describe("acquire_repo_lock", () => {
     writeFileSync(lock, "999999\n");
     const out = runLib('acquire_repo_lock "$1"; release_repo_lock; echo ok', [repo]).trim();
     expect(out).toBe("ok");
+  });
+});
+
+// ── changelog promotion gate and prompt ──────────────────────────────────────
+describe("changelog release prompt and gate", () => {
+  const prompt = readFileSync(
+    join(ROOT, "scripts", "pipeline", "prompts", "changelog.md"),
+    "utf8",
+  );
+
+  it("carries BASE_REF, VERSION, the no-Unreleased rule, and both tokens", () => {
+    expect(prompt).toContain("<BASE_REF>");
+    expect(prompt).toContain("<VERSION>");
+    expect(prompt).toContain("## Unreleased");
+    expect(prompt).toContain("CHANGELOG UPDATED.");
+    expect(prompt).toContain("CHANGELOG NO CHANGE.");
+  });
+
+  it("renders the retry prompt from the substituted template without placeholders", () => {
+    const base = "0123456789abcdef0123456789abcdef01234567";
+    const rendered = prompt
+      .replace(/<BASE_REF>/g, base)
+      .replace(/<VERSION>/g, "2026.12.20");
+    const retry = `${rendered}\n\nThe pipeline detected a semantic change this run (REQ or src behavior). Add the entry now; do not report CHANGELOG NO CHANGE.\n`;
+    expect(retry).toContain(base);
+    expect(retry).toContain("2026.12.20");
+    expect(retry).not.toContain("<BASE_REF>");
+    expect(retry).not.toContain("<VERSION>");
+    const script = readFileSync(join(ROOT, "scripts", "push-pipeline.sh"), "utf8");
+    expect(script).toContain('cat "$CHANGELOG_PROMPT"');
+    expect(script).not.toContain('cat "$PROMPT_DIR/changelog.md"');
+    expect(script).toContain('s|<VERSION>|$RELEASE_VERSION|g');
+  });
+
+  it("skips promotion and check for ranges excluding changelog", () => {
+    const runs = (start: string, end: string): boolean =>
+      runLibStatus('step_should_run "$1" changelog "$2" "$3"', [ORDER, start, end]).status === 0;
+    expect(runs("", "auth")).toBe(false);
+    expect(runs("", "readthrough")).toBe(false);
+    expect(runs("scan", "")).toBe(false);
+    expect(runs("sync", "changelog")).toBe(true);
+    expect(runs("changelog", "changelog")).toBe(true);
+    expect(runs("", "changelog")).toBe(true);
   });
 });

@@ -915,6 +915,27 @@ info "Step 5: Changelog update"
 info "═══════════════════════════════════════════════"
 echo ""
 
+# Render the changelog prompt once with the release base and version. The
+# deterministic promotion and the post-step release-header check run only when
+# the requested range includes changelog and this is a real AI release run.
+CHANGELOG_PROMPT="$PIPELINE_RUN_DIR/changelog.prompt.md"
+sed -e "s|<BASE_REF>|$RELEASE_BASE|g" \
+    -e "s|<VERSION>|$RELEASE_VERSION|g" \
+    "$PROMPT_DIR/changelog.md" > "$CHANGELOG_PROMPT"
+CHANGELOG_RELEASE_GATE=false
+if step_should_run "$STEP_ORDER" changelog "$START_STEP" "$END_STEP" \
+    && ! $DRY_RUN && ! $NO_AI && ! pipeline_stub_active; then
+  CHANGELOG_RELEASE_GATE=true
+fi
+if $CHANGELOG_RELEASE_GATE; then
+  if ! CHANGELOG_PROMOTION=$(npx tsx "$SCRIPT_DIR/lib/changelog-release.ts" promote \
+      --file "$PROJECT_DIR/CHANGELOG.md" --version "$RELEASE_VERSION"); then
+    die "Changelog promotion FAILED."
+  fi
+  [[ "$CHANGELOG_PROMOTION" == "promoted" ]] \
+    && info "Changelog: promoted Unreleased notes into ${RELEASE_VERSION}"
+fi
+
 # Did the spec or server actually change semantically? Whitespace-only edits
 # (e.g. the read-through step's blank-line normalization) do NOT count — the
 # changelog step correctly skips them, so the guard must ignore them too.
@@ -942,9 +963,6 @@ if $DRY_RUN || step_skip changelog; then
   info "Changelog update: SKIPPED (dry run / state journal)"
   status_set changelog "skipped"
 else
-  CHANGELOG_PROMPT="$PIPELINE_RUN_DIR/changelog.prompt.md"
-  sed -e "s|<BASE_REF>|$RELEASE_BASE|g" \
-      "$PROMPT_DIR/changelog.md" > "$CHANGELOG_PROMPT"
   warn "Launching changelog update session..."
   run_pipeline_step "$CHANGELOG_PROMPT" "$OUT_CHANGELOG" --agent "$PIPELINE_LIGHT_AGENT" --model "$PIPELINE_LIGHT_MODEL" --retry
   CHANGELOG_RC=$OPC_RC
@@ -975,6 +993,12 @@ else
   fi
   state_mark "$STATE_FILE" changelog
   status_set changelog "passed"
+fi
+if $CHANGELOG_RELEASE_GATE; then
+  if ! CHANGELOG_CHECK_ERR=$(npx tsx "$SCRIPT_DIR/lib/changelog-release.ts" check \
+      --file "$PROJECT_DIR/CHANGELOG.md" --version "$RELEASE_VERSION" 2>&1 >/dev/null); then
+    die "Changelog release header check FAILED: ${CHANGELOG_CHECK_ERR}"
+  fi
 fi
 echo ""
 

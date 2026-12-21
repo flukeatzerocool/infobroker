@@ -86,6 +86,22 @@ before local HEAD advances, while a probe failure is fatal. `--no-push` skips
 this guard and the release-base probe. `--no-ai` releases remain read-only and
 keep the version-sync precheck.
 
+Changelog promotion is deterministic and range-gated. When the requested step
+range includes `changelog` on a real AI run (not `--dry-run`, `--no-ai`, or the
+harness stub), the pipeline moves the first `## Unreleased` section into the
+seeded `## <version> — ` heading before the changelog step: an empty seeded
+title takes the Unreleased title (or `Release <version>` when bare/empty), the
+body is placed or appended under the heading with one blank line, and the
+Unreleased section is removed from its original position. After the step it
+validates the pipeline-only release invariant: the first `## ` heading is
+`## <version> — <non-empty title>`, exactly one heading names that version, and
+no `## Unreleased` heading remains. A `CHANGELOG NO CHANGE.` reply fails this
+check if the title is empty or Unreleased remains. Ranges excluding
+`changelog`, `--to`, `--dry-run`, `--no-ai`, and stub runs skip both promotion
+and check. `Unreleased` stays valid outside a pipeline release; the repository
+CHANGELOG is not retroactively rewritten, only the next pipeline release (and
+Increment 10's bullet) edit it.
+
 The tag version is read from `package.json` after the sync
 step, so a mid-run version bump cannot relabel an old tag onto new code.
 
