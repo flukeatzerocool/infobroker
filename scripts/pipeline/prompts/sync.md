@@ -3,11 +3,12 @@ specification (infobroker.md). Scope your work to what changed this run —
 do NOT re-audit the whole REQ surface.
 
 1. Determine the change set:
-   - `git diff HEAD -- infobroker.md` gives the REQ bodies added or modified
-     this run. The read-through summary is at <READTHROUGH_JSON>; read it for
-     high-severity findings that imply a source change.
-   - `git diff HEAD --stat -- src/` plus untracked files under src/ give the
-     source already touched.
+   - `git diff <BASE_REF> -- infobroker.md` gives the REQ bodies added or
+     modified since the last release. The read-through summary is at
+     <READTHROUGH_JSON>; read it for high-severity findings that imply a
+     source change.
+   - `git diff <BASE_REF> --stat -- src/` plus untracked files under src/ give
+     the source already touched.
    If no REQ body changed and no high finding implies a source change, report
    `SYNC COMPLETE (no REQ changes).` and stop.
 2. For each changed REQ, produce a gap disposition table:

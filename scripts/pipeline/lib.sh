@@ -2,6 +2,8 @@
 # lib.sh — shared helpers for the Infobroker push pipeline.
 # Sourced by push-pipeline.sh; not run directly.
 
+LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # ── Colors ───────────────────────────────────────────────────────────────────
 # Emit color only to a TTY (and honor NO_COLOR) so redirected logs stay clean.
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
@@ -496,6 +498,117 @@ stop_server() {
     kill "$OPC_SERVE_PID" 2>/dev/null || true
     unset OPC_SERVE_PID
   fi
+}
+
+# ── Release change base and diff helpers ────────────────────────────────────
+# release_base_ref <project-dir> <probe-on:true|false> — prints the full commit
+# SHA anchoring every change-set check. The highest numeric CalVer tag merged
+# into HEAD and published on origin wins when probing is enabled; a local-only
+# tag never outranks a published one. Fallback chain: highest local merged tag,
+# origin/main, root commit. Probe failure warns and falls back to local tags.
+release_base_ref() {
+  local dir="$1" probe_on="${2:-false}"
+  local local_raw local_tags origin_raw origin_tags="" mode="local"
+  local selection outcome tag sha
+  local_raw=$(git -C "$dir" tag --merged HEAD --list 'v*' 2>/dev/null || true)
+  local_tags=$(printf '%s\n' "$local_raw" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+  if [[ "$probe_on" == "true" ]] \
+      && git -C "$dir" config --get remote.origin.url >/dev/null 2>&1; then
+    if origin_raw=$(git -C "$dir" ls-remote --tags origin 'refs/tags/v*' 2>/dev/null); then
+      origin_tags=$(printf '%s\n' "$origin_raw" \
+        | awk '$2 !~ /\^\{\}$/ { sub("^refs/tags/", "", $2); print $2 }' \
+        | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+      mode="probe"
+    else
+      warn "Cannot probe origin tags for the release base — falling back to local tags."
+    fi
+  fi
+  selection=$(node -e '
+    const [mode, localRaw, originRaw] = process.argv.slice(1);
+    const parse = (t) => {
+      const m = /^v(\d+)\.(\d+)\.(\d+)$/.exec(t);
+      return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+    };
+    const uniq = (raw) => [...new Set(String(raw).split(/\s+/).filter(Boolean))].filter((t) => parse(t));
+    const locals = uniq(localRaw);
+    const origins = new Set(uniq(originRaw));
+    let pool = locals;
+    let outcome = "local";
+    if (mode === "probe") {
+      const published = locals.filter((t) => origins.has(t));
+      if (published.length > 0) {
+        pool = published;
+        outcome = "published";
+      } else if (locals.length > 0) {
+        outcome = "fallback";
+      } else {
+        outcome = "none";
+      }
+    } else if (locals.length === 0) {
+      outcome = "none";
+    }
+    if (pool.length === 0) { console.log("none"); process.exit(0); }
+    pool.sort((a, b) => {
+      const pa = parse(a), pb = parse(b);
+      return pa[0] - pb[0] || pa[1] - pb[1] || pa[2] - pb[2];
+    });
+    console.log(`${outcome} ${pool[pool.length - 1]}`);
+  ' "$mode" "$local_tags" "$origin_tags")
+  if [[ "$selection" == "none" ]]; then
+    sha=$(git -C "$dir" rev-parse --verify "origin/main^{commit}" 2>/dev/null \
+      || git -C "$dir" rev-list --max-parents=0 HEAD 2>/dev/null | tail -1)
+  else
+    outcome="${selection%% *}"
+    tag="${selection#* }"
+    if [[ "$outcome" == "fallback" ]]; then
+      warn "No merged release tag is published on origin — falling back to local tag ${tag}."
+    fi
+    sha=$(git -C "$dir" rev-parse --verify "${tag}^{commit}" 2>/dev/null || true)
+  fi
+  [[ -n "$sha" ]] || { error "release_base_ref: could not resolve a release base commit."; return 1; }
+  git -C "$dir" rev-parse --verify "${sha}^{commit}"
+}
+
+# diff_content <paths...> — added/removed lines since RELEASE_BASE, markers
+# stripped. Committed and working-tree changes both appear.
+diff_content() {
+  git -C "$PROJECT_DIR" diff --unified=0 "$RELEASE_BASE" -- "$@" 2>/dev/null \
+    | grep -E '^[+-]' \
+    | grep -vE '^[+]{3}|^---' \
+    | sed -E 's/^[+-]//'
+}
+
+# whitespace_only_diff <paths...> — true when no non-whitespace content changed.
+whitespace_only_diff() {
+  ! diff_content "$@" | grep -q '[^[:space:]]'
+}
+
+# version_only_diff <paths...> — true when only version literals changed.
+version_only_diff() {
+  local line
+  while IFS= read -r line; do
+    [[ "$line" =~ ^[[:space:]]*\"version\"[[:space:]]*:[[:space:]]*\"[^\"]*\"[[:space:]]*,?[[:space:]]*$ ]] && continue
+    [[ "$line" =~ ^[[:space:]]*version:[[:space:]]*\"[^\"]*\"[[:space:]]*,?[[:space:]]*$ ]] && continue
+    if [[ "$line" =~ [^[:space:]] ]]; then
+      return 1
+    fi
+  done < <(diff_content "$@")
+  return 0
+}
+
+# spec_req_change — true when any REQ body changed since RELEASE_BASE. The
+# parser lives in scripts/lib/spec-req-change.ts so wrapped bodies and case
+# changes are handled without fixed diff context. Harness stub has no spec.
+spec_req_change() {
+  if pipeline_stub_active; then return 1; fi
+  local base_file="$PIPELINE_RUN_DIR/infobroker.base.md" verdict
+  if ! git -C "$PROJECT_DIR" show "$RELEASE_BASE:infobroker.md" > "$base_file" 2>/dev/null; then
+    die "cannot read infobroker.md at release base $RELEASE_BASE"
+  fi
+  if ! verdict=$(npx tsx "$LIB_DIR/../lib/spec-req-change.ts" --base "$base_file" --current "$PROJECT_DIR/infobroker.md"); then
+    die "spec-req-change FAILED."
+  fi
+  [[ "$verdict" == "changed" ]]
 }
 
 # ── Release tagging ──────────────────────────────────────────────────────────

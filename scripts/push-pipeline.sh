@@ -482,6 +482,14 @@ if $NO_AI; then
   fi
 fi
 
+# One release base anchors every change-set check (read-through, sync,
+# changelog, guards). --no-push disables the origin tag probe so a local-only
+# run never touches the network.
+RELEASE_BASE_PROBE=true
+$NO_PUSH && RELEASE_BASE_PROBE=false
+RELEASE_BASE=$(release_base_ref "$PROJECT_DIR" "$RELEASE_BASE_PROBE") \
+  || die "Could not resolve the release base commit."
+
 # A dry run must not delete prior run logs; it may still write its own.
 if ! $DRY_RUN && ! $RESUMED; then
   prune_runs "$PIPELINE_LOG_DIR" "${PIPELINE_KEEP_RUNS:-10}"
@@ -636,14 +644,9 @@ run_readthrough_pass() {
 # Compute the review scope even for a dry run, so the readiness report states
 # what it would review. A skipped step (--from/--to) computes nothing.
 if ! step_skip readthrough; then
-  # The change set is everything committed since the last release tag (the
+  # The change set is everything since the last published release base (the
   # pipeline requires a clean tree, so git diff HEAD would be empty). Select
   # either a deep pass or the next rotating shard.
-  BASE_REF=$(git -C "$PROJECT_DIR" describe --tags --abbrev=0 2>/dev/null || true)
-  if [[ -z "$BASE_REF" ]]; then
-    BASE_REF=$(git -C "$PROJECT_DIR" rev-parse origin/main 2>/dev/null \
-      || git -C "$PROJECT_DIR" rev-list --max-parents=0 HEAD | tail -1)
-  fi
   if $DEEP_REVIEW; then
     REVIEW_SCOPE="Read infobroker.md end to end (deep review)."
     warn "Read-through scope: deep review (whole spec)."
@@ -652,8 +655,8 @@ if ! step_skip readthrough; then
     LAST_SHARD=$(last_review_shard "$SUBJECTS")
     REVIEW_SHARD=$(next_review_shard "$LAST_SHARD")
     REVIEW_SHARD_COUNT=$(review_shard_count)
-    REVIEW_SCOPE="Review the change set since ${BASE_REF}, then the spec shard $(review_shard_sections "$REVIEW_SHARD")."
-    info "Read-through scope: change set since ${BASE_REF} + shard ${REVIEW_SHARD}/${REVIEW_SHARD_COUNT}."
+    REVIEW_SCOPE="Review the change set since ${RELEASE_BASE}, then the spec shard $(review_shard_sections "$REVIEW_SHARD")."
+    info "Read-through scope: change set since ${RELEASE_BASE} + shard ${REVIEW_SHARD}/${REVIEW_SHARD_COUNT}."
   fi
 fi
 
@@ -662,7 +665,7 @@ if $DRY_RUN || step_skip readthrough; then
   status_set readthrough "skipped"
 else
   sed -e "s|<SCOPE>|$REVIEW_SCOPE|g" \
-      -e "s|<BASE_REF>|$BASE_REF|g" \
+      -e "s|<BASE_REF>|$RELEASE_BASE|g" \
       -e "s|<SUMMARY_JSON>|$PIPELINE_RUN_DIR/readthrough.json|g" \
       "$PROMPT_DIR/readthrough.md" > "$PIPELINE_RUN_DIR/readthrough.prompt.md"
 
@@ -744,7 +747,9 @@ if $DRY_RUN || step_skip sync; then
   status_set sync "skipped"
 else
   warn "Launching server sync session..."
-  sed "s|<READTHROUGH_JSON>|$PIPELINE_RUN_DIR/readthrough.json|g" "$PROMPT_DIR/sync.md" > "$PIPELINE_RUN_DIR/sync.prompt.md"
+  sed -e "s|<READTHROUGH_JSON>|$PIPELINE_RUN_DIR/readthrough.json|g" \
+      -e "s|<BASE_REF>|$RELEASE_BASE|g" \
+      "$PROMPT_DIR/sync.md" > "$PIPELINE_RUN_DIR/sync.prompt.md"
   run_pipeline_step "$PIPELINE_RUN_DIR/sync.prompt.md" "$OUT_SYNC" --model "$PIPELINE_MODEL" --retry
   SYNC_RC=$OPC_RC
   [[ $SYNC_RC -ne 0 ]] && die "Server sync FAILED. Check $OUT_SYNC."
@@ -884,83 +889,6 @@ echo ""
 # content. `git diff --unified=0` yields just the changed lines; strip the
 # +/- markers and test for any non-space char. Blank-line-only or intra-line
 # whitespace edits produce no match. Untracked files are always semantic.
-# diff_content <paths...> — emit only added/removed lines (markers stripped).
-diff_content() {
-  git -C "$PROJECT_DIR" diff --unified=0 -- "$@" 2>/dev/null \
-    | grep -E '^[+-]' \
-    | grep -vE '^[+]{3}|^---' \
-    | sed -E 's/^[+-]//'
-}
-# whitespace_only_diff — true when the diff carries no non-whitespace content.
-whitespace_only_diff() {
-  ! diff_content "$@" | grep -q '[^[:space:]]'
-}
-# version-only_diff — true when the diff's only non-blank content is version
-# literals. `npm run version-bump` re-stamps the CalVer version to today across
-# package.json, package-lock.json, server.json, and the `version:` literal in
-# src/index.ts. A run where nothing else changed must NOT require a CHANGELOG
-# entry: there is no REQ or behavior change. Return true when no line outside
-# the version literals carries non-whitespace content.
-version_only_diff() {
-  local line
-  while IFS= read -r line; do
-    # JSON version line (top-level or nested): "version": "2026.08.24".
-    [[ "$line" =~ ^[[:space:]]*\"version\"[[:space:]]*:[[:space:]]*\"[^\"]*\"[[:space:]]*,?[[:space:]]*$ ]] && continue
-    # The McpServer version literal in index.ts:   version: "2026.08.24",
-    [[ "$line" =~ ^[[:space:]]*version:[[:space:]]*\"[^\"]*\"[[:space:]]*,?[[:space:]]*$ ]] && continue
-    # Any remaining non-whitespace content is a real change.
-    if [[ "$line" =~ [^[:space:]] ]]; then
-      return 1
-    fi
-  done < <(diff_content "$@")
-  return 0
-}
-# spec_req_change — true when the infobroker.md diff touches a REQ body. C.10
-# "Provenance" requires a CHANGELOG entry only when a REQ is modified; a
-# narrative edit (§1–§3, §5–§8 prose, block-reservation summaries, appendix
-# tables) is not a REQ change and must NOT demand a CHANGELOG entry. A REQ body
-# is a `**REQ-### — Title**` header and its immediately-following paragraph
-# (single paragraph, occasionally with a blank line after the header). Detect
-# a REQ-body edit by scanning the diff with enough context that a body edit is
-# always adjacent to its header.
-spec_req_change() {
-  # The harness repo carries no spec; a deterministic release under the stub
-  # has no REQ-body lane to compare.
-  if pipeline_stub_active; then return 1; fi
-  # A letter-case-only diff (e.g. the read-through step title-casing a REQ
-  # heading to match its siblings) is cosmetic, not a REQ modification: the
-  # contract text is unchanged, so C.10 provenance requires no CHANGELOG
-  # entry. Compare HEAD against the working tree with case normalized; an
-  # empty result means nothing substantive changed.
-  if diff \
-      <(git -C "$PROJECT_DIR" show "HEAD:infobroker.md" 2>/dev/null | tr '[:upper:]' '[:lower:]') \
-      <(tr '[:upper:]' '[:lower:]' < "$PROJECT_DIR/infobroker.md") \
-      >/dev/null 2>&1; then
-    return 1
-  fi
-  git -C "$PROJECT_DIR" diff --unified=4 -- infobroker.md 2>/dev/null \
-    | awk '
-      /^@@/ { body_left = 0; next }
-      /^(\+\+\+|---)/ { next }
-      {
-        marker = substr($0, 1, 1)
-        body = substr($0, 2)
-        # A changed line that is itself a REQ header → REQ change.
-        if ((marker == "+" || marker == "-") && body ~ /\*\*REQ-/) { print "REQ"; exit }
-        # A REQ body is the paragraph immediately after its header, possibly
-        # with one intervening blank line. body_left counts the buffer.
-        if ((marker == "+" || marker == "-") && body_left > 0 && body ~ /[^[:space:]]/) { print "REQ"; exit }
-        # Any REQ header (context or changed) arms the body buffer.
-        if (body ~ /\*\*REQ-/) { body_left = 2; next }
-        # A blank line consumes one slot; a non-blank non-header line ends the
-        # buffer (the body paragraph has ended and this is narrative).
-        if (body_left > 0) {
-          if (body ~ /[^[:space:]]/) { body_left = 0 }
-          else { body_left-- }
-        }
-      }' \
-    | grep -q 'REQ'
-}
 CHANGELOG_DIRTY=""
 # Behavior changes under src/ are always semantic (unless version-only).
 if ! whitespace_only_diff src/; then
@@ -981,8 +909,11 @@ if $DRY_RUN || step_skip changelog; then
   info "Changelog update: SKIPPED (dry run / state journal)"
   status_set changelog "skipped"
 else
+  CHANGELOG_PROMPT="$PIPELINE_RUN_DIR/changelog.prompt.md"
+  sed -e "s|<BASE_REF>|$RELEASE_BASE|g" \
+      "$PROMPT_DIR/changelog.md" > "$CHANGELOG_PROMPT"
   warn "Launching changelog update session..."
-  run_pipeline_step "$PROMPT_DIR/changelog.md" "$OUT_CHANGELOG" --agent "$PIPELINE_LIGHT_AGENT" --model "$PIPELINE_LIGHT_MODEL" --retry
+  run_pipeline_step "$CHANGELOG_PROMPT" "$OUT_CHANGELOG" --agent "$PIPELINE_LIGHT_AGENT" --model "$PIPELINE_LIGHT_MODEL" --retry
   CHANGELOG_RC=$OPC_RC
   [[ $CHANGELOG_RC -ne 0 ]] && die "Changelog update FAILED. Check $OUT_CHANGELOG."
 
@@ -998,7 +929,7 @@ else
     CH_ATTEMPT=$((CH_ATTEMPT + 1))
     warn "Changelog: semantic change detected but no entry — repair attempt ${CH_ATTEMPT}/${PIPELINE_FIX_ATTEMPTS}."
     {
-      cat "$PROMPT_DIR/changelog.md"
+      cat "$CHANGELOG_PROMPT"
       printf '\n\nThe pipeline detected a semantic change this run (REQ or src behavior). Add the entry now; do not report CHANGELOG NO CHANGE.\n'
     } > "$PIPELINE_RUN_DIR/changelog.retry.prompt.md"
     run_pipeline_step "$PIPELINE_RUN_DIR/changelog.retry.prompt.md" "$OUT_CHANGELOG" \
@@ -1094,8 +1025,10 @@ if $DRY_RUN || step_skip readme; then
   info "README update: SKIPPED (dry run / state journal / --from / --to)"
   status_set readme "skipped"
 else
+  README_PROMPT="$PIPELINE_RUN_DIR/readme.prompt.md"
+  sed -e "s|<BASE_REF>|$RELEASE_BASE|g" "$PROMPT_DIR/readme.md" > "$README_PROMPT"
   warn "Launching README update session..."
-  run_pipeline_step "$PROMPT_DIR/readme.md" "$OUT_README" --agent "$PIPELINE_LIGHT_AGENT" --model "$PIPELINE_LIGHT_MODEL" --retry
+  run_pipeline_step "$README_PROMPT" "$OUT_README" --agent "$PIPELINE_LIGHT_AGENT" --model "$PIPELINE_LIGHT_MODEL" --retry
   README_RC=$OPC_RC
   [[ $README_RC -ne 0 ]] && die "README update FAILED. Check $OUT_README."
   state_mark readme

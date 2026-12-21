@@ -2,8 +2,9 @@ Load and apply the proofreading skill. Read README.md and infobroker.md.
 
 The README DESIGN comment at the top of README.md is the canonical style
 guide. Apply it — including its binary style checklist — to every edit.
-The specification may have changed. Update README.md and skill reference
-files to reflect the current state of the project.
+The specification may have changed since `<BASE_REF>`. Update README.md and
+skill reference files to reflect the current state of the project; inspect
+changes since `<BASE_REF>` that may have altered claims.
 
 ────────── PHASE 1 — GENERATE ──────────
 

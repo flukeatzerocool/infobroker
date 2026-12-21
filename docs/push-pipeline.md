@@ -7,6 +7,18 @@ file every six releases; the cursor is the newest `(review S3/6)` marker in a
 pipeline commit subject, and `(deep review)` resets it. `--deep-review` reads
 the whole spec in one pass instead.
 
+The release change set is the diff from the last published release base through
+the working tree. `release_base_ref` resolves that base to a full commit SHA:
+the highest numeric CalVer tag merged into HEAD and published on origin; when
+the origin probe is disabled (`--no-push`), fails, or no merged tag is
+published, it warns and falls back to the highest local merged tag (a
+local-only tag never outranks a published one), then `origin/main`, then the
+root commit. The read-through scope, sync and changelog prompts, and the
+semantic/README guards all diff from that base; untracked files are added
+separately. REQ-body change detection parses `**REQ-...**` blocks and their body
+paragraphs, so wrapped bodies and case-only body changes count while
+header-only title edits and narrative edits do not.
+
 `scripts/push-pipeline.sh` runs its review-only AI steps (read-through,
 changelog, scan, README) under the non-thinking `pipeline-fast` agent
 (`.opencode/agents/pipeline-fast.md`); the server-sync step keeps the full

@@ -884,3 +884,172 @@ describe("tag_release snapshot parsing", () => {
     expect(res.stdout).toContain("already published");
   });
 });
+
+// ── release base and base-relative diffs ─────────────────────────────────────
+function seedReleaseRepo(): { work: string; remote: string; c1: string; c2: string } {
+  const root = tempDir("pipe-base-");
+  const remote = join(root, "origin.git");
+  const work = join(root, "work");
+  execFileSync("git", ["init", "-q", "--bare", remote]);
+  execFileSync("git", ["init", "-q", "-b", "main", work]);
+  writeFileSync(join(work, "file.txt"), "base\n");
+  gitIn(work, "add", "-A");
+  gitIn(work, "commit", "-q", "-m", "c1");
+  const c1 = gitIn(work, "rev-parse", "HEAD");
+  gitIn(work, "remote", "add", "origin", remote);
+  gitIn(work, "push", "-q", "-u", "origin", "main");
+  writeFileSync(join(work, "file.txt"), "second\n");
+  gitIn(work, "add", "-A");
+  gitIn(work, "commit", "-q", "-m", "c2");
+  const c2 = gitIn(work, "rev-parse", "HEAD");
+  return { work, remote, c1, c2 };
+}
+
+describe("release_base_ref", () => {
+  it("prefers the highest published merged tag over a higher local-only tag", () => {
+    const { work, c1 } = seedReleaseRepo();
+    gitIn(work, "tag", "v2026.1.1", c1);
+    gitIn(work, "push", "-q", "origin", "refs/tags/v2026.1.1");
+    gitIn(work, "tag", "v2026.2.1", "HEAD");
+    expect(runLib('release_base_ref "$1" true', [work]).trim()).toBe(c1);
+  });
+
+  it("sorts numerically by X.Y.Z with Node", () => {
+    const { work, c1, c2 } = seedReleaseRepo();
+    gitIn(work, "tag", "v2026.2.1", c1);
+    gitIn(work, "tag", "v2026.10.1", c2);
+    gitIn(work, "push", "-q", "origin", "refs/tags/v2026.2.1", "refs/tags/v2026.10.1");
+    expect(runLib('release_base_ref "$1" true', [work]).trim()).toBe(c2);
+  });
+
+  it("rejects suffixed and non-CalVer tags with the exact ERE", () => {
+    const { work, c1 } = seedReleaseRepo();
+    gitIn(work, "tag", "v2026.1.1", c1);
+    gitIn(work, "push", "-q", "origin", "refs/tags/v2026.1.1");
+    gitIn(work, "tag", "v2026.99.99-rc1", "HEAD");
+    gitIn(work, "tag", "v2026.99.99+build", "HEAD");
+    gitIn(work, "tag", "release-2026.99.99", "HEAD");
+    gitIn(work, "tag", "v2026.99", "HEAD");
+    expect(runLib('release_base_ref "$1" true', [work]).trim()).toBe(c1);
+  });
+
+  it("falls back to origin/main when no merged tag exists", () => {
+    const { work, c1 } = seedReleaseRepo();
+    expect(runLib('release_base_ref "$1" true', [work]).trim()).toBe(c1);
+  });
+
+  it("falls back to the root commit without tags or origin/main", () => {
+    const dir = tempDir("pipe-base-root-");
+    execFileSync("git", ["init", "-q", "-b", "main", dir]);
+    writeFileSync(join(dir, "a.txt"), "a\n");
+    gitIn(dir, "add", "-A");
+    gitIn(dir, "commit", "-q", "-m", "root");
+    writeFileSync(join(dir, "a.txt"), "b\n");
+    gitIn(dir, "add", "-A");
+    gitIn(dir, "commit", "-q", "-m", "second");
+    const root = gitIn(dir, "rev-list", "--max-parents=0", "HEAD");
+    expect(runLib('release_base_ref "$1" true', [dir]).trim()).toBe(root);
+  });
+
+  it("falls back to local tags with a warning when the origin probe fails", () => {
+    const { work, c2 } = seedReleaseRepo();
+    gitIn(work, "tag", "v2026.3.1", c2);
+    gitIn(work, "remote", "set-url", "origin", "/nonexistent/origin.git");
+    const out = runLib('release_base_ref "$1" true', [work]);
+    expect(out).toContain("Cannot probe origin tags");
+    expect(out.trim().split("\n").pop()).toBe(c2);
+  });
+
+  it("does not probe origin when probing is disabled", () => {
+    const { work, c2 } = seedReleaseRepo();
+    gitIn(work, "tag", "v2026.3.1", c2);
+    gitIn(work, "remote", "set-url", "origin", "/nonexistent/origin.git");
+    expect(runLib('release_base_ref "$1" false', [work]).trim()).toBe(c2);
+  });
+});
+
+describe("base-relative diff helpers", () => {
+  it("sees committed and uncommitted changes", () => {
+    const repo = tempDir("pipe-diff-");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, "a.txt"), "alpha\n");
+    gitIn(repo, "add", "-A");
+    gitIn(repo, "commit", "-q", "-m", "base");
+    const base = gitIn(repo, "rev-parse", "HEAD");
+    writeFileSync(join(repo, "a.txt"), "alpha\n\n");
+    gitIn(repo, "add", "-A");
+    gitIn(repo, "commit", "-q", "-m", "blank line");
+    const env = { PROJECT_DIR: repo, RELEASE_BASE: base };
+    expect(runLib('whitespace_only_diff a.txt && echo yes || echo no', [], env).trim()).toBe("yes");
+    writeFileSync(join(repo, "a.txt"), "alpha\n\nbeta\n");
+    expect(runLib('whitespace_only_diff a.txt && echo yes || echo no', [], env).trim()).toBe("no");
+    expect(runLib('version_only_diff a.txt && echo yes || echo no', [], env).trim()).toBe("no");
+  });
+
+  it("recognizes version-only diffs across committed files", () => {
+    const repo = tempDir("pipe-vdiff-");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, "package.json"), '{\n  "name": "x",\n  "version": "1.0.0"\n}\n');
+    mkdirSync(join(repo, "src"), { recursive: true });
+    writeFileSync(join(repo, "src", "index.ts"), 'const v = "1.0.0";\n');
+    gitIn(repo, "add", "-A");
+    gitIn(repo, "commit", "-q", "-m", "base");
+    const base = gitIn(repo, "rev-parse", "HEAD");
+    writeFileSync(join(repo, "package.json"), '{\n  "name": "x",\n  "version": "2.0.0"\n}\n');
+    writeFileSync(join(repo, "src", "index.ts"), 'const v = "2.0.0";\n');
+    gitIn(repo, "add", "-A");
+    gitIn(repo, "commit", "-q", "-m", "bump");
+    const env = { PROJECT_DIR: repo, RELEASE_BASE: base };
+    expect(runLib('version_only_diff package.json && echo yes || echo no', [], env).trim()).toBe("yes");
+    writeFileSync(join(repo, "src", "index.ts"), 'const v = "2.0.0"; const feature = true;\n');
+    expect(runLib('version_only_diff src/index.ts && echo yes || echo no', [], env).trim()).toBe("no");
+  });
+});
+
+describe("spec_req_change wiring", () => {
+  it("detects a committed REQ-body change against the release base", () => {
+    const repo = tempDir("pipe-spec-change-");
+    const runDir = tempDir("pipe-spec-run-");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    writeFileSync(
+      join(repo, "infobroker.md"),
+      "# Spec\n\n**REQ-001 — Alpha**\nBody SHALL hold.\n\nNarrative.\n",
+    );
+    gitIn(repo, "add", "-A");
+    gitIn(repo, "commit", "-q", "-m", "base");
+    const base = gitIn(repo, "rev-parse", "HEAD");
+    writeFileSync(
+      join(repo, "infobroker.md"),
+      "# Spec\n\n**REQ-001 — Alpha**\nBody SHALL change.\n\nNarrative.\n",
+    );
+    gitIn(repo, "add", "-A");
+    gitIn(repo, "commit", "-q", "-m", "spec change");
+    const current = gitIn(repo, "rev-parse", "HEAD");
+    const env = { PROJECT_DIR: repo, RELEASE_BASE: base, PIPELINE_RUN_DIR: runDir };
+    expect(runLib('spec_req_change && echo changed || echo unchanged', [], env).trim()).toBe("changed");
+    expect(
+      runLib('spec_req_change && echo changed || echo unchanged', [], {
+        ...env,
+        RELEASE_BASE: current,
+      }).trim(),
+    ).toBe("unchanged");
+  });
+});
+
+describe("prompt base-ref scoping", () => {
+  const prompt = (name: string): string =>
+    readFileSync(join(ROOT, "scripts", "pipeline", "prompts", name), "utf8");
+
+  it("renders BASE_REF into sync, changelog, and readme prompts", () => {
+    for (const name of ["sync.md", "changelog.md", "readme.md"]) {
+      expect(prompt(name)).toContain("<BASE_REF>");
+    }
+  });
+
+  it("does not instruct git diff HEAD for the change set", () => {
+    for (const name of ["sync.md", "changelog.md", "readme.md"]) {
+      expect(prompt(name)).not.toContain("git diff HEAD");
+    }
+    expect(prompt("sync-review.md")).toContain("git diff HEAD");
+  });
+});

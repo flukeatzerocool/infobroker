@@ -4,9 +4,9 @@ it (human-readable description first, REQ reference in parentheses as a
 traceability anchor, no internal diffs, group by user/operator impact).
 
 Inspect what changed this run:
-1. `git diff` (unstaged) and `git diff --staged` on infobroker.md, README.md,
-   and src/ — identify every REQ that was added or modified, and every
-   behavior change to src/.
+1. `git diff <BASE_REF> -- infobroker.md README.md src/` — identify every
+   REQ that was added or modified, and every behavior change to src/ since
+   the last release.
 2. The spec requires provenance: any modified or new REQ SHALL have a
    CHANGELOG entry citing the REQ ID and the nature of the change.
 3. Add a single date-stamped entry at the top of CHANGELOG.md with the format
