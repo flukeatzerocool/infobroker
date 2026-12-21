@@ -375,21 +375,6 @@ step_skip() {
   should_skip_step "$STATE_FILE" "$RESUMED" "$1" "$STEP_ORDER" "$START_STEP" "$END_STEP"
 }
 
-# scan_findings — sum findings across every scan summary. Prints "?" when no
-# summary parses (a missing/invalid AI summary is handled as a hard failure at
-# its call site, not silently folded into the total).
-scan_findings() {
-  local total=0 found=false f count
-  for f in "$PIPELINE_RUN_DIR"/scan-*.json; do
-    [[ -f "$f" ]] || continue
-    if count=$(findings_count "$f"); then
-      total=$((total + count))
-      found=true
-    fi
-  done
-  if $found; then echo "$total"; else echo "?"; fi
-}
-
 # print_readiness_report — the pre-push proof: what ran, what was repaired,
 # what changed, and what is still advisory. Every claim comes from recorded
 # state, never from an assumption that a step ran.
@@ -1012,16 +997,8 @@ fi
 echo ""
 
 # ── scan helpers ─────────────────────────────────────────────────────────────
-# run_scan_deterministic — reference + git-ref hygiene scripts (fast, no model).
-run_scan_deterministic() {
-  time_it "scan-refs" npx tsx scripts/scan-refs.ts --out "$PIPELINE_RUN_DIR/scan-refs.json" \
-    || warn "scan-refs failed (exit $?) — findings may be incomplete."
-  time_it "scan-git-refs" npx tsx scripts/scan-git-refs.ts --out "$PIPELINE_RUN_DIR/scan-git-refs.json" \
-    || warn "scan-git-refs failed (exit $?) — findings may be incomplete."
-  # Informational: surface fixtures past the documented refresh cadence (§9.2).
-  npm run check-fixtures > "$PIPELINE_RUN_DIR/fixture-freshness.txt" 2>&1 \
-    || warn "fixture-freshness check failed — see $PIPELINE_RUN_DIR/fixture-freshness.txt."
-}
+# run_scan_deterministic lives in lib.sh and fails closed on scanner crashes or
+# malformed summaries.
 # run_scan_ai_one <prompt.md> <out.txt> <title-suffix> — one AI scan in its own
 # forked session, under the review-tier agent and model.
 run_scan_ai_one() {
@@ -1041,10 +1018,12 @@ elif step_skip scan; then
   status_set scan "skipped"
 else
   warn "Running deterministic scan (scan-refs + scan-git-refs)..."
-  run_scan_deterministic
+  if ! run_scan_deterministic; then
+    die "Deterministic scan FAILED — scanner crash or missing/malformed summary (see ${PIPELINE_RUN_DIR}/scan-refs.json and scan-git-refs.json)."
+  fi
   DET_FINDINGS=$(scan_findings)
   info "Deterministic scan: ${DET_FINDINGS} finding(s)"
-  [[ "$DET_FINDINGS" == "?" ]] && warn "Deterministic scan produced no parseable summary — a scan script may have failed."
+  [[ "$DET_FINDINGS" == "?" ]] && die "Deterministic scan produced no parseable summary."
   # --no-ai has no repair turn, so a deterministic finding (or an unparseable
   # summary) fails the release instead of warning past it.
   if $NO_AI && [[ "$DET_FINDINGS" != "0" ]]; then

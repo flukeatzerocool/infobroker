@@ -289,6 +289,57 @@ findings_count() {
   ' "$1" 2>/dev/null
 }
 
+# valid_scan_summary <file> -> 0 iff the summary parses with a numeric/array
+# findings field and status == complete.
+valid_scan_summary() {
+  local file="$1"
+  findings_count "$file" >/dev/null 2>&1 || return 1
+  [[ "$(json_from_file "$file" status)" == "complete" ]]
+}
+
+# scan_findings — sum findings across every scan summary. Prints "?" when no
+# summary parses (call sites still fail closed on invalid summaries).
+scan_findings() {
+  local total=0 found=false f count
+  for f in "$PIPELINE_RUN_DIR"/scan-*.json; do
+    [[ -f "$f" ]] || continue
+    if count=$(findings_count "$f"); then
+      total=$((total + count))
+      found=true
+    fi
+  done
+  if $found; then echo "$total"; else echo "?"; fi
+}
+
+# run_scan_deterministic — reference + git-ref hygiene scripts (fast, no model).
+# Clears stale scan summaries first, runs both scanners from PROJECT_DIR so npx
+# resolves there, and fails when either scanner fails or either expected
+# summary is missing/malformed/incomplete. check-fixtures stays advisory.
+run_scan_deterministic() {
+  local rc=0 summary
+  rm -f "$PIPELINE_RUN_DIR"/scan-*.json "$PIPELINE_RUN_DIR"/scan-*.txt 2>/dev/null || true
+  if ! ( cd "$PROJECT_DIR" && time_it "scan-refs" npx tsx scripts/scan-refs.ts \
+      --out "$PIPELINE_RUN_DIR/scan-refs.json" ); then
+    warn "scan-refs failed (exit non-zero) — deterministic scan failed."
+    rc=1
+  fi
+  if ! ( cd "$PROJECT_DIR" && time_it "scan-git-refs" npx tsx scripts/scan-git-refs.ts \
+      --out "$PIPELINE_RUN_DIR/scan-git-refs.json" ); then
+    warn "scan-git-refs failed (exit non-zero) — deterministic scan failed."
+    rc=1
+  fi
+  for summary in "$PIPELINE_RUN_DIR/scan-refs.json" "$PIPELINE_RUN_DIR/scan-git-refs.json"; do
+    if ! valid_scan_summary "$summary"; then
+      warn "Deterministic scan summary missing, malformed, or incomplete: ${summary}"
+      rc=1
+    fi
+  done
+  # Informational: surface fixtures past the documented refresh cadence (§9.2).
+  ( cd "$PROJECT_DIR" && npm run check-fixtures ) > "$PIPELINE_RUN_DIR/fixture-freshness.txt" 2>&1 \
+    || warn "fixture-freshness check failed — see $PIPELINE_RUN_DIR/fixture-freshness.txt."
+  return $rc
+}
+
 # dispositions_valid <path> → 0 when the file is a JSON array of
 # {id: string, disposition: "fixed"|"rejected"} entries. A repair pass that
 # writes prose instead must not silently seed the re-review with nothing.

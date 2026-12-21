@@ -160,6 +160,14 @@ fails the step):
 - AI scan: `^INFOBROKER SCAN COMPLETE\. [0-9]+ findings?\.$` and
   `^INFOBROKER GIT SCAN COMPLETE\. [0-9]+ findings?\.$`.
 
+Deterministic scans fail closed: before running, the pipeline clears stale
+`scan-*.json`/`scan-*.txt` artifacts, runs `scripts/scan-refs.ts` and
+`scripts/scan-git-refs.ts` from the project directory, and fails the step if
+either scanner exits non-zero or either expected summary (`scan-refs.json`,
+`scan-git-refs.json`) is missing, malformed, or not `status: "complete"` with a
+numeric or array `findings` field. Finding counts stay advisory in AI runs and
+blocking under `--no-ai`; `check-fixtures` stays advisory.
+
 `npm run test-push-pipeline` exercises that control flow hermetically: a
 disposable repository, a bare remote, the real pipeline scripts, and a
 toolchain stub that is honored only when `INFOBROKER_PIPELINE_STUB=1` and

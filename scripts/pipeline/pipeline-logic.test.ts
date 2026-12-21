@@ -1316,3 +1316,91 @@ describe("completion token helpers", () => {
     expect(prompt("scan-git.md")).toContain("<LABEL> GIT SCAN COMPLETE. <N> findings.");
   });
 });
+
+// ── fail-closed deterministic scans ──────────────────────────────────────────
+describe("valid_scan_summary", () => {
+  const writeSummary = (body: string): string => {
+    const file = join(tempDir("pipe-scan-summary-"), "scan.json");
+    writeFileSync(file, body);
+    return file;
+  };
+
+  it("accepts complete numeric and array findings summaries", () => {
+    expect(runLibStatus('valid_scan_summary "$1"', [writeSummary(JSON.stringify({ status: "complete", findings: 0 }))]).status).toBe(0);
+    expect(runLibStatus('valid_scan_summary "$1"', [writeSummary(JSON.stringify({ status: "complete", findings: [1, 2] }))]).status).toBe(0);
+  });
+
+  it("rejects missing, malformed, and incomplete summaries", () => {
+    const missing = join(tempDir("pipe-scan-summary-"), "nope.json");
+    expect(runLibStatus('valid_scan_summary "$1"', [missing]).status).not.toBe(0);
+    expect(runLibStatus('valid_scan_summary "$1"', [writeSummary("not json")]).status).not.toBe(0);
+    expect(runLibStatus('valid_scan_summary "$1"', [writeSummary(JSON.stringify({ status: "complete", findings: "many" }))]).status).not.toBe(0);
+    expect(runLibStatus('valid_scan_summary "$1"', [writeSummary(JSON.stringify({ status: "running", findings: 0 }))]).status).not.toBe(0);
+  });
+});
+
+describe("run_scan_deterministic", () => {
+  const VALID_SCRIPT = `import { writeFileSync } from "node:fs";
+const out = process.argv[process.argv.indexOf("--out") + 1];
+writeFileSync(out, JSON.stringify({ status: "complete", findings: 0 }) + "\\n");
+`;
+
+  function seedScanProject(refsScript: string, gitScript: string): { project: string; runDir: string } {
+    const root = tempDir("pipe-scan-proj-");
+    const project = join(root, "project");
+    const runDir = join(root, "run");
+    mkdirSync(join(project, "scripts"), { recursive: true });
+    mkdirSync(runDir, { recursive: true });
+    writeFileSync(
+      join(project, "package.json"),
+      JSON.stringify({
+        name: "scan-fixture",
+        version: "0.0.0",
+        scripts: { "check-fixtures": "exit 0" },
+      }) + "\n",
+    );
+    writeFileSync(join(project, "scripts", "scan-refs.ts"), refsScript);
+    writeFileSync(join(project, "scripts", "scan-git-refs.ts"), gitScript);
+    symlinkSync(join(ROOT, "node_modules"), join(project, "node_modules"), "dir");
+    return { project, runDir };
+  }
+
+  it("passes for two valid summaries and clears stale scan artifacts", () => {
+    const { project, runDir } = seedScanProject(VALID_SCRIPT, VALID_SCRIPT);
+    writeFileSync(join(runDir, "scan-stale.json"), "stale\n");
+    writeFileSync(join(runDir, "scan-stale.txt"), "stale\n");
+    writeFileSync(join(runDir, "scan-refs.json"), "stale\n");
+    const res = runLibStatus("run_scan_deterministic", [], { PROJECT_DIR: project, PIPELINE_RUN_DIR: runDir });
+    expect(res.status, `${res.stdout}${res.stderr}`).toBe(0);
+    expect(existsSync(join(runDir, "scan-stale.json"))).toBe(false);
+    expect(existsSync(join(runDir, "scan-stale.txt"))).toBe(false);
+    expect(existsSync(join(runDir, "scan-refs.json"))).toBe(true);
+    expect(existsSync(join(runDir, "scan-git-refs.json"))).toBe(true);
+  });
+
+  it("fails when a scanner exits non-zero", () => {
+    const { project, runDir } = seedScanProject("process.exit(2);\n", VALID_SCRIPT);
+    const res = runLibStatus("run_scan_deterministic", [], { PROJECT_DIR: project, PIPELINE_RUN_DIR: runDir });
+    expect(res.status).not.toBe(0);
+  });
+
+  it("fails when scan-refs.json is malformed", () => {
+    const malformed = `import { writeFileSync } from "node:fs";
+const out = process.argv[process.argv.indexOf("--out") + 1];
+writeFileSync(out, "not json\\n");
+`;
+    const { project, runDir } = seedScanProject(malformed, VALID_SCRIPT);
+    const res = runLibStatus("run_scan_deterministic", [], { PROJECT_DIR: project, PIPELINE_RUN_DIR: runDir });
+    expect(res.status).not.toBe(0);
+  });
+
+  it("fails when scan-git-refs.json is incomplete", () => {
+    const incomplete = `import { writeFileSync } from "node:fs";
+const out = process.argv[process.argv.indexOf("--out") + 1];
+writeFileSync(out, JSON.stringify({ status: "running", findings: 0 }) + "\\n");
+`;
+    const { project, runDir } = seedScanProject(VALID_SCRIPT, incomplete);
+    const res = runLibStatus("run_scan_deterministic", [], { PROJECT_DIR: project, PIPELINE_RUN_DIR: runDir });
+    expect(res.status).not.toBe(0);
+  });
+});
