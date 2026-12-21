@@ -24,8 +24,9 @@ Rules:
    failure is environmental (network/registry/missing tool), make no change
    and report `escalate` in <FIX_TXT>.
 
-After fixing, run the gate command yourself and confirm it passes. Then write
-one disposition line to <FIX_TXT>:
+After fixing, run fast targeted checks for the affected files. Never invoke
+`npm run check` from a repair turn because the pipeline re-runs the failed
+gate immediately. Then write one disposition line to <FIX_TXT>:
 
 `fixed: <one-line cause and fix>`
 or

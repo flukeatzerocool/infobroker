@@ -18,10 +18,12 @@ Inspect what changed since the last release:
      grouped by impact area. Each bullet opens with what changed and why it
      matters in plain English, then the REQ reference in parentheses.
    - Never leave an `## Unreleased` heading in the file.
-4. If the top heading already has a non-empty title and no bullet is needed,
-   leave CHANGELOG.md exactly as it is and report `CHANGELOG NO CHANGE.`.
-   Whenever the file changed (including filling an empty title), report
-   `CHANGELOG UPDATED.`.
+4. Require a bullet for any added or modified REQ body, even when behavior is
+   unchanged. `CHANGELOG NO CHANGE.` is allowed only when no REQ body changed
+   and no `src/` behavior changed. If the top heading already has a non-empty
+   title and no bullet is needed, leave CHANGELOG.md exactly as it is and
+   report `CHANGELOG NO CHANGE.`. Whenever the file changed (including filling
+   an empty title), report `CHANGELOG UPDATED.`.
 
 Do NOT commit. End your reply with exactly one line:
 - `CHANGELOG UPDATED.` if you changed CHANGELOG.md (including filling an empty

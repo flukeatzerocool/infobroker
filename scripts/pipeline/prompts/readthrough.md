@@ -63,4 +63,5 @@ numbers from the JSON you just wrote — do not recompute them:
 
 READTHROUGH <crit> critical; <high> high; <info> info
 
-Gate: halt on critical > 0. Warn on high > 0. Info is advisory.
+Gate: critical findings halt the run; high findings enter bounded repair and
+must be cleared before shipping; info is advisory.

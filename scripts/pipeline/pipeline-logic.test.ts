@@ -1604,3 +1604,45 @@ describe("preflight_divergence", () => {
     expect(res.stdout.trim()).toBe("fetch-failed");
   });
 });
+
+// ── static preflight and prompt division of labor ────────────────────────────
+describe("static preflight and prompt alignment", () => {
+  const prompt = (name: string): string =>
+    readFileSync(join(ROOT, "scripts", "pipeline", "prompts", name), "utf8");
+
+  it("static_audit_cmd is the exact static command and excludes the full check", () => {
+    const expected =
+      "npm run typecheck && npm run lint:ts && npm run validate-spec && npm run validate-readme && npm run check-script-discipline && npm run version-sync";
+    const actual = runLib("static_audit_cmd").trim();
+    expect(actual).toBe(expected);
+    expect(actual).not.toMatch(/(^|&&\s*)npm run check(\s|&&|$)/);
+  });
+
+  it("changelog prompt requires a bullet for any REQ body change", () => {
+    const text = prompt("changelog.md");
+    expect(text).toContain("Require a bullet for any added or modified REQ body");
+    expect(text).toContain("`CHANGELOG NO CHANGE.` is allowed only when no REQ body changed");
+  });
+
+  it("readthrough prompt states the three finding tiers", () => {
+    const text = prompt("readthrough.md");
+    expect(text).toContain("critical findings halt");
+    expect(text).toContain("high findings enter bounded repair");
+    expect(text).toContain("info is advisory");
+  });
+
+  it("fix-high and sync prompts do not instruct the full gate or test runs", () => {
+    for (const name of ["fix-high.md", "sync.md"]) {
+      const text = prompt(name);
+      expect(text, name).not.toContain("npm run check");
+      expect(text, name).not.toContain("npm test");
+    }
+  });
+
+  it("fix-gate forbids invoking the full check from a repair turn", () => {
+    const text = prompt("fix-gate.md");
+    expect(text).toContain("Never invoke");
+    expect(text).toContain("npm run check");
+    expect(text).toContain("pipeline re-runs the failed");
+  });
+});

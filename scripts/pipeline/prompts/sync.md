@@ -20,9 +20,10 @@ do NOT re-audit the whole REQ surface.
 3. Implement all gaps where disposition is 'implement'. Batch the edits.
 4. Load and apply the testing skill. Author or extend unit and integration
    tests for the changed REQs only — do not expand blanket coverage.
-5. After all edits, run the gates once: `npm run validate-spec`, `npm run
-   typecheck`, and `npm test`. Fix any failure. Do not re-run them per edit —
-   the pipeline re-gates this tree afterwards and owns the final verdict.
+5. After all edits, run `npm run validate-spec` only and fix any failure. Do
+   not run the tests or typecheck here and do not re-run per edit — the
+   pipeline's post-sync gate runs tests, version-sync, and typecheck once and
+   owns repairs and the final verdict.
 6. Self-check: load and apply the code-review skill against your own sync diff
    (`git diff` plus untracked source files) and fix what you find. This pass is
    not the recorded verdict — the pipeline runs an independent, gated code

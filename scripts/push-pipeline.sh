@@ -568,8 +568,8 @@ set -e
 [[ $SPECLINT_RC -ne 0 ]] && warn "infobroker.md lint warnings (non-blocking)"
 echo ""
 
-warn "Running spec checks (typecheck + validate-spec + validate-readme + test)..."
-if ! run_gate "Spec audit" "$PIPELINE_RUN_DIR/check.txt" npm run check; then
+warn "Running static spec preflight (typecheck + lint + validate-spec + validate-readme + script discipline + version-sync)..."
+if ! run_gate "Spec audit" "$PIPELINE_RUN_DIR/check.txt" bash -c "$(static_audit_cmd)"; then
   if grep -qiE 'ENOTFOUND|ECONNREFUSED|EAI_AGAIN|network|registry|npm (ERR!)' "$PIPELINE_RUN_DIR/check.txt" 2>/dev/null; then
     die "Spec audit FAILED for an environmental reason (network/registry) — not auto-repairing. See $PIPELINE_RUN_DIR/check.txt."
   fi
@@ -578,7 +578,7 @@ if ! run_gate "Spec audit" "$PIPELINE_RUN_DIR/check.txt" npm run check; then
   if $DRY_RUN; then
     die "Spec audit FAILED (dry run: no repair). See $PIPELINE_RUN_DIR/check.txt."
   fi
-  repair_loop "Spec audit" "npm run check" "$PROMPT_DIR/fix-gate.md" \
+  repair_loop "Spec audit" "bash -c \"\$(static_audit_cmd)\"" "$PROMPT_DIR/fix-gate.md" \
     "$PIPELINE_FIX_ATTEMPTS" "$PIPELINE_RUN_DIR/check.txt" "$PIPELINE_RUN_DIR/check-fix.txt" \
     || die "Spec audit FAILED after ${PIPELINE_FIX_ATTEMPTS} repair attempt(s)."
 fi
@@ -594,8 +594,9 @@ info "════════════════════════�
 echo ""
 
 # run_fast_spec_gates <label> <log> — the subset of `npm run check` that can
-# catch spec/README/source drift after an AI edit, without re-running the full
-# slow suite twice. The full gate still runs at the start and after sync.
+# catch spec/README/source drift after an AI edit. The single full final gate
+# runs near the end, on the tree about to be committed, instead of at the start
+# and after every repair.
 run_fast_spec_gates() {
   local label="$1" log="$2"
   run_gate "$label" "$log" bash -c \
@@ -1166,10 +1167,10 @@ if $NO_COMMIT; then
 fi
 
 # ── final gate ──────────────────────────────────────────────────────────────
-# The full suite on the tree about to be committed. The commit that follows
-# writes a tree-keyed run record; the pre-push hook then skips re-running the
-# same suite for the refs this run just verified. This is also the only full
-# gate that sees the final tree — step 1 ran before any edit.
+# The single full suite on the tree about to be committed. Step 1 ran only a
+# cheap static preflight before any AI edit; repair turns use targeted checks.
+# The commit that follows writes a tree-keyed run record; the pre-push hook
+# then skips re-running the same suite for the refs this run just verified.
 info "═══════════════════════════════════════════════"
 info "Final gate: npm run check on the tree to ship"
 info "═══════════════════════════════════════════════"

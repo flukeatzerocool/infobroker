@@ -20,8 +20,10 @@ For each high finding:
 3. If it is false or already resolved, change nothing and record the
    evidence.
 
-Do not make unrelated changes. Run `npm run check` and fix only failures
-your edits caused.
+Do not make unrelated changes. Run fast targeted checks for the files your
+repair touched (for example `npm run typecheck` or `npm run validate-spec`)
+and fix only failures your edits caused. The pipeline re-runs its fast spec
+gates after you and owns the single final full gate.
 
 Write one disposition per high finding — `fixed` or `rejected`, each with a
 one-line reason — to <FIX_TXT>.

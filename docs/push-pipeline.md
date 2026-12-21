@@ -21,6 +21,15 @@ separately. REQ-body change detection parses `**REQ-...**` blocks and their body
 paragraphs, so wrapped bodies and case-only body changes count while
 header-only title edits and narrative edits do not.
 
+`scripts/push-pipeline.sh` runs a cheap static preflight (typecheck, lint,
+validate-spec, validate-readme, script discipline, version-sync — from
+`static_audit_cmd`) before any AI edit, and one full `npm run check` gate on
+the tree about to be committed. Repair turns do not invoke `npm run check`:
+they run fast targeted checks for the files they touched, because the
+pipeline re-runs the failed gate immediately and owns the final full gate.
+The sync prompt runs only `validate-spec` and leaves tests, version-sync, and
+typecheck to the single post-sync gate.
+
 `scripts/push-pipeline.sh` runs its review-only AI steps (read-through,
 changelog, scan, README) under the non-thinking `pipeline-fast` agent
 (`.opencode/agents/pipeline-fast.md`); the server-sync step keeps the full

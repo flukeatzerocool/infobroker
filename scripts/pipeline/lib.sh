@@ -523,6 +523,13 @@ time_it() {
   return $rc
 }
 
+# static_audit_cmd — the cheap static preflight run before any AI edit.
+# Excludes the full `npm run check` suite: the single final full gate runs on
+# the tree about to be committed, and repair turns use targeted checks.
+static_audit_cmd() {
+  printf '%s\n' 'npm run typecheck && npm run lint:ts && npm run validate-spec && npm run validate-readme && npm run check-script-discipline && npm run version-sync'
+}
+
 # run_gate <label> <log> <command...> — run a gate, capture its output to <log>,
 # print a short tail on failure, and return the command's exit code unchanged.
 # Its wall time is recorded as gate-<label> so the run summary accounts for
