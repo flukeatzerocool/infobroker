@@ -14,6 +14,13 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
+## Release pipeline process improvements
+
+- Execute the twelve-increment plan `.opencode/plans/2026-12-20-pipeline-process-improvements/plan.md` covering duplicate-gate removal, timing, diff guards, schema refresh, deprecated-flag cleanup, AI-diff approval, spec lint, provenance, post-publish verification, hygiene advisories, and isolated AI sessions.
+- Land each increment as a tested local commit with the full gate and hermetic push-pipeline harness passing before the next release.
+
+**Trigger:** Remove this section when the release pipeline process-improvements plan is sealed with all twelve increments landed and `npm run check` passing.
+
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`
