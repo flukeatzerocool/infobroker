@@ -475,6 +475,24 @@ if $NO_AI; then
   fi
 fi
 
+# Fail fast when the local branch is behind origin, before any commit or tag.
+# Skipped under --dry-run and --no-push; push-time checks remain authoritative.
+if ! $DRY_RUN && ! $NO_PUSH; then
+  PREFLIGHT_FORCE=false
+  $FORCE_PUSH && PREFLIGHT_FORCE=true
+  if ! PREFLIGHT_DIVERGENCE=$(preflight_divergence "$PROJECT_DIR" "$BRANCH" "$PREFLIGHT_FORCE"); then
+    die "Local branch ${BRANCH} is behind origin by ${PREFLIGHT_DIVERGENCE#behind:} commit(s); pull/rebase or pass --force-push."
+  fi
+  case "$PREFLIGHT_DIVERGENCE" in
+    behind:*)
+      warn "Local branch ${BRANCH} is behind origin by ${PREFLIGHT_DIVERGENCE#behind:} commit(s) — proceeding with --force-push."
+      ;;
+    fetch-failed)
+      warn "Pre-flight fetch from origin failed — push-time checks remain authoritative."
+      ;;
+  esac
+fi
+
 # Capture the validated starting point after the lock and clean-tree check.
 RUN_START_HEAD=$(git -C "$PROJECT_DIR" rev-parse HEAD)
 RUN_START_BRANCH=$(git -C "$PROJECT_DIR" symbolic-ref --short -q HEAD 2>/dev/null || printf '%s' "$BRANCH")
@@ -653,7 +671,7 @@ if ! step_skip readthrough; then
     REVIEW_SCOPE="Read infobroker.md end to end (deep review)."
     warn "Read-through scope: deep review (whole spec)."
   else
-    SUBJECTS=$(git -C "$PROJECT_DIR" log --format=%s 2>/dev/null || true)
+    SUBJECTS=$(git -C "$PROJECT_DIR" log --format=%B 2>/dev/null || true)
     LAST_SHARD=$(last_review_shard "$SUBJECTS")
     REVIEW_SHARD=$(next_review_shard "$LAST_SHARD")
     REVIEW_SHARD_COUNT=$(review_shard_count)

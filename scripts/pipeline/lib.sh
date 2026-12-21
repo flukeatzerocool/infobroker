@@ -769,6 +769,33 @@ release_repo_lock() {
   fi
 }
 
+# preflight_divergence <project-dir> <branch> <force-push:true|false> — fetches
+# origin <branch> and compares HEAD..FETCH_HEAD without an @{u} path. Prints
+# fetch-failed and returns 0 on fetch failure, ok and returns 0 when up to
+# date, behind:<N> and returns 0 when behind with force-push true, or
+# behind:<N> and returns 1 when behind without force-push.
+preflight_divergence() {
+  local project_dir="$1" branch="$2" force_push="${3:-false}" behind
+  if ! git -C "$project_dir" config --get remote.origin.url >/dev/null 2>&1; then
+    printf 'ok\n'
+    return 0
+  fi
+  if ! git -C "$project_dir" fetch origin "$branch" >/dev/null 2>&1; then
+    printf 'fetch-failed\n'
+    return 0
+  fi
+  behind=$(git -C "$project_dir" rev-list --count "HEAD..FETCH_HEAD" 2>/dev/null || printf '0')
+  if [[ "$behind" == "0" ]]; then
+    printf 'ok\n'
+    return 0
+  fi
+  printf 'behind:%s\n' "$behind"
+  if [[ "$force_push" == "true" ]]; then
+    return 0
+  fi
+  return 1
+}
+
 # assert_head_unchanged <project-dir> <expected-head> <expected-branch> <phase>
 # compares the full HEAD SHA and symbolic branch name; mismatch dies naming
 # old/new and the phase. Non-committing concurrent edits remain unguarded.
@@ -946,11 +973,13 @@ review_shard_sections() {
   printf '%s\n' "${REVIEW_SHARD_SECTIONS[0]}"
 }
 
-# last_review_shard <newline-separated commit subjects> — the shard named by
-# the newest pipeline subject carrying a "(review SN/K)" marker, or empty when
-# none exists. Stops at the first match so the caller can pass git log output
-# newest-first. A "(deep review)" subject intentionally yields empty, which
-# restarts the rotation.
+# last_review_shard <git log --format=%B output> — the shard named by the
+# newest line-initial "Push pipeline <date> (review SN/K)" marker in a commit
+# subject or body, or empty when none exists. Stops at the first pipeline line
+# so the caller can pass git log output newest-first. A "(deep review)" line
+# (or an unmarked pipeline line) intentionally yields empty, which restarts the
+# rotation at S1. Full commit messages are required because split-series
+# bucket commits carry the marker in their shared body.
 last_review_shard() {
   local line input="${1:-}"
   while IFS= read -r line; do

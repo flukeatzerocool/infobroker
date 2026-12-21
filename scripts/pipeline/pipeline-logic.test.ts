@@ -1500,3 +1500,107 @@ describe("dry_run_tree_unchanged", () => {
     expect(runLibStatus('dry_run_tree_unchanged "$1" "$2"', [repo, status]).status).toBe(0);
   });
 });
+
+// ── split-commit review cursor and pre-flight divergence ─────────────────────
+describe("last_review_shard full commit messages", () => {
+  it("reads a marker from a split-series body line", () => {
+    const messages = `Docs: update for 2026-11-06
+
+Push pipeline 2026-11-06 (review S3/6)
+
+Changelog updated.
+
+feat: unrelated
+`;
+    expect(runLib('last_review_shard "$1"', [messages]).trim()).toBe("S3");
+  });
+
+  it("reads a subject-line marker", () => {
+    const messages = `Push pipeline 2026-11-06 (review S4/6)
+
+Changelog updated.
+
+Push pipeline 2026-11-05 (review S2/6)
+`;
+    expect(runLib('last_review_shard "$1"', [messages]).trim()).toBe("S4");
+  });
+
+  it("resets to S1 after a deep-review line", () => {
+    const messages = `Push pipeline 2026-11-06 (deep review)
+
+Push pipeline 2026-11-05 (review S5/6)
+`;
+    expect(runLib('last_review_shard "$1"', [messages]).trim()).toBe("");
+  });
+
+  it("finds the newest body marker across mixed conventional and pipeline history", () => {
+    const messages = `feat: unrelated
+
+Body text.
+
+Fix: update for 2026-11-06
+
+Push pipeline 2026-11-06 (review S2/6)
+
+Push pipeline 2026-11-05 (review S1/6)
+`;
+    expect(runLib('last_review_shard "$1"', [messages]).trim()).toBe("S2");
+  });
+});
+
+describe("preflight_divergence", () => {
+  function seedDivergence(): { local: string; other: string } {
+    const root = tempDir("pipe-diverge-");
+    const remote = join(root, "origin.git");
+    const seed = join(root, "seed");
+    execFileSync("git", ["init", "-q", "--bare", remote]);
+    execFileSync("git", ["init", "-q", "-b", "main", seed]);
+    writeFileSync(join(seed, "a.txt"), "base\n");
+    gitIn(seed, "add", "-A");
+    gitIn(seed, "commit", "-q", "-m", "seed");
+    gitIn(seed, "remote", "add", "origin", remote);
+    gitIn(seed, "push", "-q", "-u", "origin", "main");
+    const local = join(root, "local");
+    const other = join(root, "other");
+    execFileSync("git", ["clone", "-q", "-b", "main", remote, local]);
+    execFileSync("git", ["clone", "-q", "-b", "main", remote, other]);
+    return { local, other };
+  }
+
+  it("reports ok when up to date", () => {
+    const { local } = seedDivergence();
+    const res = runLibStatus('preflight_divergence "$1" "$2" "$3"', [local, "main", "false"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout.trim()).toBe("ok");
+  });
+
+  it("reports behind:<N> and fails without force-push", () => {
+    const { local, other } = seedDivergence();
+    writeFileSync(join(other, "b.txt"), "other\n");
+    gitIn(other, "add", "-A");
+    gitIn(other, "commit", "-q", "-m", "other");
+    gitIn(other, "push", "-q", "origin", "main");
+    const res = runLibStatus('preflight_divergence "$1" "$2" "$3"', [local, "main", "false"]);
+    expect(res.status).toBe(1);
+    expect(res.stdout.trim()).toBe("behind:1");
+  });
+
+  it("reports behind:<N> and succeeds with force-push", () => {
+    const { local, other } = seedDivergence();
+    writeFileSync(join(other, "b.txt"), "other\n");
+    gitIn(other, "add", "-A");
+    gitIn(other, "commit", "-q", "-m", "other");
+    gitIn(other, "push", "-q", "origin", "main");
+    const res = runLibStatus('preflight_divergence "$1" "$2" "$3"', [local, "main", "true"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout.trim()).toBe("behind:1");
+  });
+
+  it("reports fetch-failed and returns 0 when the fetch fails", () => {
+    const { local } = seedDivergence();
+    gitIn(local, "remote", "set-url", "origin", "/nonexistent/origin.git");
+    const res = runLibStatus('preflight_divergence "$1" "$2" "$3"', [local, "main", "false"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout.trim()).toBe("fetch-failed");
+  });
+});

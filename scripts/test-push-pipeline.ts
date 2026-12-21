@@ -458,6 +458,30 @@ withRepo("bounded-range", (repo) => {
   check("bounded range publishes nothing", hasRef(repo.origin, "refs/heads/main") === remoteBase && hasRef(repo.origin, `refs/tags/${TAG}`) === null);
 });
 
+// ── case 23: pre-flight divergence refuses when origin moved ahead ──────────
+withRepo("behind-origin", (repo) => {
+  const other = join(repo.root, "other");
+  execFileSync("git", ["clone", "-q", "-b", "main", repo.origin, other]);
+  git(other, ["config", "user.email", "other@example.invalid"]);
+  git(other, ["config", "user.name", "Other Clone"]);
+  write(other, "remote-ahead.txt", "remote ahead\n");
+  git(other, ["add", "-A"]);
+  git(other, ["commit", "-q", "-m", "remote ahead"]);
+  git(other, ["push", "-q", "origin", "main"]);
+  prepareChange(repo);
+  const base = git(repo.work, ["rev-parse", "HEAD"]);
+  const result = runPipeline(repo, ["--no-ai", "--yes", "--no-mirror"]);
+  check("a branch behind origin exits 1", result.status === 1, tail(result.output));
+  check("the refusal names the behind count", /behind origin by 1 commit/.test(result.output), tail(result.output));
+  check("the behind refusal creates no commit", git(repo.work, ["rev-parse", "HEAD"]) === base);
+
+  // Bring the local branch up to date and confirm the run now succeeds.
+  git(repo.work, ["fetch", "-q", "origin", "main"]);
+  git(repo.work, ["merge", "-q", "--ff-only", "FETCH_HEAD"]);
+  const second = runPipeline(repo, ["--no-ai", "--yes", "--no-mirror"], join(repo.root, "run-2"));
+  check("an up-to-date branch succeeds", second.status === 0, tail(second.output));
+});
+
 if (failures > 0) {
   console.error(`\ntest-push-pipeline: FAIL (${failures} case failure(s))`);
   process.exit(1);

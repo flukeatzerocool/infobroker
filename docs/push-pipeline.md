@@ -3,8 +3,10 @@
 The read-through reviews the change set since the last release tag plus every
 REQ that references a changed tool, file, flag, or provider, then one rotating
 spec shard as a drift pass. Six shards keyed to section anchors cover the whole
-file every six releases; the cursor is the newest `(review S3/6)` marker in a
-pipeline commit subject, and `(deep review)` resets it. `--deep-review` reads
+file every six releases; the cursor is the newest line-initial
+`Push pipeline <date> (review S3/6)` marker in a commit subject or body, and
+`(deep review)` resets it to S1. Split-series bucket commits carry the shared
+marker in their body, so the newest commit supplies the cursor. `--deep-review` reads
 the whole spec in one pass instead.
 
 The release change set is the diff from the last published release base through
@@ -183,6 +185,15 @@ created. A dry run captures the porcelain status before work, skips the
 redundant post-README validation block, and before exiting refuses with
 `Dry run modified the working tree; inspect git status.` if the status changed
 (otherwise it prints `working tree unchanged since run start.`).
+
+Before any commit or tag (after the clean-tree check and `--no-ai` version
+precheck, while the run lock is held), a non-dry, non-`--no-push` run fetches
+origin's branch and compares `HEAD..FETCH_HEAD` without relying on `@{u}`.
+When the local branch is behind origin without `--force-push`, the run exits 1
+before committing with
+`Local branch <branch> is behind origin by <N> commit(s); pull/rebase or pass --force-push.`
+With `--force-push` it warns and proceeds; a failed pre-flight fetch warns with
+`fetch-failed` and leaves the push-time checks authoritative.
 
 `npm run test-push-pipeline` exercises that control flow hermetically: a
 disposable repository, a bare remote, the real pipeline scripts, and a
