@@ -38,11 +38,14 @@ and the configuration schema (`config.schema.json`) — are generated
 deterministically before the read-through. Step 6 is
 deterministic (`scripts/scan-refs.ts`,
 `scripts/scan-git-refs.ts`); pass `--scan-ai` for the deep AI scan, which runs
-its two prompts concurrently in isolated sessions. Every failing gate enters a
+its two prompts concurrently in isolated sessions. Each AI step runs in its
+own fresh session via `pipeline_step_invocation` (unique title per invocation,
+never `--session` or `--fork`); a retry starts another fresh session, and no
+step shares a growing transcript. Every failing gate enters a
 bounded auto-repair loop (`PIPELINE_FIX_ATTEMPTS`, default 2) driven by
 `scripts/pipeline/prompts/fix-gate.md`; read-through high findings keep the
 dedicated `fix-high.md` repair plus a fresh re-review. The server-sync step is
-followed by an independent code review of its source diff in a forked session
+followed by an independent code review of its source diff in an isolated session
 (`sync-review.md`), recorded in `sync-review.json`: it is skipped when the run
 changed no source or config, and also skipped when the only source change is
 version literals in `src/index.ts` (`sync_review_required` diffs HEAD and uses

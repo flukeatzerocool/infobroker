@@ -1748,6 +1748,40 @@ describe("ai_diff_gate_action", () => {
   }
 });
 
+describe("pipeline_step_invocation", () => {
+  const env = { PIPELINE_SERVER_URL: "http://localhost:1" };
+
+  it("builds a fresh per-step invocation with title, agent, auto, and optional model", () => {
+    const out = runLib(
+      'pipeline_step_invocation "push-pipeline-run-scan-100" "build" "model-x"',
+      [],
+      env,
+    );
+    const words = out.trim().split("\n");
+    expect(words).toContain("--title");
+    expect(words).toContain("push-pipeline-run-scan-100");
+    expect(words).toContain("--agent");
+    expect(words).toContain("build");
+    expect(words).toContain("--auto");
+    expect(words).toContain("--model");
+    expect(words).toContain("model-x");
+    expect(out).not.toContain("--session");
+    expect(out).not.toContain("--fork");
+  });
+
+  it("omits --model when no model is supplied and omits --session", () => {
+    const out = runLib('pipeline_step_invocation "push-pipeline-run-sync-100" "build"', [], env);
+    expect(out).not.toContain("--model");
+    expect(out).not.toContain("--session");
+  });
+
+  it("produces different titles for different labels", () => {
+    const a = runLib('pipeline_step_invocation "push-pipeline-run-scan-100" "build"', [], env);
+    const b = runLib('pipeline_step_invocation "push-pipeline-run-sync-100" "build"', [], env);
+    expect(a).not.toBe(b);
+  });
+});
+
 describe("release_tag_message", () => {
   it("uses the CHANGELOG title when the version heading has one", () => {
     const dir = tempDir("pipe-tagmsg-");

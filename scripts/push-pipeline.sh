@@ -432,20 +432,14 @@ print_readiness_report() {
   echo ""
 }
 
-# run_forked_step <prompt.md> <out.txt> <title-suffix> [run_pipeline_step flags...]
-# One AI turn in its own session, so it neither collides with the main transcript
-# nor inherits the prior steps' context. Runs in a subshell: the caller sees only
-# the exit code, so anything the step must persist belongs in the run directory.
+# run_forked_step <prompt.md> <out.txt> [run_pipeline_step flags...]
+# Delegate to run_pipeline_step, which now runs every AI step in its own fresh
+# session (no shared transcript), with one retry in another fresh session.
 run_forked_step() {
-  local prompt_file="$1" out_file="$2" suffix="$3"
-  shift 3
-  (
-    unset PIPELINE_SESSION_ID
-    PIPELINE_SESSION_TITLE="${PIPELINE_SESSION_TITLE:-push-pipeline}-$suffix"
-    ensure_session
-    run_pipeline_step "$prompt_file" "$out_file" "$@" --retry
-    exit "$OPC_RC"
-  )
+  local prompt_file="$1" out_file="$2"
+  shift 2
+  run_pipeline_step "$prompt_file" "$out_file" "$@" --retry
+  return "$OPC_RC"
 }
 
 # ── clean working tree ──────────────────────────────────────────────────────
@@ -548,19 +542,18 @@ fi
 echo ""
 
 # ── start persistent backend ────────────────────────────────────────────────
-# All AI steps run against one `opencode serve` instance in a shared session.
-# The backend starts before step 1 because the spec-audit gate has a repair
-# path: if the first `npm run check` fails, repair_loop drives an AI turn, and
-# run_pipeline_step needs PIPELINE_SERVER_URL/PIPELINE_SESSION_ID bound.
-# A dry run and a deterministic release (--no-ai) perform no AI steps, so
-# neither starts a backend — which is also why --no-ai needs no opencode.
+# All AI steps run against one `opencode serve` instance, each in its own fresh
+# per-step session. The backend starts before step 1 because the spec-audit
+# gate has a repair path: if the static preflight fails, repair_loop drives an
+# AI turn and run_pipeline_step needs PIPELINE_SERVER_URL bound. A dry run and a
+# deterministic release (--no-ai) perform no AI steps, so neither starts a
+# backend — which is also why --no-ai needs no opencode.
 if $DRY_RUN || $NO_AI; then
   info "Skipping the opencode backend and all AI steps."
   echo ""
 else
   ensure_server
-  ensure_session
-  info "Driving AI steps through shared session '${PIPELINE_SESSION_ID}'"
+  info "Driving AI steps against the local opencode server in per-step sessions."
   echo ""
 fi
 
@@ -810,7 +803,7 @@ else
 
   # Independent code review of the sync diff. The sync agent reviews its own
   # work in-loop (sync.md step 7), but a self-report is not evidence: this pass
-  # runs in a forked session, writes an artifact, and gates the run. Skipped
+  # runs in an isolated session, writes an artifact, and gates the run. Skipped
   # when the run changed no source or configuration — the common docs-only case.
   SYNC_SRC_STATUS="$(git -C "$PROJECT_DIR" status --porcelain --untracked-files=all -- src config.json)"
   if [[ "$(sync_review_required "$PROJECT_DIR")" == "true" ]]; then
@@ -824,7 +817,7 @@ else
       # counts (the read-through reuses its summary across a reconcile turn).
       rm -f "$SYNC_REVIEW_JSON"
       warn "Independent code review of the sync diff (attempt $((SYNC_REV_ATTEMPT + 1)))..."
-      if ! run_forked_step "$SYNC_REV_PROMPT" "$OUT_SYNC_REVIEW" "sync-review" --model "$PIPELINE_MODEL"; then
+      if ! run_forked_step "$SYNC_REV_PROMPT" "$OUT_SYNC_REVIEW" --model "$PIPELINE_MODEL"; then
         die "Code review FAILED. Check $OUT_SYNC_REVIEW."
       fi
 
@@ -1040,10 +1033,10 @@ echo ""
 # ── scan helpers ─────────────────────────────────────────────────────────────
 # run_scan_deterministic lives in lib.sh and fails closed on scanner crashes or
 # malformed summaries.
-# run_scan_ai_one <prompt.md> <out.txt> <title-suffix> — one AI scan in its own
-# forked session, under the review-tier agent and model.
+# run_scan_ai_one <prompt.md> <out.txt> — one AI scan in its own fresh session,
+# under the review-tier agent and model.
 run_scan_ai_one() {
-  run_forked_step "$1" "$2" "$3" --agent "$PIPELINE_LIGHT_AGENT" --model "$PIPELINE_LIGHT_MODEL"
+  run_forked_step "$1" "$2" --agent "$PIPELINE_LIGHT_AGENT" --model "$PIPELINE_LIGHT_MODEL"
 }
 
 # ── step 6: scan ─────────────────────────────────────────────────────────────
@@ -1077,14 +1070,14 @@ else
     warn "Ignoring --scan-ai under --no-ai (deterministic scan only)."
   fi
   if $SCAN_AI && ! $DRY_RUN && ! $NO_AI; then
-    warn "AI scan enabled (--scan-ai) — running scan and scan-git concurrently in forked sessions..."
+    warn "AI scan enabled (--scan-ai) — running scan and scan-git concurrently in isolated sessions..."
     sed -e "s|<SCAN_DIRS>|$SCAN_DIRS|g" -e "s|<LABEL>|INFOBROKER|g" -e "s|<SUMMARY_JSON>|$PIPELINE_RUN_DIR/scan-project.json|g" \
       "$PROMPT_DIR/scan.md" > "$PIPELINE_RUN_DIR/scan.prompt.md"
     sed -e "s|<LABEL>|INFOBROKER|g" -e "s|<GIT_SUMMARY_JSON>|$PIPELINE_RUN_DIR/scan-git.json|g" \
       "$PROMPT_DIR/scan-git.md" > "$PIPELINE_RUN_DIR/scan-git.prompt.md"
-    run_scan_ai_one "$PIPELINE_RUN_DIR/scan.prompt.md" "$OUT_SCAN" "scan" &
+    run_scan_ai_one "$PIPELINE_RUN_DIR/scan.prompt.md" "$OUT_SCAN" &
     SCAN_PID=$!
-    run_scan_ai_one "$PIPELINE_RUN_DIR/scan-git.prompt.md" "$OUT_SCAN_GIT" "scan-git" &
+    run_scan_ai_one "$PIPELINE_RUN_DIR/scan-git.prompt.md" "$OUT_SCAN_GIT" &
     SCAN_GIT_PID=$!
     wait "$SCAN_PID" || die "AI scan FAILED. Check $OUT_SCAN."
     wait "$SCAN_GIT_PID" || die "AI scan-git FAILED. Check $OUT_SCAN_GIT."

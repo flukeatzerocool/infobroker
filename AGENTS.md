@@ -102,7 +102,10 @@ commands stay the same. These mappings are the standing agreement.
   one-shot AI run shows the diff summary and asks before committing an
   AI-modified tree; an unattended one-shot AI run needs `--accept-ai-diff`
   when AI steps changed files. A `--no-ai` prepared release needs no extra
-  flag.
+  flag. Each AI step runs in an isolated fresh session. Before an agent
+  invokes `scripts/push-pipeline.sh` from its shell, load
+  `programming-orchestrator` or call `skill_route_waive`, because skill-route
+  treats the script as mutating.
 - **"plan" / "build"** — start with `npm run status` and `npm run check` and
   report the baseline before planning or editing. A red baseline is fixed
   first, as its own commit, never folded into the feature work.

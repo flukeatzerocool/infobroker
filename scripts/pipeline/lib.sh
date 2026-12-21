@@ -393,10 +393,10 @@ should_skip_step() {
   ! step_should_run "$order" "$step" "$start" "$end"
 }
 
-# ── opencode session helpers ─────────────────────────────────────────────────
-# opencode runs connect to one persistent `opencode serve` instance and
-# driven through a single continued session, so spec/code context is loaded
-# once and reused across steps (instead of cold-starting each step).
+# ── opencode server helpers ──────────────────────────────────────────────────
+# opencode runs connect to one persistent `opencode serve` instance, but each
+# AI step runs in its own fresh session (no shared transcript), receiving only
+# its prompt and artifact paths.
 
 # find_free_port — ask the OS for an unused TCP port (node is a pre-flight
 # requirement). A fixed PIPELINE_PORT is honoured when set; otherwise a failed
@@ -442,42 +442,15 @@ ensure_server() {
   info "opencode serve ready at ${PIPELINE_SERVER_URL}"
 }
 
-# Resolve the shared session id. Uses a stable identifier so all steps in one
-# run share a single conversation.
-#
-# opencode distinguishes two operations: `--title` CREATES a session (the id
-# is only known afterward), while `--session <id>` CONTINUES an existing
-# session by its `ses_...` id. There is no flag that creates a session and
-# names its id in advance, so the first step must (a) create the session via
-# `--title`, (b) capture the resulting `sessionID` from the JSON event stream,
-# and then (c) later steps continue it via `--session <id>`.
-#
-# PIPELINE_SESSION_ID starts as a title; ensure_session promotes it to a real
-# id (or leaves it alone if a caller/the resume path already supplied one).
-ensure_session() {
-  local title="${PIPELINE_SESSION_TITLE:-push-pipeline}"
-  PIPELINE_SESSION_TITLE="$title"
-
-  # Already resolved (resume / caller-provided): leave as-is.
-  if [[ "${PIPELINE_SESSION_ID:-}" == ses_* ]]; then
-    return 0
-  fi
-
-  # Bootstrap: create the session and capture its id via a minimal probe turn.
-  local server="${PIPELINE_SERVER_URL:-http://localhost:${PIPELINE_PORT:-4096}}"
-  local probe
-  probe=$(
-    opencode run --server "$server" --title "$title" --agent build --auto --format json \
-      "Session bootstrap only — reply with the single word: ack" \
-      2>>"$PIPELINE_LOG_FILE" \
-    | grep -oE '"sessionID":"ses_[^"]+"' | head -1 \
-    | sed -E 's/.*"sessionID":"(ses_[^"]+)"/\1/'
-  )
-  if [[ -n "$probe" ]]; then
-    PIPELINE_SESSION_ID="$probe"
-    info "Shared session resolved: $PIPELINE_SESSION_ID"
-  else
-    die "Failed to resolve shared session id for title '$title' (opencode serve may be down)"
+# pipeline_step_invocation <title> <agent> [model] — print the opencode
+# invocation words for one isolated step: a fresh session (`--title`), never
+# `--session` and never `--fork`.
+pipeline_step_invocation() {
+  local title="$1" agent="$2" model="${3:-}"
+  printf '%s\n' opencode run --server "${PIPELINE_SERVER_URL:-http://localhost:${PIPELINE_PORT:-4096}}" \
+    --title "$title" --agent "$agent" --auto
+  if [[ -n "$model" ]]; then
+    printf '%s\n' --model "$model"
   fi
 }
 
@@ -560,8 +533,9 @@ run_gate() {
 }
 
 # run_pipeline_step <prompt-file> <out-file> [--model <m>] [--agent <a>] [--retry]
-# Runs one step in the shared session. On retry, forks a fresh session.
-# Records the step's wall time (key = prompt basename without .prompt.md/.md).
+# Runs one step in its own fresh session (unique title per invocation). On
+# retry reruns in another fresh session (no --fork). Records the step's wall
+# time (key = prompt basename without .prompt.md/.md).
 run_pipeline_step() {
   local prompt_file="$1" out_file="$2"
   local model="${PIPELINE_MODEL:-}" agent="${PIPELINE_AGENT:-build}" retry=false
@@ -579,19 +553,20 @@ run_pipeline_step() {
   prompt=$(<"$prompt_file")
 
   # Fail loudly instead of tripping `set -u` on an unbound variable: a caller
-  # that reaches this point before ensure_server/ensure_session has a bug.
-  if [[ -z "${PIPELINE_SERVER_URL:-}" || -z "${PIPELINE_SESSION_ID:-}" ]]; then
-    die "run_pipeline_step: pipeline backend not initialized (call ensure_server and ensure_session first)."
+  # that reaches this point before ensure_server has a bug.
+  if [[ -z "${PIPELINE_SERVER_URL:-}" ]]; then
+    die "run_pipeline_step: pipeline backend not initialized (call ensure_server first)."
   fi
 
-  local timeout_cmd=(opencode)
+  local timeout_cmd=()
   if [[ "${OPC_TIMEOUT:-1800}" -gt 0 ]] && command -v timeout >/dev/null 2>&1; then
-    timeout_cmd=(timeout "${OPC_TIMEOUT:-1800}" opencode)
+    timeout_cmd=(timeout "${OPC_TIMEOUT:-1800}")
   fi
 
+  local label="${prompt_file##*/}"; label="${label%.prompt.md}"; label="${label%.md}"
+  local title="push-pipeline-${RUN_TITLE_TAG:-run}-${label}-$(date +%s)"
   local args=()
-  args+=(run --server "$PIPELINE_SERVER_URL" --session "$PIPELINE_SESSION_ID" --agent "$agent" --auto)
-  [[ -n "$model" ]] && args+=(--model "$model")
+  mapfile -t args < <(pipeline_step_invocation "$title" "$agent" "$model")
 
   local start end
   start=$(date +%s)
@@ -605,10 +580,10 @@ run_pipeline_step() {
   [[ -n "$saved" ]] && eval "$saved"
 
   if [[ $OPC_RC -ne 0 ]] && $retry; then
-    warn "Session step '${prompt_file}' failed (exit ${OPC_RC}) — retrying once in a forked session..."
-    # Fork: use a fresh continuation to avoid a poisoned conversation state.
-    local retry_args=(run --server "$PIPELINE_SERVER_URL" --session "$PIPELINE_SESSION_ID" --fork --agent "$agent" --auto)
-    [[ -n "$model" ]] && retry_args+=(--model "$model")
+    warn "Session step '${prompt_file}' failed (exit ${OPC_RC}) — retrying once in a fresh session..."
+    local retry_title="push-pipeline-${RUN_TITLE_TAG:-run}-${label}-$(date +%s)"
+    local retry_args=()
+    mapfile -t retry_args < <(pipeline_step_invocation "$retry_title" "$agent" "$model")
     saved=$(trap -p ERR 2>/dev/null || true)
     trap - ERR
     set +e
@@ -620,7 +595,6 @@ run_pipeline_step() {
   fi
 
   end=$(date +%s)
-  local label="${prompt_file##*/}"; label="${label%.prompt.md}"; label="${label%.md}"
   record_timing "${PIPELINE_RUN_DIR:-/tmp}/timings" "$label" "$((end - start))"
 }
 
