@@ -74,6 +74,13 @@ describe("security model (REQ-096)", () => {
     ]);
   });
 
+  it("accepts en-dash and hyphen heading separators", () => {
+    const enDash = mutateLine(LIVE, /^\*\*REQ-096 —/, (line) => line.replace(" — ", " – "));
+    expect(securityReqsFromBody(enDash)).toContain("REQ-096");
+    const hyphen = mutateLine(LIVE, /^\*\*REQ-097 —/, (line) => line.replace(" — ", " - "));
+    expect(securityReqsFromBody(hyphen)).toContain("REQ-097");
+  });
+
   it("reads gates from the §9.5 manifest", () => {
     const manifest = readManifest(LIVE);
     expect(manifest.find((row) => row.req === "REQ-101")?.gates).toEqual(["G3"]);

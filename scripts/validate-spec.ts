@@ -18,6 +18,7 @@ import { writeProviderMap, readConfig as readMapConfig, PROVIDER_EXCLUSIONS } fr
 import { writeProviderPrivacy, readPrivacyConfig } from "./lib/provider-privacy.js";
 import { GATES } from "./lib/gate-manifest.js";
 import { checkSecurityModel } from "./lib/security-model.js";
+import { auditGroupNotes, auditReqAuthoring } from "./lib/spec-authoring-audit.js";
 import { reconcile } from "./lib/tool-defaults.js";
 import { readToolRegistrationSource } from "./lib/tool-source.js";
 import { handleHelp, parseFlag, rejectUnknown } from "./lib/args.js";
@@ -327,6 +328,18 @@ for (let i = 0; i < reqBodies.length; i++) {
   if (!/_Check:/i.test(bodyText) && !/\*Check:/i.test(bodyText)) {
     error(`${reqTag}: REQ body missing _Check: gate citation`);
   }
+}
+
+// --- Narrow recurring spec-authoring defects (Dec 17 / Dec 20 read-throughs) ---
+// These rules cover only defects observed in read-throughs. Each has zero
+// findings on the live spec, so it is wired as a blocking error.
+for (const req of reqBodies) {
+  for (const finding of auditReqAuthoring(req.id, req.body)) {
+    error(finding.message);
+  }
+}
+for (const finding of auditGroupNotes(specText)) {
+  error(finding.message);
 }
 
 // --- Clause-coverage gate (normative multi-branch definitions) ---

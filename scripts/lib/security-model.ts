@@ -71,7 +71,7 @@ export function securityReqsFromBody(specText: string): string[] {
   const body = sectionBody(specText, /^### 4\.11\b.*$/m, true);
   if (body === null) return [];
   const ids: string[] = [];
-  for (const match of body.matchAll(/^\*\*(REQ-\d{3}[a-z]?) —/gm)) {
+  for (const match of body.matchAll(/^\*\*(REQ-\d{3}[a-z]?)\s*[—–-]/gm)) {
     const id = match[1];
     if (id && !ids.includes(id)) ids.push(id);
   }
