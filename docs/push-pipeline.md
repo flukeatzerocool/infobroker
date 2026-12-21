@@ -57,7 +57,9 @@ Both paths print a readiness report and ask for push approval —
 `--yes` pre-approves, `--no-push` commits locally and exits 0, and a
 non-interactive run without `--yes` exits 1 rather than publishing. Per-step
 wall times are recorded under the run directory (`timings/`, one file per step,
-so concurrent scans cannot clobber each other) and printed at the end; the
+so concurrent scans cannot clobber each other) and printed at the end; every
+gate attempt, including the final gate and each repair-loop attempt, is
+recorded as a `gate-*` entry (repeated attempts get a `#N` suffix); the
 fixture-refresh cadence report is surfaced in the final summary. `--from=<step>`
 / `--to=<step>` run a bounded range for testing and are validated against the
 step list (an unknown step is rejected before any work runs); a step range

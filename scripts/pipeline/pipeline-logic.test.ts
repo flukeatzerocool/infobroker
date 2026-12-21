@@ -1646,3 +1646,31 @@ describe("static preflight and prompt alignment", () => {
     expect(text).toContain("pipeline re-runs the failed");
   });
 });
+
+describe("repair_loop gate timing", () => {
+  it("records the timing file for a passing gate", () => {
+    const dir = tempDir("pipe-timing-pass-");
+    const res = runLibStatus(
+      'declare -A REPAIR_ATTEMPTS; PROJECT_DIR="$1"; PIPELINE_RUN_DIR="$2"; NO_AI=true; DRY_RUN=false; repair_loop probe true /dev/null 2 "$2/log" "$2/out"',
+      [ROOT, dir],
+      { INFOBROKER_PIPELINE_STUB: "", INFOBROKER_PIPELINE_TEST_ROOT: "" },
+    );
+    expect(res.status, `${res.stdout}${res.stderr}`).toBe(0);
+    const timing = join(dir, "timings", "gate-probe");
+    expect(existsSync(timing)).toBe(true);
+    expect(Number.isFinite(Number(readFileSync(timing, "utf8").trim()))).toBe(true);
+  });
+
+  it("records the timing file when a gate fails under --no-ai", () => {
+    const dir = tempDir("pipe-timing-fail-");
+    const res = runLibStatus(
+      'declare -A REPAIR_ATTEMPTS; PROJECT_DIR="$1"; PIPELINE_RUN_DIR="$2"; NO_AI=true; DRY_RUN=false; repair_loop probe false /dev/null 2 "$2/log" "$2/out"',
+      [ROOT, dir],
+      { INFOBROKER_PIPELINE_STUB: "", INFOBROKER_PIPELINE_TEST_ROOT: "" },
+    );
+    expect(res.status).not.toBe(0);
+    const timing = join(dir, "timings", "gate-probe");
+    expect(existsSync(timing)).toBe(true);
+    expect(Number.isFinite(Number(readFileSync(timing, "utf8").trim()))).toBe(true);
+  });
+});

@@ -497,8 +497,9 @@ record_timing() {
   printf '%s\n' "$secs" > "$dir/$candidate" 2>/dev/null || true
 }
 # print_timings <dir> — emit "<label>: <secs>" (sorted) and a total. The total
-# is the sum of recorded steps, not wall time: concurrent lanes double-count and
-# gate/commit/push time is recorded separately as gate-*/phase keys.
+# is the sum of recorded steps, not wall time: concurrent lanes double-count.
+# Every gate attempt, including the final gate and each repair_loop attempt, is
+# recorded as gate-*/gate-*#N; commit and push time use phase-* keys.
 print_timings() {
   local dir="$1"
   [[ -d "$dir" ]] || return 0
@@ -1085,7 +1086,8 @@ repair_loop() {
     return 0
   fi
   while :; do
-    local saved
+    local saved start end
+    start=$(date +%s)
     saved=$(trap -p ERR 2>/dev/null || true)
     trap - ERR
     set +e
@@ -1093,6 +1095,9 @@ repair_loop() {
     rc=$?
     set -e
     [[ -n "$saved" ]] && eval "$saved"
+    end=$(date +%s)
+    record_timing "${PIPELINE_RUN_DIR:-/tmp}/timings" \
+      "gate-$(printf '%s' "$label" | tr ' /' '--')" "$((end - start))"
     decision=$(classify_gate_failure "$rc" "$attempt" "$max")
     # A mode without a backend fails closed on the first failure instead of
     # looping into "backend not initialized".
