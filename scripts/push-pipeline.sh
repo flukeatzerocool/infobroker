@@ -18,7 +18,8 @@
 #                              [--deep-review] [--resume] [--run-id=<id>]
 #                              [--from=<step>] [--to=<step>]
 #                              [--scan-ai] [--force-push] [--no-mirror]
-#                              [--allow-secrets] [--commit] [--help]
+#                              [--allow-secrets] [--commit] [--accept-ai-diff]
+#                              [--help]
 #   --dry-run        Non-mutating: spec audit + deterministic scans only; no AI
 #                    steps, no commit, no run-log pruning. The working tree
 #                    stays clean; run logs still land under TMPDIR.
@@ -47,6 +48,7 @@
 #   --force-push     Force push with lease (otherwise refuse if diverged).
 #   --no-mirror      Publish to origin only; skip the GitHub mirror and its CI.
 #   --allow-secrets  Warn but do not block when staged content matches secret patterns.
+#   --accept-ai-diff Accept an AI-modified tree without the interactive diff review.
 #   --help (-h)      Show this message.
 #
 # Model tiering: review-only steps (read-through, changelog, scan, README) run
@@ -76,7 +78,7 @@ Usage: ./scripts/push-pipeline.sh [--dry-run] [--yes] [--no-push] [--no-commit]
                                   [--split-commits] [--no-ai]
                                   [--deep-review] [--scan-ai]
                                   [--force-push] [--no-mirror] [--allow-secrets]
-                                  [--commit] [--help]
+                                  [--commit] [--accept-ai-diff] [--help]
 
   --dry-run        Non-mutating: spec audit + deterministic scans only; no AI
                    steps, no commit, no run-log pruning. Working tree stays
@@ -102,6 +104,7 @@ Usage: ./scripts/push-pipeline.sh [--dry-run] [--yes] [--no-push] [--no-commit]
   --force-push     Force-push with lease if diverged.
   --no-mirror      Publish to origin only; skip the GitHub mirror (and its CI publish).
   --allow-secrets  Warn only on secret patterns.
+  --accept-ai-diff Accept an AI-modified tree without the interactive diff review.
   --help (-h)      Show this message.
 EOF
 }
@@ -110,6 +113,7 @@ EOF
 DRY_RUN=false; FORCE=false; RESUME=false
 FORCE_PUSH=false; ALLOW_SECRETS=false
 NO_PUSH=false; SCAN_AI=false; NO_COMMIT=false; NO_MIRROR=false; COMMIT=false; NO_AI=false
+ACCEPT_AI_DIFF=false
 SPLIT_COMMITS=false
 DEEP_REVIEW=false; REVIEW_SCOPE=""; REVIEW_SHARD=""; REVIEW_SHARD_COUNT=0
 START_STEP=""; END_STEP=""; RUN_ID=""
@@ -128,6 +132,7 @@ for arg in "$@"; do
     --no-commit) NO_COMMIT=true ;;
     --split-commits) SPLIT_COMMITS=true ;;
     --no-ai) NO_AI=true ;;
+    --accept-ai-diff) ACCEPT_AI_DIFF=true ;;
     --deep-review) DEEP_REVIEW=true ;;
     --commit) COMMIT=true ;;
     --from=*) START_STEP="${arg#--from=}" ;;
@@ -1175,6 +1180,35 @@ repair_loop "Final gate" "npm run check" "$PROMPT_DIR/fix-gate.md" \
   "$PIPELINE_FIX_ATTEMPTS" "$PIPELINE_RUN_DIR/final-gate.txt" "$PIPELINE_RUN_DIR/final-gate-fix.txt" \
   || die "Final gate FAILED after ${PIPELINE_FIX_ATTEMPTS} repair attempt(s) (see $PIPELINE_RUN_DIR/final-gate.txt)."
 info "Final gate: PASSED"
+echo ""
+
+# ── AI-diff acceptance gate ─────────────────────────────────────────────────
+# The final gate proved the tree is sound; this gate asks whether a human has
+# seen what the AI steps changed. --no-ai prepared trees and clean trees pass
+# unchanged. Interactive runs show the diff summary; unattended runs need
+# --accept-ai-diff when AI steps modified the tree.
+AI_TREE_DIRTY=false
+[[ -n "$(git -C "$PROJECT_DIR" status --porcelain 2>/dev/null || true)" ]] && AI_TREE_DIRTY=true
+AI_INTERACTIVE=false
+[[ -t 0 ]] && AI_INTERACTIVE=true
+AI_DIFF_ACTION=$(ai_diff_gate_action "$NO_AI" "$ACCEPT_AI_DIFF" "$AI_INTERACTIVE" "$AI_TREE_DIRTY")
+case "$AI_DIFF_ACTION" in
+  pass) ;;
+  prompt)
+    git -C "$PROJECT_DIR" status --short || true
+    git -C "$PROJECT_DIR" diff HEAD --stat || true
+    read -r -p "Commit AI-modified tree? (y/N) " AI_DIFF_CONFIRM
+    if [[ ! "$AI_DIFF_CONFIRM" =~ ^[Yy]$ ]]; then
+      warn "AI-modified tree declined — nothing was staged or committed."
+      exit 0
+    fi
+    ;;
+  require-flag)
+    git -C "$PROJECT_DIR" status --short || true
+    git -C "$PROJECT_DIR" diff HEAD --stat || true
+    die "AI-modified tree requires review: inspect git diff, then re-run with --accept-ai-diff (or use npm run prep and npm run release)."
+    ;;
+esac
 echo ""
 
 # ── stage ───────────────────────────────────────────────────────────────────

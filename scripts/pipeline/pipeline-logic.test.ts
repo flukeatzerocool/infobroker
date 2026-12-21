@@ -238,6 +238,7 @@ describe("CLI surface", () => {
     expect(res.stdout).toContain("--no-commit");
     expect(res.stdout).toContain("--commit");
     expect(res.stdout).toContain("--no-mirror");
+    expect(res.stdout).toContain("--accept-ai-diff");
     expect(res.stdout).not.toContain("--single-commit");
     expect(res.stdout).not.toContain("--parallel");
   });
@@ -1722,6 +1723,24 @@ describe("readme_content_changed", () => {
     );
     expect(runLibStatus('readme_content_changed "$1" "$2"', [repo, base]).status).toBe(0);
   });
+});
+
+describe("ai_diff_gate_action", () => {
+  const cases: Array<[string, string, string, string, string]> = [
+    ["true", "false", "false", "true", "pass"],
+    ["false", "false", "false", "false", "pass"],
+    ["false", "true", "false", "true", "pass"],
+    ["false", "true", "true", "true", "pass"],
+    ["false", "false", "true", "true", "prompt"],
+    ["false", "false", "false", "true", "require-flag"],
+  ];
+  for (const [noAi, accept, interactive, dirty, expected] of cases) {
+    it(`no_ai=${noAi} accept=${accept} interactive=${interactive} dirty=${dirty} → ${expected}`, () => {
+      expect(
+        runLib('ai_diff_gate_action "$1" "$2" "$3" "$4"', [noAi, accept, interactive, dirty]).trim(),
+      ).toBe(expected);
+    });
+  }
 });
 
 describe("deterministic generated references", () => {

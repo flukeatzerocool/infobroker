@@ -1078,6 +1078,27 @@ classify_gate_failure() {
   fi
 }
 
+# ai_diff_gate_action <no_ai> <accept> <interactive> <dirty> → pass | prompt | require-flag
+# Pure decision for the post-final-gate AI-diff acceptance gate. A deterministic
+# (--no-ai) release or a clean tree passes unchanged; otherwise the tree needs
+# explicit acceptance, either by interactive prompt or --accept-ai-diff.
+ai_diff_gate_action() {
+  local no_ai="$1" accept="$2" interactive="$3" dirty="$4"
+  if [[ "$no_ai" == "true" || "$dirty" != "true" ]]; then
+    printf 'pass\n'
+    return 0
+  fi
+  if [[ "$accept" == "true" ]]; then
+    printf 'pass\n'
+    return 0
+  fi
+  if [[ "$interactive" == "true" ]]; then
+    printf 'prompt\n'
+    return 0
+  fi
+  printf 'require-flag\n'
+}
+
 # repair_permitted <no_ai> <dry_run> → repair | no-ai | dry-run
 # A mode with no model backend cannot drive a repair turn, so it fails closed on
 # the first gate failure instead of looping into "backend not initialized".

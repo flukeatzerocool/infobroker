@@ -61,7 +61,13 @@ verified and the version stamps plus the new CHANGELOG entry are snapshotted,
 rewound to the pre-run version, and restored before the final release commit.
 Both paths print a readiness report and ask for push approval —
 `--yes` pre-approves, `--no-push` commits locally and exits 0, and a
-non-interactive run without `--yes` exits 1 rather than publishing. Per-step
+non-interactive run without `--yes` exits 1 rather than publishing. Before
+staging, a run that changed files through AI steps goes through the AI-diff
+acceptance gate (`ai_diff_gate_action`): an interactive terminal shows
+`git status --short` and `git diff HEAD --stat` and asks for confirmation
+(declining exits 0 without staging), while an unattended run requires
+`--accept-ai-diff` and fails with review instructions otherwise. `--no-ai`
+prepared releases and clean trees need no extra flag. Per-step
 wall times are recorded under the run directory (`timings/`, one file per step,
 so concurrent scans cannot clobber each other) and printed at the end; every
 gate attempt, including the final gate and each repair-loop attempt, is

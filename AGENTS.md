@@ -98,7 +98,11 @@ commands stay the same. These mappings are the standing agreement.
   (deterministic; no AI steps, no `opencode`). A bare "push" is explicit
   authorization to publish. If `prep` leaves no diff, skip straight to
   `release`. The pipeline commits once by default; `--split-commits` is the
-  exception for a change that needs a bisectable series.
+  exception for a change that needs a bisectable series. An interactive
+  one-shot AI run shows the diff summary and asks before committing an
+  AI-modified tree; an unattended one-shot AI run needs `--accept-ai-diff`
+  when AI steps changed files. A `--no-ai` prepared release needs no extra
+  flag.
 - **"plan" / "build"** — start with `npm run status` and `npm run check` and
   report the baseline before planning or editing. A red baseline is fixed
   first, as its own commit, never folded into the feature work.
