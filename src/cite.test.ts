@@ -52,6 +52,8 @@ vi.mock("./cooldown.js", () => ({
   markCircuitSuccess: vi.fn(),
   shouldCooldown: () => false,
   cooldownDurationMs: () => 0,
+  claimProbe: () => ({ allowed: true, leased: false }),
+  releaseProbe: vi.fn(),
 }));
 vi.mock("./rate-limiter.js", () => ({ throttle: vi.fn(async () => {}), withProviderSlot: async (_slug: string, fn: () => Promise<unknown>) => fn() }));
 vi.mock("./corroborate.js", () => ({

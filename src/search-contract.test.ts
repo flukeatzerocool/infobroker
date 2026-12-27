@@ -438,3 +438,35 @@ describe("half-open provider admits one probe (REQ-038a)", () => {
     }
   }, 30_000);
 });
+
+// @implements REQ-079 snippet-cap REQ-020h source-quality-retention REQ-021s-snippet-max-chars
+describe("snippet cap and compact retention boundary (REQ-079/REQ-020h)", () => {
+  const LONG = "coastal flood adaptation planning ".repeat(8);
+
+  test("normal and compact search responses cap snippets to output.snippet_max_chars", async () => {
+    const a = await stub({
+      mode: "ok",
+      urls: ["https://reuters.com/article"],
+      contents: [LONG],
+    });
+    const run = async (verbose: boolean) => {
+      const cfg = configWith([provider("stub_a", a.url)], {
+        output: { hedge_enabled: false, snippet_max_chars: 40, verbose },
+      });
+      return withServer({ env: cfg.env }, async (call) => {
+        const payload = await search(call, { query: "snippet cap probe" });
+        expect(payload.status).toBe("ok");
+        const row = payload.results[0] as { snippet?: string; source_quality?: string; source_type?: string } | undefined;
+        expect(row?.snippet?.length ?? 0).toBeLessThanOrEqual(40);
+        expect(row?.snippet?.endsWith("…")).toBe(true);
+        expect(row?.source_quality).toBe("trusted");
+        return row;
+      });
+    };
+    const normal = await run(true);
+    expect(normal?.source_type).toBeDefined();
+    const compact = await run(false);
+    expect(compact?.source_quality).toBe("trusted");
+    expect(compact?.source_type).toBeUndefined();
+  }, 30_000);
+});

@@ -26,7 +26,13 @@ vi.mock("./providers/index.js", () => ({
   },
 }));
 vi.mock("./rate-limiter.js", () => ({ throttle: async () => {}, withProviderSlot: async (_slug: string, fn: () => Promise<unknown>) => fn() }));
-vi.mock("./cooldown.js", () => ({ inCooldown: inCooldownMock, cooldownRemainingMs: () => 0 }));
+vi.mock("./cooldown.js", () => ({
+  inCooldown: inCooldownMock,
+  cooldownRemainingMs: () => 0,
+  markCircuitSuccess: vi.fn(),
+  claimProbe: () => ({ allowed: true, leased: false }),
+  releaseProbe: vi.fn(),
+}));
 vi.mock("./quota.js", () => ({
   checkQuota: checkQuotaMock,
   consumeQuota: () => ({ allowed: true, exhausted: false, warning: false, daily: { used: 0, remaining: 100 }, monthly: { used: 0, remaining: 100 } }),

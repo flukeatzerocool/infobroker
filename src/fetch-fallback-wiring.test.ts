@@ -32,6 +32,8 @@ vi.mock("./cooldown.js", () => ({
   inCooldown: (slug: string) => h.inCooldown(slug),
   markCircuitSuccess: vi.fn(),
   cooldownRemainingMs: () => 0,
+  claimProbe: () => ({ allowed: true, leased: false }),
+  releaseProbe: vi.fn(),
 }));
 vi.mock("./provider-resilience.js", () => ({ recordProviderFailure: vi.fn() }));
 vi.mock("./provider-history.js", () => ({ recordProviderSuccess: vi.fn(), recordProviderError: vi.fn() }));

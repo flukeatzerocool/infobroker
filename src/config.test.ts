@@ -951,6 +951,25 @@ describe("numeric config hardening (REQ-067, REQ-010)", () => {
     }
   });
 
+  it("validates snippet and fetch length configuration boundaries", () => {
+    for (const bad of [0, -1, 1.5, 100001, "40"]) {
+      expect(() => validateConfig(configWith("output.snippet_max_chars", bad)), `snippet_max_chars ${String(bad)}`).toThrow(
+        /snippet_max_chars/,
+      );
+    }
+    for (const good of [1, 40, 100000]) {
+      expect(() => validateConfig(configWith("output.snippet_max_chars", good))).not.toThrow();
+    }
+    for (const bad of [0, -5, 1.5, "x"]) {
+      expect(() => validateConfig(configWith("fetch.default_max_chars", bad)), `default_max_chars ${String(bad)}`).toThrow(
+        /default_max_chars/,
+      );
+    }
+    for (const good of [1, 20000]) {
+      expect(() => validateConfig(configWith("fetch.default_max_chars", good))).not.toThrow();
+    }
+  });
+
   it("rejects non-boolean retry_on_timeout values", () => {
     expect(() =>
       validateConfig(configWith("providers.duckduckgo.retry_on_timeout", "yes"))
