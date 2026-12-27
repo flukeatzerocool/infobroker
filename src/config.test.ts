@@ -940,6 +940,17 @@ describe("numeric config hardening (REQ-067, REQ-010)", () => {
     }
   });
 
+  it("validates corroboration.contradiction_min_weight as a finite number in 0..1", () => {
+    for (const bad of [-0.1, 1.1, "x"]) {
+      expect(() => validateConfig(configWith("corroboration.contradiction_min_weight", bad))).toThrow(
+        /contradiction_min_weight/,
+      );
+    }
+    for (const good of [0, 0.35, 1]) {
+      expect(() => validateConfig(configWith("corroboration.contradiction_min_weight", good))).not.toThrow();
+    }
+  });
+
   it("rejects non-boolean retry_on_timeout values", () => {
     expect(() =>
       validateConfig(configWith("providers.duckduckgo.retry_on_timeout", "yes"))

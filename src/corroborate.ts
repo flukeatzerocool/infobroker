@@ -425,6 +425,8 @@ export function reconcileClaims(
     // (same topic) yet contradictory. A contradicting label, or any two
     // clusters expressing conflicting propositions, makes the finding
     // contested with perspectives — never confirmed.
+    const clusterCredible = (cluster: Cluster): boolean =>
+      cluster.members.some((member) => credibleContradiction(member));
     const crossClusterConflict =
       clusters.length > 1 &&
       (clusters.some((cluster) =>
@@ -435,7 +437,8 @@ export function reconcileClaims(
             (b, j) =>
               j > i &&
               claimsConflict(a.representative, b.representative) &&
-              [...a.members, ...b.members].some((member) => credibleContradiction(member)),
+              clusterCredible(a) &&
+              clusterCredible(b),
           )
         ));
 

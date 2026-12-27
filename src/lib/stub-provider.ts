@@ -337,6 +337,8 @@ export interface HermeticConfigOptions {
   source_quality?: Record<string, unknown>;
   /** Overrides merged into the shipped `quality` block (e.g. the latency ceiling). */
   quality?: Record<string, unknown>;
+  /** Overrides merged into the shipped `corroboration` block (e.g. contradiction weight). */
+  corroboration?: Record<string, unknown>;
   /**
    * Shipped providers to re-enable after the isolation loop disables every
    * provider but `searxng`/`native_fetch` (e.g. a content renderer under test).
@@ -359,6 +361,7 @@ const HERMETIC_OPTION_KEYS: ReadonlySet<string> = new Set([
   "preservation",
   "source_quality",
   "quality",
+  "corroboration",
   "enable",
   "fileLogs",
   "rateLimits",
@@ -409,6 +412,7 @@ export function writeHermeticConfig(
     fetch?: Record<string, unknown>;
     preservation?: Record<string, unknown>;
     source_quality?: Record<string, unknown>;
+    corroboration?: Record<string, unknown>;
     dispatch: Record<string, string[]>;
     providers: Record<string, Record<string, unknown>>;
   };
@@ -461,6 +465,9 @@ export function writeHermeticConfig(
   }
   if (options.quality) {
     config.quality = { ...(config.quality ?? {}), ...options.quality };
+  }
+  if (options.corroboration) {
+    config.corroboration = { ...(config.corroboration ?? {}), ...options.corroboration };
   }
   for (const [slug, limit] of Object.entries(options.rateLimits ?? {})) {
     const entry = config.providers[slug];

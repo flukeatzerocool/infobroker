@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Contradictions now force `contested` only when the disagreeing side clears `corroboration.contradiction_min_weight`, and that weight is validated as a finite 0..1 number.
 - Aligned documentation and descriptors with shipped defaults: rerank is enabled by default, verification defaults to 3 iterations/15 HTTP calls, DuckDuckGo jitter is 1500 ms, the news chain starts with SearXNG, the source-quality example uses weight 0.35 and `.int`, and defaults-register scalar rows are now parity-checked against `config.json`.
 - Added an independent 12-case reranker holdout fixture and reporting block; the holdout confirms default-on (`search.rerank.enabled: true`) with lexical nDCG@10 0.4180 → 0.9047 (+0.4867) and precision@5 0.2000 → 0.6000 (+0.4000).
 - Add an Article / Editorial persona and harness scenario covering the article workflow and record two follow-up roadmap items (editorial corrections metadata and automated link-liveness).

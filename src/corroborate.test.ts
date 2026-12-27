@@ -734,6 +734,113 @@ describe("reconcileClaims", () => {
     expect(f.verdict_reason).toBe("sources split without a conflicting proposition");
   });
 
+  it("requires the contradicting side to clear the trust threshold (REQ-026f)", () => {
+    const makeFinding = (sources: CF["sources"]): Map<string, CF> => new Map([[
+      "coffee",
+      {
+        topic: "coffee",
+        claim: "coffee reduces the risk of heart disease",
+        confidence: 0.1,
+        verdict: "unverified",
+        verdict_reason: "pending reconciliation",
+        sources,
+      },
+    ]]);
+    const source = (url: string, snippet: string, support: CF["sources"][number]["support"]): CF["sources"][number] => ({
+      title: url,
+      url,
+      snippet,
+      claim: snippet,
+      support,
+    });
+    const authorities = { web_search: 0.7 };
+    const options = {
+      authority: { domainOverrides: { "reddit.com": 0.1, "reuters.com": 0.9, "bbc.com": 0.9 } },
+    };
+    const agreeing = [
+      source("https://reuters.com/a", "a large study finds coffee reduces the risk of heart disease", "entails"),
+      source("https://bbc.com/b", "research shows coffee reduces the risk of heart disease substantially", "entails"),
+    ];
+
+    const low = makeFinding([...agreeing, source("https://reddit.com/r/coffee", "coffee increases the risk of heart disease", "contradicts")]);
+    reconcileClaims(low, [], 0.3, authorities, false, undefined, 0.9, undefined, 0.5, options, 0.35);
+    const lowFinding = [...low.values()][0]!;
+    expect(lowFinding.verdict).toBe("confirmed");
+    expect(lowFinding.sources).toHaveLength(3);
+
+    const high = makeFinding([...agreeing, source("https://reddit.com/r/coffee", "coffee increases the risk of heart disease", "contradicts")]);
+    reconcileClaims(
+      high,
+      [],
+      0.3,
+      authorities,
+      false,
+      undefined,
+      0.9,
+      undefined,
+      0.5,
+      { authority: { domainOverrides: { "reddit.com": 0.9, "reuters.com": 0.9, "bbc.com": 0.9 } } },
+      0.35,
+    );
+    expect([...high.values()][0]?.verdict).toBe("contested");
+  });
+
+  it("treats opposing clusters consistently when neither side has an explicit label (REQ-026f)", () => {
+    const source = (url: string, snippet: string): CF["sources"][number] => ({
+      title: url,
+      url,
+      snippet,
+      claim: snippet,
+      support: "entails",
+    });
+    const build = (): Map<string, CF> => new Map([[
+      "coffee",
+      {
+        topic: "coffee",
+        claim: "coffee reduces the risk of heart disease",
+        confidence: 0.1,
+        verdict: "unverified",
+        verdict_reason: "pending reconciliation",
+        sources: [
+          source("https://reuters.com/a", "coffee reduces the risk of heart disease"),
+          source("https://bbc.com/b", "coffee reduces the risk of heart disease substantially"),
+          source("https://reddit.com/r/coffee", "coffee increases the risk of heart disease"),
+        ],
+      },
+    ]]);
+    const low = build();
+    reconcileClaims(
+      low,
+      [],
+      0.3,
+      { web_search: 0.7 },
+      false,
+      undefined,
+      0.9,
+      undefined,
+      0.5,
+      { authority: { domainOverrides: { "reddit.com": 0.1, "reuters.com": 0.9, "bbc.com": 0.9 } } },
+      0.35,
+    );
+    expect([...low.values()][0]?.verdict).toBe("confirmed");
+
+    const high = build();
+    reconcileClaims(
+      high,
+      [],
+      0.3,
+      { web_search: 0.7 },
+      false,
+      undefined,
+      0.9,
+      undefined,
+      0.5,
+      { authority: { domainOverrides: { "reddit.com": 0.9, "reuters.com": 0.9, "bbc.com": 0.9 } } },
+      0.35,
+    );
+    expect([...high.values()][0]?.verdict).toBe("contested");
+  });
+
   // @implements REQ-026 confirmed-threshold
   it("gates the confirmed verdict on the supplied threshold", () => {
     const pair = [

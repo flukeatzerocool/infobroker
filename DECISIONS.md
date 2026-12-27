@@ -2,6 +2,16 @@
 
 ## Active Decisions
 
+### D-224: Authority Threshold Applies to Each Conflicting Side (CR-1, CR-6; 2026-12-27)
+
+A contradiction now forces `contested` only when the disagreeing side has a
+source whose resolved authority clears `corroboration.contradiction_min_weight`
+(0.35); the agreeing cluster's credibility no longer supplies that check, and
+the explicit `support: "contradicts"` member itself must clear the threshold.
+Low-authority contradictions remain recorded in `sources` without vetoing a
+credible agreeing cluster. The configuration value is validated as an optional
+finite number in 0..1.
+
 ### D-223: Mechanical Docs/Defaults Drift Guards (CR-8, R-1; 2026-12-27)
 
 Documentation drift recurred across the spec, README, defaults register, and

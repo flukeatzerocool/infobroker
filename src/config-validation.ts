@@ -304,6 +304,12 @@ export function validateDispatchAppend(config: Config, errors: string[]): void {
 }
 
 export function validateCorroboration(config: Config, errors: string[]): void {
+  if (config.corroboration?.contradiction_min_weight !== undefined) {
+    const weight = config.corroboration.contradiction_min_weight;
+    if (!isFiniteNumber(weight) || weight < 0 || weight > 1) {
+      errors.push("corroboration.contradiction_min_weight must be a finite number between 0 and 1");
+    }
+  }
   if (config.corroboration?.authority_weights) {
     for (const [sourceType, weight] of Object.entries(config.corroboration.authority_weights)) {
       if (!isFiniteNumber(weight) || weight < 0) {
