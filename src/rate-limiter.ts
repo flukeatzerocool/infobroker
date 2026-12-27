@@ -78,21 +78,48 @@ export function throttle(slug: string): Promise<void> {
   return next;
 }
 
-export async function withProviderSlot<T>(slug: string, fn: () => Promise<T>): Promise<T> {
+function abortError(): Error {
+  const error = new Error("Operation aborted while waiting for a provider concurrency slot");
+  error.name = "AbortError";
+  return error;
+}
+
+export async function withProviderSlot<T>(
+  slug: string,
+  fn: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (signal?.aborted) throw abortError();
   const limit = limits.get(slug);
   const max = limit ? limit.maxConcurrency : 0;
   if (max <= 0) return fn();
   for (;;) {
+    if (signal?.aborted) throw abortError();
     if (acquireConcurrencySlot(slug, Date.now(), max)) break;
-    await sleep(SLOT_WAIT_MS);
+    await sleep(SLOT_WAIT_MS, signal);
   }
   try {
+    if (signal?.aborted) throw abortError();
     return await fn();
   } finally {
     releaseConcurrencySlot(slug, Date.now());
   }
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }

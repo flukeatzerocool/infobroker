@@ -144,3 +144,76 @@ describe("per-minute budgets and concurrency slots (REQ-030)", () => {
     await expect(run(1)).resolves.toBe("ok");
   });
 });
+
+describe("abortable concurrency slots (REQ-030)", () => {
+  const hold = async (slug: string): Promise<() => void> => {
+    let release!: () => void;
+    const held = withProviderSlot(slug, () => new Promise<void>((resolve) => {
+      release = resolve;
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // Keep a reference so the pending holder is awaited by the caller.
+    void held;
+    return release;
+  };
+
+  it("rejects an aborted waiter with AbortError and never invokes fn", async () => {
+    configureProviderRateLimit("slot-abort", { max_concurrency: 1 });
+    let release!: () => void;
+    const held = withProviderSlot("slot-abort", () => new Promise<void>((resolve) => {
+      release = resolve;
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const controller = new AbortController();
+    let called = false;
+    const waiter = withProviderSlot(
+      "slot-abort",
+      async () => {
+        called = true;
+        return "late";
+      },
+      controller.signal,
+    );
+    controller.abort();
+    await expect(waiter).rejects.toMatchObject({ name: "AbortError" });
+    expect(called).toBe(false);
+    release();
+    await held;
+    await expect(withProviderSlot("slot-abort", async () => "next")).resolves.toBe("next");
+    void hold;
+  });
+
+  it("a timed-out waiter does not dispatch after the slot frees", async () => {
+    configureProviderRateLimit("slot-timeout", { max_concurrency: 1 });
+    let release!: () => void;
+    const held = withProviderSlot("slot-timeout", () => new Promise<void>((resolve) => {
+      release = resolve;
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    let called = false;
+    const waiter = withProviderSlot(
+      "slot-timeout",
+      async () => {
+        called = true;
+      },
+      AbortSignal.timeout(25),
+    );
+    await expect(waiter).rejects.toMatchObject({ name: "AbortError" });
+    release();
+    await held;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(called).toBe(false);
+  });
+
+  it("releases the slot when a running call aborts", async () => {
+    configureProviderRateLimit("slot-running", { max_concurrency: 1 });
+    await expect(
+      withProviderSlot("slot-running", async () => {
+        const error = new Error("aborted");
+        error.name = "AbortError";
+        throw error;
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    await expect(withProviderSlot("slot-running", async () => "ok")).resolves.toBe("ok");
+  });
+});

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Provider concurrency slots now accept an abort signal and stop waiting or reject with a cancellation error when a hedge loses or a timeout fires; provider timeouts abort the in-flight request and any slot wait across search, fetch, citation, and verification paths.
 - `fetch_page` no longer advertises a fixed 50,000-character `max_length` default; omitting it follows `fetch.default_max_chars` (20,000 shipped), and array fetches now keep completed results, report top-level `errors` for fields that failed, and abort unfinished URLs at a shared 150 ms-guarded batch deadline.
 - Contradictions now force `contested` only when the disagreeing side clears `corroboration.contradiction_min_weight`, and that weight is validated as a finite 0..1 number.
 - Aligned documentation and descriptors with shipped defaults: rerank is enabled by default, verification defaults to 3 iterations/15 HTTP calls, DuckDuckGo jitter is 1500 ms, the news chain starts with SearXNG, the source-quality example uses weight 0.35 and `.int`, and defaults-register scalar rows are now parity-checked against `config.json`.

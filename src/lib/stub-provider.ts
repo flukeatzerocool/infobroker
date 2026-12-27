@@ -313,7 +313,7 @@ export interface HermeticProvider {
   /** Keep the provider declared but disabled. Defaults to true (enabled). */
   enabled?: boolean;
   /** Quota/throttle override for the provider. */
-  rateLimit?: { per_second?: number; per_day?: number; per_month?: number; jitter_ms?: number };
+  rateLimit?: { per_second?: number; per_minute?: number; per_day?: number; per_month?: number; jitter_ms?: number; max_concurrency?: number };
   /** Retries after a retryable failure (default 0). */
   retryCount?: number;
   /** Backoff between retries in milliseconds (default: provider default). */

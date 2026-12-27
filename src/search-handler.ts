@@ -862,6 +862,10 @@ export async function doWebSearch(
       recordTrailAttempt({ provider: slug, outcome: "cooldown" });
       return null;
     }
+    const attemptController = new AbortController();
+    const attemptSignal = signal
+      ? AbortSignal.any([signal, attemptController.signal])
+      : attemptController.signal;
     let start = 0;
     try {
       const quota = consumeQuota(slug, config.providers[slug]?.rate_limit);
@@ -904,14 +908,15 @@ export async function doWebSearch(
       const providerOpts: SearchOptions = {
         ...opts,
         max_results: requestLimit(maxResults),
-        signal,
+        signal: attemptSignal,
         constraints: compiled.constraints,
         task_type: taskType,
         onDiagnostics: (diagnostics) => {
           providerDiagnostics = diagnostics;
         },
       };
-      const doCall = async (): Promise<SearchResult[]> => withProviderSlot(slug, () => provider.search(providerQuery, providerOpts));
+      const doCall = async (): Promise<SearchResult[]> =>
+        withProviderSlot(slug, () => provider.search(providerQuery, providerOpts), attemptSignal);
 
       const timeoutMs = config.providers[slug]?.timeout;
       // REQ-030: every outbound request is throttled, retries included, and the
@@ -920,7 +925,7 @@ export async function doWebSearch(
         await throttle(slug);
         // REQ-031b: a provider cancelled while waiting in the throttle queue
         // must not dispatch — the wait can outlast the race.
-        signal?.throwIfAborted();
+        attemptSignal.throwIfAborted();
         // Re-check cooldown after a throttle wait; another process or request
         // may have benched the provider while this call was queued. The panic
         // probe is the one deliberate exception to an open circuit.
@@ -929,7 +934,10 @@ export async function doWebSearch(
         }
         start = Date.now();
         dispatchStart.set(slug, start);
-        return withTimeout(doCall(), timeoutMs, () => `Provider ${slug} timed out after ${timeoutMs}ms`);
+        return withTimeout(doCall(), timeoutMs, () => {
+          attemptController.abort();
+          return `Provider ${slug} timed out after ${timeoutMs}ms`;
+        });
       };
       // REQ-032: retry backoff and count are configurable per provider.
       // REQ-020g/REQ-073: keep the provider headroom until after collapse; the

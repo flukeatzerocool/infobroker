@@ -74,6 +74,50 @@ async function run(): Promise<{ payload: ToolPayload; elapsedMs: number }> {
   return { payload: parse(text), elapsedMs };
 }
 
+describe("hedge cancellation while waiting for a concurrency slot", () => {
+  test("a hedge loser waiting for a slot never reaches the provider after cancellation", async () => {
+    const slow = await startStubProvider({ mode: "ok", results: 1, delayMs: 180 });
+    cleanups.push(() => slow.close());
+    const fast = await startStubProvider({ mode: "ok", results: 1 });
+    cleanups.push(() => fast.close());
+    const cfg = writeHermeticConfig(slow.url, {
+      providers: [
+        provider("slow_p", slow.url, { rateLimit: { per_second: 100, max_concurrency: 1 } }),
+        provider("fast_f", fast.url, { rateLimit: { per_second: 100 } }),
+      ],
+      chains: { general_web: ["slow_p", "fast_f"] },
+      output: {
+        hedge_enabled: true,
+        hedge_min_delay_ms: 10,
+        hedge_max_delay_ms: 10,
+        hedge_grace_ms: 10,
+      },
+    });
+    await withServer({ env: cfg.env }, async (call) => {
+      // Startup health probes may already have touched the stub; measure the
+      // delta caused by the two searches below.
+      const baseline = slow.requests;
+      const holder = call("tools/call", {
+        name: "infobroker_search_web",
+        arguments: { query: "slot holder", provider: "slow_p", fresh: true },
+      });
+      for (let i = 0; i < 100 && slow.requests <= baseline; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      expect(slow.requests).toBeGreaterThanOrEqual(baseline + 1);
+      const message = await call("tools/call", {
+        name: "infobroker_search_web",
+        arguments: { query: "hedge loser", fresh: true },
+      });
+      const text = (message.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? "";
+      expect(parse(text).status).toBe("ok");
+      await holder;
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(slow.requests - baseline).toBe(1);
+    });
+  }, 30_000);
+});
+
 describe("quality latency ceiling (REQ-139)", () => {
   test("returns the partial fused answer when the ceiling cancels the rest", async () => {
     const { payload, elapsedMs } = await run();

@@ -961,6 +961,10 @@ async function runFetchAttempts(
       record?.(skipAttempt(slug, "quota_exhausted"));
       return null;
     }
+    const attemptController = new AbortController();
+    const attemptSignal = signal
+      ? AbortSignal.any([signal, attemptController.signal])
+      : attemptController.signal;
     let start = 0;
     try {
       const doCall = async (): Promise<string> =>
@@ -969,15 +973,15 @@ async function runFetchAttempts(
             // REQ-021a: follow redirects hop-by-hop, re-applying the SSRF guard.
             // REQ-021: the cancellation signal rides on every hop, so a losing
             // renderer stops at the next request instead of finishing its walk.
-            const boundFetch: FetchLike = (target, init) => fetch(target, { ...init, signal });
-            return fetchFollowRedirects(url, allowPrivate, boundFetch, config.output.max_redirect_hops, undefined, undefined, signal);
+            const boundFetch: FetchLike = (target, init) => fetch(target, { ...init, signal: attemptSignal });
+            return fetchFollowRedirects(url, allowPrivate, boundFetch, config.output.max_redirect_hops, undefined, undefined, attemptSignal);
           }
           const provider = resolveProvider(slug);
           if (!provider?.fetchPage) {
             throw new Error(`Provider ${slug} has no fetchPage function`);
           }
-          return await provider.fetchPage(url, signal);
-        });
+          return await provider.fetchPage(url, attemptSignal);
+        }, attemptSignal);
 
       const timeoutMs = config.providers[slug]?.timeout;
       // REQ-030: each attempt is throttled, and the wait stays outside the
@@ -986,9 +990,12 @@ async function runFetchAttempts(
         await throttle(slug);
         // REQ-021: a renderer cancelled while waiting for its throttle slot
         // never dispatches.
-        signal?.throwIfAborted();
+        attemptSignal.throwIfAborted();
         start = Date.now();
-        return withTimeout(doCall(), timeoutMs, () => `Provider ${slug} timed out after ${timeoutMs}ms`);
+        return withTimeout(doCall(), timeoutMs, () => {
+          attemptController.abort();
+          return `Provider ${slug} timed out after ${timeoutMs}ms`;
+        });
       };
       // REQ-032: retry backoff and count are configurable per provider; a
       // bounded single attempt bypasses retry for archive fallback.
@@ -998,7 +1005,7 @@ async function runFetchAttempts(
           : await retryWithBackoff(timedCall, config.providers[slug]);
       // REQ-021: a call that lost the race while its body was being read is
       // discarded without spending quota or recording a serving attempt.
-      if (signal?.aborted) {
+      if (attemptSignal.aborted) {
         record?.(skipAttempt(slug, "cancelled", "hedge_lost"));
         return null;
       }
@@ -1033,8 +1040,9 @@ async function runFetchAttempts(
       // as a generic provider failure.
       if (e instanceof SsrRefusalError) throw e;
       // REQ-021: a cancelled renderer is not a provider failure — no cooldown,
-      // no error record, no failure classification.
-      if (signal?.aborted || isCancellation(e)) {
+      // no error record, no failure classification. A timeout abort is ours,
+      // not a cancellation, so it still classifies as a provider failure.
+      if (signal?.aborted || (!attemptController.signal.aborted && isCancellation(e))) {
         record?.(skipAttempt(slug, "cancelled", "hedge_lost"));
         return null;
       }

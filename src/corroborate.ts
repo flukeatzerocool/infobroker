@@ -66,7 +66,7 @@ const DEFAULT_SECONDARY_CAP = 0.7;
 /** REQ-026e: default recall-source cap; `config.json` supplies the same value. */
 const DEFAULT_MAX_KB_RECALL_SOURCES = 3;
 
-type Searcher = (query: string, opts?: { max_results?: number }) => Promise<SearchResult[]>;
+type Searcher = (query: string, opts?: { max_results?: number; signal?: AbortSignal }) => Promise<SearchResult[]>;
 
 export const SEARCHERS: Record<string, Searcher> = {};
 for (const [slug, provider] of Object.entries(PROVIDERS)) {
@@ -92,9 +92,18 @@ function timedSearch(
   query: string,
   opts: { max_results?: number } | undefined,
   timeoutMs: number | undefined,
+  signal?: AbortSignal,
+  onTimeout?: () => void,
 ): () => Promise<SearchResult[]> {
   return () =>
-    withTimeout(searcher(query, opts), timeoutMs, () => `Provider timed out after ${timeoutMs}ms`);
+    withTimeout(
+      searcher(query, signal ? { ...opts, signal } : opts),
+      timeoutMs,
+      () => {
+        onTimeout?.();
+        return `Provider timed out after ${timeoutMs}ms`;
+      },
+    );
 }
 
 const STOPWORDS = new Set([
@@ -1145,7 +1154,13 @@ export async function corroborate(
                   // REQ-030: each attempt is throttled, retries included.
                   const attemptSearch = async () => {
                     await throttle(slug);
-                    return withProviderSlot(slug, () => timedSearch(searcher, passQuery, { max_results: firstPassMaxResults }, config.providers[slug]?.timeout)());
+                    const attemptController = new AbortController();
+                    const signal = attemptController.signal;
+                    return withProviderSlot(
+                      slug,
+                      () => timedSearch(searcher, passQuery, { max_results: firstPassMaxResults }, config.providers[slug]?.timeout, signal, () => attemptController.abort())(),
+                      signal,
+                    );
                   };
                   const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
                   const elapsed = Date.now() - attemptStarted;
@@ -1232,7 +1247,13 @@ export async function corroborate(
             // REQ-030: each attempt is throttled, retries included.
             const attemptSearch = async () => {
               await throttle(slug);
-              return withProviderSlot(slug, () => timedSearch(searcher, refinedQuery, { max_results: 3 }, config.providers[slug]?.timeout)());
+              const attemptController = new AbortController();
+              const signal = attemptController.signal;
+              return withProviderSlot(
+                slug,
+                () => timedSearch(searcher, refinedQuery, { max_results: 3 }, config.providers[slug]?.timeout, signal, () => attemptController.abort())(),
+                signal,
+              );
             };
             const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
             const elapsed = Date.now() - attemptStarted;

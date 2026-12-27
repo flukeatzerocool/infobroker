@@ -86,10 +86,19 @@ function timedSearch(
   query: string,
   options: SearchOptions,
   timeoutMs: number | undefined,
+  signal?: AbortSignal,
+  onTimeout?: () => void,
 ): () => Promise<SearchResult[]> {
   // REQ-032/CR-13: the shared helper clears the timer when the call wins.
   return () =>
-    withTimeout(searcher(query, options), timeoutMs, () => `Provider timed out after ${timeoutMs}ms`);
+    withTimeout(
+      searcher(query, signal ? { ...options, signal } : options),
+      timeoutMs,
+      () => {
+        onTimeout?.();
+        return `Provider timed out after ${timeoutMs}ms`;
+      },
+    );
 }
 
 function toYear(published?: string): string | undefined {
@@ -261,7 +270,13 @@ export async function searchCitations(
         // REQ-030: each attempt is throttled, retries included.
         const attemptSearch = async () => {
           await throttle(slug);
-          return withProviderSlot(slug, () => timedSearch(searcher, query, { max_results: limit }, providerConfig?.timeout)());
+          const attemptController = new AbortController();
+          const signal = attemptController.signal;
+          return withProviderSlot(
+            slug,
+            () => timedSearch(searcher, query, { max_results: limit }, providerConfig?.timeout, signal, () => attemptController.abort())(),
+            signal,
+          );
         };
         const results = await retryWithBackoff(attemptSearch, providerConfig);
         const elapsed = Date.now() - attemptStarted;
