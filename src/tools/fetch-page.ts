@@ -37,7 +37,10 @@ export function registerFetchPage(ctx: ToolContext): void {
       },
       outputSchema: envelopeOutputSchema,
     },
-    async (params: z.infer<typeof FETCH_PAGE_INPUT>) => {
+    async (
+      params: z.infer<typeof FETCH_PAGE_INPUT>,
+      context?: { signal: AbortSignal; deadlineMs: number },
+    ) => {
       const raw = Boolean(params.raw);
       const rawError = raw ? rawRequestError(params.url, params.crawl, params.extract) : undefined;
       if (rawError) {
@@ -54,7 +57,9 @@ export function registerFetchPage(ctx: ToolContext): void {
         params.detect_date as boolean | undefined,
         Boolean(params.crawl),
         Boolean(params.extract),
-        Boolean(params.fresh)
+        Boolean(params.fresh),
+        false,
+        context
       );
       if (!raw) return { content: [{ type: "text" as const, text: content }] };
       const envelope = parseEnvelopeObject(content);

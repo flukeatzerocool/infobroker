@@ -17,7 +17,6 @@ import { audit } from "./audit-log.js";
 import { recordProviderSuccess, recordProviderError } from "./provider-history.js";
 import { maybeTruncate } from "./truncate.js";
 import { capInputs, coerceStringArray, mergeItems } from "./batch.js";
-import { settleBatch } from "./batch-run.js";
 import { err, providerRemediation } from "./error-envelope.js";
 import { json, latency } from "./tool-responses.js";
 import { rankPassages, matchQuality } from "./rerank.js";
@@ -128,6 +127,11 @@ function fullContentEnvelope(input: {
   };
 }
 
+export interface FetchContext {
+  signal?: AbortSignal;
+  deadlineMs?: number;
+}
+
 export async function doFetchPage(
   url: string | string[],
   renderer?: string,
@@ -139,7 +143,8 @@ export async function doFetchPage(
   crawl = false,
   extract = false,
   fresh = false,
-  suppressAutoIndex = false
+  suppressAutoIndex = false,
+  context?: FetchContext
 ): Promise<string> {
   // REQ-021: accept a JSON-encoded array string as well as a real array. A
   // malformed URL batch is an input error, not a network-target refusal.
@@ -157,22 +162,49 @@ export async function doFetchPage(
     const urls = capInputs(url);
     const budget = config.output.request_budget_ms;
     const budgetMs = typeof budget === "number" && budget > 0 ? budget : 300_000;
+    // REQ-021: leave a 150 ms completion guard so the batch can finalize and
+    // report before the outer tool budget aborts it.
+    const innerBudgetMs =
+      context?.deadlineMs !== undefined
+        ? Math.max(1, context.deadlineMs - Date.now() - 150)
+        : budgetMs;
+    const batchController = new AbortController();
+    const batchSignal = context?.signal
+      ? AbortSignal.any([context.signal, batchController.signal])
+      : batchController.signal;
     const timeoutEnvelope = (u: string) =>
       `[ERROR] ${json(err("none", "internal_error", `Fetch for ${u} exceeded the shared request budget`, providerRemediation("Retry the URL individually or raise output.request_budget_ms")))}`;
+    const onThrow = (e: unknown) =>
+      `[ERROR] ${json(err("none", "internal_error", sanitizeErrorMessage(e instanceof Error ? e.message : String(e)), providerRemediation("Retry the URL individually to isolate the failure")))}`;
     // REQ-021: one failed or thrown URL is reported per input; it never
-    // discards the sibling results. A single shared deadline bounds the batch.
-    const settled = await raceWithDeadline(
-      settleBatch(
-        urls,
-        (u) => doFetchPage(u, renderer, maxLength, question, passageSize, maxPassages, detectDate, crawl, extract, fresh, suppressAutoIndex),
-        (_u, e) =>
-          `[ERROR] ${json(err("none", "internal_error", sanitizeErrorMessage(e instanceof Error ? e.message : String(e)), providerRemediation("Retry the URL individually to isolate the failure")))}`,
-      ),
-      budgetMs,
-    );
-    const envelopes = settled.settled ? settled.value : urls.map(timeoutEnvelope);
-    const merged = mergeItems(urls.map((u, i) => ({ query: u, envelope: envelopes[i] })));
-    if (merged.status === "ok" && merged.meta && Array.isArray(merged.meta.per_query)) {
+    // discards the sibling results. A single shared deadline bounds the batch:
+    // already-settled envelopes are kept and only unfinished slots receive the
+    // per-URL timeout envelope when the deadline fires.
+    const envelopes: Array<string | undefined> = new Array(urls.length);
+    const tasks = urls.map(async (u, index) => {
+      try {
+        envelopes[index] = await doFetchPage(
+          u,
+          renderer,
+          maxLength,
+          question,
+          passageSize,
+          maxPassages,
+          detectDate,
+          crawl,
+          extract,
+          fresh,
+          suppressAutoIndex,
+          { signal: batchSignal },
+        );
+      } catch (e) {
+        envelopes[index] = onThrow(e);
+      }
+    });
+    await raceWithDeadline(Promise.all(tasks), innerBudgetMs, () => batchController.abort());
+    const finalEnvelopes = urls.map((u, i) => envelopes[i] ?? timeoutEnvelope(u));
+    const merged = mergeItems(urls.map((u, i) => ({ query: u, envelope: finalEnvelopes[i] })));
+    if (merged.meta && Array.isArray(merged.meta.per_query)) {
       const errors = (merged.meta.per_query as Array<{ query?: unknown; status?: unknown; error?: unknown }>)
         .filter((row) => row.status === "error")
         .map((row) => ({ url: row.query, error: row.error }));
@@ -332,7 +364,9 @@ export async function doFetchPage(
           allowPrivate,
           false,
           undefined,
-          (entry) => crawlAttempts.push(entry)
+          (entry) => crawlAttempts.push(entry),
+          undefined,
+          context?.signal
         );
       } catch (e) {
         // REQ-021a/021d: a refused crawl hop is skipped, not listed;
@@ -436,7 +470,9 @@ export async function doFetchPage(
         allowPrivate,
         false,
         (f) => extractFailures.push(f),
-        recordAttemptEntry
+        recordAttemptEntry,
+        undefined,
+        context?.signal
       );
     } catch (e) {
       if (e instanceof SsrRefusalError) {
@@ -508,8 +544,11 @@ export async function doFetchPage(
   let fetched: Awaited<ReturnType<typeof fetchPageContent>>;
   const failures: FetchFailure[] = [];
   const dateController = effectiveDetectDate ? new AbortController() : null;
+  const dateSignal = dateController?.signal && context?.signal
+    ? AbortSignal.any([context.signal, dateController.signal])
+    : dateController?.signal ?? context?.signal;
   const datePromise = effectiveDetectDate
-    ? detectPageDate(url, allowPrivate, dateController?.signal)
+    ? detectPageDate(url, allowPrivate, dateSignal)
     : null;
   try {
     fetched = await fetchPageContent(
@@ -519,7 +558,9 @@ export async function doFetchPage(
       allowPrivate,
       true,
       (failure) => failures.push(failure),
-      recordAttemptEntry
+      recordAttemptEntry,
+      undefined,
+      context?.signal
     );
   } catch (e) {
     dateController?.abort();
@@ -557,7 +598,8 @@ export async function doFetchPage(
                 true,
                 (failure) => failures.push(failure),
                 recordAttemptEntry,
-                opts
+                opts,
+                context?.signal
               );
             } catch (e) {
               if (e instanceof SsrRefusalError) {
@@ -857,9 +899,10 @@ export async function fetchPageContent(
   onFailure?: (failure: FetchFailure) => void,
   onAttempt?: (entry: AttemptEntry) => void,
   opts?: { maxAttempts?: number },
+  signal?: AbortSignal,
 ): Promise<{ slug: string; content: string; truncated: ReturnType<typeof maybeTruncate>; elapsed: number } | null> {
   return withGuardedTarget(url, allowPrivate, () =>
-    fetchPageContentInner(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure, onAttempt, opts)
+    fetchPageContentInner(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure, onAttempt, opts, signal)
   );
 }
 
@@ -872,11 +915,12 @@ async function fetchPageContentInner(
   onFailure?: (failure: FetchFailure) => void,
   onAttempt?: (entry: AttemptEntry) => void,
   opts?: { maxAttempts?: number },
+  signal?: AbortSignal,
 ): Promise<{ slug: string; content: string; truncated: ReturnType<typeof maybeTruncate>; elapsed: number } | null> {
   const sink = new AttemptSink();
   const record = (entry: AttemptEntry) => sink.record(entry);
   try {
-    return await runFetchAttempts(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure, record, opts);
+    return await runFetchAttempts(url, renderers, maxChars, allowPrivate, cleanHtml, onFailure, record, opts, signal);
   } finally {
     for (const entry of sink.entries()) onAttempt?.(entry);
   }
@@ -891,6 +935,7 @@ async function runFetchAttempts(
   onFailure?: (failure: FetchFailure) => void,
   record?: (entry: AttemptEntry) => void,
   opts?: { maxAttempts?: number },
+  externalSignal?: AbortSignal,
 ): Promise<{ slug: string; content: string; truncated: ReturnType<typeof maybeTruncate>; elapsed: number } | null> {
   const config = getConfig();
   const attempt = async (slug: string, signal?: AbortSignal) => {
@@ -925,7 +970,7 @@ async function runFetchAttempts(
             // REQ-021: the cancellation signal rides on every hop, so a losing
             // renderer stops at the next request instead of finishing its walk.
             const boundFetch: FetchLike = (target, init) => fetch(target, { ...init, signal });
-            return fetchFollowRedirects(url, allowPrivate, boundFetch, config.output.max_redirect_hops);
+            return fetchFollowRedirects(url, allowPrivate, boundFetch, config.output.max_redirect_hops, undefined, undefined, signal);
           }
           const provider = resolveProvider(slug);
           if (!provider?.fetchPage) {
@@ -1031,7 +1076,10 @@ async function runFetchAttempts(
     // REQ-021: one cancellation handle per renderer, so the race can abort the
     // losers the moment it settles.
     const controllers = new Map(renderers.map((slug) => [slug, new AbortController()]));
-    const signalFor = (slug: string): AbortSignal => controllers.get(slug)!.signal;
+    const signalFor = (slug: string): AbortSignal => {
+      const local = controllers.get(slug)!.signal;
+      return externalSignal ? AbortSignal.any([externalSignal, local]) : local;
+    };
 
     const primaryPromise = attempt(primarySlug, signalFor(primarySlug));
     const primaryOutcome = await raceWithDeadline(primaryPromise, hedgeDelay);
@@ -1060,7 +1108,7 @@ async function runFetchAttempts(
   }
 
   for (const slug of renderers) {
-    const result = await attempt(slug);
+    const result = await attempt(slug, externalSignal);
     if (result !== null) return result;
   }
   return null;

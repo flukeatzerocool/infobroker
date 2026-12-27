@@ -42,15 +42,27 @@ export function createInstrumentTool(server: McpServer, toolMetrics: ToolMetrics
   return <S extends AnySchema>(
     name: string,
     config: TypedToolConfig<S>,
-    handler: (params: SchemaOutput<S>) => CallToolResult | Promise<CallToolResult>
+    handler: (
+      params: SchemaOutput<S>,
+      context?: { signal: AbortSignal; deadlineMs: number },
+    ) => CallToolResult | Promise<CallToolResult>
   ) =>
-    server.registerTool(name, config as ToolConfig, async (args: unknown) => {
+    server.registerTool(name, config as ToolConfig, async (args: unknown, extra?: { signal?: AbortSignal }) => {
       const start = Date.now();
+      const controller = new AbortController();
       try {
         const budget = getConfig().output.request_budget_ms;
-        const work = Promise.resolve(handler(args as SchemaOutput<S>));
+        const signal = extra?.signal ? AbortSignal.any([extra.signal, controller.signal]) : controller.signal;
+        const context = {
+          signal,
+          deadlineMs: start + (typeof budget === "number" && budget > 0 ? budget : 300_000),
+        };
+        const work = Promise.resolve(handler(args as SchemaOutput<S>, context));
         const result = BUDGETED_TOOLS.has(name)
-          ? await withTimeout(work, budget, () => `${name} exceeded its ${budget}ms request budget`)
+          ? await withTimeout(work, budget, () => {
+              controller.abort();
+              return `${name} exceeded its ${budget}ms request budget`;
+            })
           : await work;
         const elapsed = Date.now() - start;
         toolMetrics.record(name, elapsed, true);
@@ -61,6 +73,7 @@ export function createInstrumentTool(server: McpServer, toolMetrics: ToolMetrics
           return { text: bounded.text, truncated: bounded.truncated, ...(bounded.outputPath ? { outputPath: bounded.outputPath } : {}) };
         }, TOOL_REQUIRED_META[name], name);
       } catch (error) {
+        controller.abort();
         // REQ-001/REQ-002: a handler throw still returns the documented envelope.
         const elapsed = Date.now() - start;
         toolMetrics.record(name, elapsed, false);
@@ -74,6 +87,8 @@ export function createInstrumentTool(server: McpServer, toolMetrics: ToolMetrics
           TOOL_REQUIRED_META[name],
           name
         );
+      } finally {
+        controller.abort();
       }
     });
 }
