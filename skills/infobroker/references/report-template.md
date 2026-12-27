@@ -261,6 +261,7 @@ other value.
 | **legal** | 1200 | facts, standards, disputes, evidence chain | every claim, primary preferred |
 | **journalist** | 900 | verifiable claims, named sources, dates, unknowns | every claim |
 | **investor** | 900 | thesis, risks, horizon, evidence quality | every material claim |
+| **general** | 900 | plain-language explanation, concrete detail, every claim | every claim |
 
 The audience sets depth and emphasis, never facts. Use the smallest budget
 that still carries the evidence the audience needs.

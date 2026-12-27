@@ -13,7 +13,7 @@ Place this fenced block before the first article section:
 {
   "title": "Exact article title",
   "dek": "One-sentence standfirst",
-  "audience": "general reader",
+  "audience": "general",
   "voice": "plain, concrete, explanatory",
   "target_length": 1200,
   "tolerance": 0.15,
@@ -31,6 +31,8 @@ Place this fenced block before the first article section:
 }
 ```
 
+Use an audience value from the shared audience list: executive, analyst, engineer, policy, legal, journalist, investor, or general.
+
 Required fields: `title`, `dek`, `audience`, `voice`, `target_length`,
 `language`, `as_of`, `brief_claims`, `quotes`, `sources`. `tolerance` defaults
 to 0.15. `brief_claims` status values are `supported`, `attributed`,
@@ -39,6 +41,7 @@ whose phrase appears in the body fails validation. Every `quotes[].text` must
 appear verbatim in the article body. Every source URL must cover a body link.
 Style metrics (repeated "That's not X. That's Y." constructions, one-line
 paragraph ratio, sentence-length statistics) are warnings, not errors.
+Manifest integrity rules: string fields must be non-empty after trimming; as_of must be a valid YYYY-MM-DD date; brief_claims status must be supported, attributed, disputed, unsupported, or opinion; quotes[].source must match a sources[].id; source ids must be unique and URLs absolute http(s); target_length must be a finite number greater than zero; tolerance must be absent/null or a finite number in [0,1].
 
 ## Reader-context rules
 

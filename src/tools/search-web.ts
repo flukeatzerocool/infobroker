@@ -63,7 +63,7 @@ const SEARCH_WEB_INPUT = z.object({
       language: z.string().optional().describe("Preferred result language (ISO 639-1, e.g. 'de'). Providers that cannot honor it report it in meta.ignored_params"),
       include_domains: z.array(z.string()).max(300).optional().describe("Domains to restrict or prefer (max 300). Matching is case-insensitive and a domain matches its subdomains; an empty list is a no-op"),
       include_domains_mode: z.enum(["restrict", "prefer"]).optional().default("restrict").describe("How include_domains applies: restrict returns only matching hosts, prefer ranks them ahead without excluding any (default restrict)"),
-      audience: z.enum(REPORT_AUDIENCES).optional().describe("Who will read the result — executive, analyst, engineer, policy, legal, journalist, or investor — recorded in the direction block; the report standard defines the manifest audience field and uses it to set depth and emphasis, never facts."),
+      audience: z.enum(REPORT_AUDIENCES).optional().describe("Who will read the result — executive, analyst, engineer, policy, legal, journalist, investor, or general — recorded in the direction block; the report standard defines the manifest audience field and uses it to set depth and emphasis, never facts."),
 }).passthrough();
 
 export function registerSearchWeb(ctx: ToolContext): void {

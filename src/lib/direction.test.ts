@@ -56,6 +56,7 @@ describe("audience vocabulary", () => {  it("accepts exactly the report quality 
       "legal",
       "journalist",
       "investor",
+      "general",
     ]);
   });
 

@@ -2,7 +2,7 @@
 {
   "title": "Coastal Cities Raise Seawalls",
   "dek": "Harbor towns are rebuilding defenses faster than the water rises.",
-  "audience": "general reader",
+  "audience": "general",
   "voice": "plain and concrete",
   "target_length": 42,
   "tolerance": 0.15,

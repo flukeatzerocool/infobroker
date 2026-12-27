@@ -17,6 +17,7 @@ export const REPORT_AUDIENCES = [
   "legal",
   "journalist",
   "investor",
+  "general",
 ] as const;
 
 export type ReportAudience = (typeof REPORT_AUDIENCES)[number];
