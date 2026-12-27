@@ -168,14 +168,15 @@ function collect(bound: number): ToolNotice[] {
         }
       : null;
   const arrayPaths = getConfigArrayReplacements();
+  const dangerousArray = arrayPaths.some((path) => path === "reserve" || path.startsWith("dispatch."));
   const arrayNotice: ToolNotice | null =
     arrayPaths.length > 0
       ? {
           code: "config_override_array",
-          severity: "info",
+          severity: dangerousArray ? "action_required" : "info",
           message: `User layer replaces shipped arrays: ${summarize(arrayPaths, 3)}.`,
           remediation:
-            "Edit config.local.json to preserve untaken entries, or prefer dispatch_append for dispatch chains.",
+            "Edit config.local.json to preserve untaken entries, restore reserve/configured search providers, or prefer dispatch_append for dispatch chains.",
         }
       : null;
 

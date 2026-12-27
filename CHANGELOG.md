@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Closeout surfaces `provider_state_path` in health/spec, marks dangerous user array replacements (empty reserve or dropped dispatch chains) as action-required, and adds per-source `unverifiable_reason` plus aggregate counts to KB receipt verification while preserving state semantics; documentation and roadmap closeout finish the performance plan.
 - Added the deterministic article-manifest validator (`validate-article`, REQ-150), extended `check-report-fixtures` over good and defect article fixtures, and documented the article quality gate and warnings.
 - Added the separate Article / Editorial workflow shape with `editorial-writing` and `editorial-review` skills (three-pass independent review with rerun requirement), an `article-manifest` template, and REQ-149 gate checks.
 - Verification now weights contradictions by source authority (social/UGC low, major outlets high; `corroboration.contradiction_min_weight` 0.35) so weak noise cannot flip a strong confirmed finding, defaults to a tighter 3-iteration/15-call budget with archive snapshots off, and compact output caps snippets while omitting optional snapshot/provenance arrays.

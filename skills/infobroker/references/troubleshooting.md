@@ -147,3 +147,8 @@ The run hit `max_http_calls` or `max_iterations` before every finding cleared
 unconfirmed findings as gaps), or the budget is too tight — raise
 `corroboration.max_http_calls` / `first_pass_max_providers` or lower
 `confidence_threshold` (see `config-tune.md`).
+
+
+## Dangerous array overrides and receipt reasons
+
+A user layer that replaces `reserve` with an empty list or replaces a `dispatch` chain so configured search providers disappear raises an action-required `config_override_array` notice; restore the entries or use `dispatch_append`. Report receipt verification reports per-source `unverifiable_reason` values (`snippet_basis`, `not_cached`, `report_missing`) and aggregate counts without changing `state`.

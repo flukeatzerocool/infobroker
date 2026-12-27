@@ -4187,3 +4187,13 @@ one-line paragraph ratio, and sentence-length statistics are warnings. The
 `validate-article` CLI exposes `--article`, `--json`, `--report-only`, and
 `--help`, and `check-report-fixtures` runs both report and article corpora so a
 defect fixture cannot silently pass.
+
+### D-157: Config-Override Warnings, Receipt Reasons, and Closeout (2026-12-27)
+
+A user layer that replaces a shipped dispatch chain or empties `reserve` can
+silently remove configured search providers; `config_override_array` is now
+action-required for reserve/dispatch replacements while benign arrays stay
+informational. KB receipt verification keeps its state ladder and adds
+per-source `unverifiable_reason` (`snippet_basis`, `not_cached`,
+`report_missing`) with aggregate counts. Health/spec report the shared
+provider-state path, and the scheduling roadmap section is removed at closeout.

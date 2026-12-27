@@ -20,6 +20,7 @@ import { sessionStats } from "./session-stats.js";
 import { callLogTarget } from "./call-log.js";
 import { computeStateHealth } from "./state-health.js";
 import { buildNoResultsMeta } from "./diagnostic-contract.js";
+import { providerStatePath } from "./provider-state.js";
 import type { ProviderConfig } from "./types.js";
 import type { ToolMetrics } from "./tool-metrics.js";
 
@@ -227,6 +228,7 @@ export async function doProviderHealth(providerSlug: string): Promise<string> {
     status: "ok",
     provider: providerSlug,
     results: [report],
+    provider_state_path: providerStatePath(),
   })}`;
 }
 
@@ -276,6 +278,7 @@ export function doSpecHealth(ctx: SpecHealthContext): string {
       },
       last_spec_review: new Date(ctx.specReviewTime).toISOString(),
       quota_state_path: getQuotaStatePath(),
+      provider_state_path: providerStatePath(),
       config_path: getConfigPath(),
       kb_storage_path: config.kb
         ? (getConfiguredPathsReport().paths["kb.storage_path"] ?? config.kb.storage_path)

@@ -101,7 +101,7 @@ describe("config behavior", () => {
       ).text
     );
     for (const result of body.results as Array<Record<string, unknown>>) {
-      expect(Object.keys(result).sort()).toEqual(["snippet", "title", "url"]);
+      expect(Object.keys(result).sort()).toEqual(["snippet", "source_quality", "title", "url"]);
     }
     const meta = (body.meta ?? {}) as Record<string, unknown>;
     expect(Object.keys(meta).every((key) => ["per_query", "fact_status", "language_unsupported", "processing", "direction", "effort"].includes(key))).toBe(true);
@@ -143,7 +143,7 @@ describe("config behavior", () => {
   // durable archive copy. The response is the observable: `archived_url` appears
   // on a source only after the save call returns.
   it("honours preservation.archive for corroborated sources", async () => {
-    const on = await boot({ configLayer: () => ({}) });
+    const on = await boot({ configLayer: () => ({ preservation: { archive: true } }) });
     const archived = expectOk(
       (
         await on.call("infobroker_verify_claims", {

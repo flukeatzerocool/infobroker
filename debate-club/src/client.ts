@@ -130,6 +130,8 @@ export async function startServer(options: ServerOptions = {}): Promise<DebateSe
         DEBATE_CLUB_FIXTURES: join(DEBATE_ROOT, "fixtures", "index.json"),
         DEBATE_CLUB_UNMATCHED: unmatchedPath,
         INFOBROKER_CONFIG_LOCAL: cfgLocal,
+        INFOBROKER_STATE_DIR: join(tmpDir, "state"),
+        INFOBROKER_PROVIDER_STATE: join(tmpDir, "provider-state.sqlite"),
         ...options.extraEnv,
       },
     }
