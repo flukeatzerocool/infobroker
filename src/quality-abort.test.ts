@@ -76,7 +76,7 @@ async function run(): Promise<{ payload: ToolPayload; elapsedMs: number }> {
 
 describe("hedge cancellation while waiting for a concurrency slot", () => {
   test("a hedge loser waiting for a slot never reaches the provider after cancellation", async () => {
-    const slow = await startStubProvider({ mode: "ok", results: 1, delayMs: 180 });
+    const slow = await startStubProvider({ mode: "ok", results: 1, delayMs: 1500 });
     cleanups.push(() => slow.close());
     const fast = await startStubProvider({ mode: "ok", results: 1 });
     cleanups.push(() => fast.close());
@@ -101,18 +101,23 @@ describe("hedge cancellation while waiting for a concurrency slot", () => {
         name: "infobroker_search_web",
         arguments: { query: "slot holder", provider: "slow_p", fresh: true },
       });
-      for (let i = 0; i < 100 && slow.requests <= baseline; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 5));
+      try {
+        for (let i = 0; i < 200 && slow.requests <= baseline; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        expect(slow.requests).toBeGreaterThanOrEqual(baseline + 1);
+        const message = await call("tools/call", {
+          name: "infobroker_search_web",
+          arguments: { query: "hedge loser", fresh: true },
+        });
+        const text = (message.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? "";
+        expect(parse(text).status).toBe("ok");
+      } finally {
+        // Always drain the holder so a failure cannot leave a pending call
+        // rejected when the server stops.
+        await holder;
+        await new Promise((resolve) => setTimeout(resolve, 60));
       }
-      expect(slow.requests).toBeGreaterThanOrEqual(baseline + 1);
-      const message = await call("tools/call", {
-        name: "infobroker_search_web",
-        arguments: { query: "hedge loser", fresh: true },
-      });
-      const text = (message.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? "";
-      expect(parse(text).status).toBe("ok");
-      await holder;
-      await new Promise((resolve) => setTimeout(resolve, 60));
       expect(slow.requests - baseline).toBe(1);
     });
   }, 30_000);
