@@ -857,7 +857,11 @@ function checkArtifactContent(): void {
       // REQ-120: an inline shape chain that reaches the archive names
       // translation and revalidation first. Single-phase nodes (e.g.
       // "archive + cite") are not chains and are excluded by the arrow test.
-      for (const match of diagram.matchAll(/"([^"]*→[^"]*archive[^"]*)"/g)) {
+      // REQ-149: the Article / Editorial shape ends at archive under its own
+      // order without the report tail's translate/revalidate steps, so its
+      // subgraph is excluded here as it is in the workflows check above.
+      const reportDiagram = diagram.replace(/^[ \t]*subgraph AR\[[^\n]*\n[\s\S]*?^[ \t]*end[ \t]*$/gm, "");
+      for (const match of reportDiagram.matchAll(/"([^"]*→[^"]*archive[^"]*)"/g)) {
         const chain = match[1]!.toLowerCase();
         const archiveAt = chain.indexOf("archive");
         const translateAt = chain.indexOf("translate");

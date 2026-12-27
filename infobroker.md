@@ -86,7 +86,7 @@ route to Infobroker first, falling back to built-ins only on error.
 |----|---------|----------|------------|
 | F1 | Provider API down | Timeout, HTTP 5xx | Fallback chain advances to next provider |
 | F2 | DuckDuckGo HTML scraping breaks | Zero results, parse errors | Scraped providers extract results via CSS selectors targeting known HTML layouts. Upstream layout changes cause selector mismatch (zero results extracted), which advances the fallback chain per REQ-031. Provider restoration requires a build update with corrected selectors. |
-| F3 | API key misconfiguration | HTTP 401/403 from keyed provider | `inspect_providers` reports auth status; server skips unauthenticated providers |
+| F3 | API key misconfiguration | HTTP 401 from a keyed provider | `inspect_providers` reports auth status; a 401 benches the provider on the authentication ladder (REQ-038a); a 403 follows the rate-limit ladder (REQ-038); providers with no configured credentials are skipped by fallback selection |
 | F4 | Result format inconsistency | Null fields, unexpected types | The normalizer coerces all providers to a single JSON shape; unknown fields are dropped |
 | F5 | MCP protocol errors | tools/list returns wrong schema | G0 conformance gate catches schema drift |
 | F6 | Client instruction drift | AI uses built-in tools instead of Infobroker | `search-preferences.md` is a spec-required deliverable; README documents the `opencode.json` snippet |
@@ -466,7 +466,7 @@ fields from the provider's `rate_limit` configuration. Throttling is governed by
 operate independently.
 
 **REQ-030 — Per-Provider Throttling**
-Each provider SHALL enforce a configurable minimum interval and optional per-minute budget between requests, shared across server processes. The throttle SHALL be scoped per-provider, not global, and SHALL optionally cap concurrent in-flight requests, releasing the slot when a call settles or its lease expires. The minimum interval SHALL support a configurable non-negative jitter so successive requests are not spaced at a fixed cadence. _Check:_ G1.
+Each provider SHALL enforce a configurable minimum interval and optional per-minute budget between requests, shared across server processes. The throttle SHALL be scoped per-provider, not global, and SHALL optionally cap concurrent in-flight requests; a held slot SHALL be released when its call finishes or is aborted. The minimum interval SHALL support a configurable non-negative jitter so successive requests are not spaced at a fixed cadence. _Check:_ G1.
 
 **REQ-031 — Fallback Chain**
 The chain SHALL be ordered by configured provider priority, excluding disabled or unauthenticated providers. When hedging is enabled, lower-priority providers SHALL be dispatched once the serving provider exceeds a configurable threshold, and the first success returned. On error, timeout, or empty results the next provider SHALL be tried, counting a blocked or non-parseable response as a failure. The maximum fallback depth SHALL be configurable. Before either end state, usable search-capable providers outside the chain SHALL be attempted, bounded by the same depth. Exhaustion by errors SHALL return `all_providers_exhausted`; an all-empty chain SHALL return a successful empty result naming why it is empty and, when providers were tried, which. _Check:_ G1.
@@ -481,7 +481,7 @@ A hedged dispatch SHALL cancel the provider requests that lose the race once a p
 Providers SHALL retry server errors before advancing to the next provider in the fallback chain. A rate-limit response SHALL NOT be retried immediately; fallback SHALL advance and cooldown SHALL honor a bounded `Retry-After` when present. A provider call that exceeds its timeout SHALL advance to hedge or fallback rather than retry a full attempt, unless the provider enables the `retry_on_timeout` opt-in. Retry backoff uses full jitter and SHALL be configurable per provider in `config.json`. _Check:_ G1.
 
 **REQ-033 — Persistent Quota Tracking**
-Daily and monthly quota counters SHALL persist to the quota state file defined in §10.1. Counter state SHALL be durably written to disk under an adjacent cross-process lock, such that concurrent processes cannot exceed a cap and quota enforcement survives restarts. An attempt SHALL be reserved atomically before dispatch and SHALL count even when it fails or returns empty. Counters reset on schedule (daily at midnight UTC, monthly at month boundary); per-minute budgets share the provider runtime store. _Check:_ G1.
+Daily and monthly quota counters SHALL persist to the quota state file defined in §10.1, such that concurrent server processes cannot exceed a cap and quota enforcement survives restarts. An attempt SHALL be reserved atomically before dispatch and SHALL count even when it fails or returns empty. Counters reset on schedule (daily at midnight UTC, monthly at month boundary). _Check:_ G1.
 
 **REQ-034 — Quota Warning Threshold**
 At 80% of quota usage, the `inspect_providers` health action SHALL report status `degraded` with a `quota_warning` field. At 100%, status becomes `exhausted`, a refused reservation SHALL report `quota_exhausted`, and the provider is skipped by fallback chains until reset. _Check:_ G1.
@@ -514,7 +514,7 @@ interruption. _Check:_ G1.
 A rate-limit or anti-bot challenge response SHALL place the provider in a configurable cooldown. After a configurable connectivity or server-error streak, the server SHALL also place it in cooldown. WHILE a provider is in cooldown, the server SHALL skip it during fallback selection without a new outbound call, even as chain primary. Cooldown SHALL progress open to half-open to closed without consuming quota and SHALL be reported through `inspect_providers`. Concurrent failures while open SHALL coalesce into the in-flight bench. A rate-limited response SHALL report `retry_after_ms`, and every provider-attributable error's `remediation` SHALL name the provider-status surface. A 403 uses the rate-limit ladder and 401 auth; other numeric 4xx responses are non-benching client errors. _Check:_ G1.
 
 **REQ-038a — Circuit states, escalation, and panic dispatch**
-Provider circuits SHALL have open, half-open, and closed states, with cooldown, failure-streak, and half-open lease state shared across server processes. A failure SHALL be benched on an escalating ladder by class: rate limit, authentication, CAPTCHA (its own shorter ladder), timeout or server error after a configurable streak, and parse failure after a configurable streak. A bench SHALL carry bounded jitter. A half-open circuit MAY be probed once; a success SHALL close it. WHEN every provider is open the server SHALL proceed with one panic provider chosen by recent success rate and tail latency. The response SHALL name each attempt's provider, outcome, and elapsed time when the serving provider is not the chain's first choice. A non-benching client class SHALL NOT open a circuit. _Check:_ G1.
+Provider circuits SHALL have open, half-open, and closed states, consistent across server processes. A failure SHALL be benched on an escalating ladder by class: rate limit, authentication, CAPTCHA (its own shorter ladder), timeout or server error after a configurable streak, and parse failure after a configurable streak. A bench SHALL carry bounded jitter. A half-open circuit MAY be probed once; a success SHALL close it. WHEN every provider is open the server SHALL proceed with one panic provider chosen by recent success rate and tail latency. The response SHALL name each attempt's provider, outcome, and elapsed time when the serving provider is not the chain's first choice. A non-benching client class SHALL NOT open a circuit. _Check:_ G1.
 
 ### 4.5 State and Configuration
 
@@ -578,7 +578,7 @@ The build SHALL produce a gated-analysis skill at `skills/analysis-loop/SKILL.md
 The build SHALL provide an Article / Editorial shape, an article template with an `article-manifest` block, and the `editorial-writing`/`editorial-review` skills. Articles SHALL be routed through Brief → Research → Draft → Lint → Editorial Review → Fact/Quote Audit → Render Check → Archive. Writing SHALL cover fallback voice, terminology, news/analysis/opinion labels, plain-language readability, quote context, primary sources, as-of dates, and manifest completeness. The review skill SHALL run casual-reader, fact/quote, and anti-slop/style passes; check dates, sources, quote context, link liveness, and labels; output a findings table and correction note; define fact/quote ownership and rerun; require rerun after substantive edits; both skills SHALL state completion tokens imperatively. _Check:_ G3.
 
 **REQ-150 — Article manifest validator and gate**
-A final article SHALL carry an article-manifest block (title, dek, audience, voice, target length, tolerance, language, as-of date, brief claims, quotes, sources). Validation SHALL reject missing/misplaced blocks, off-list audiences, malformed fields or collections, invalid claim statuses or dates, word counts outside tolerance, prompt leakage, non-verbatim quotes or unmatched quote sources, unlinked/non-HTTP source URLs, duplicate source ids, and blocked brief-claim phrases. It SHALL warn on contrast/negative-parallelism, filler, intensifiers, em-dash density, one-line paragraphs, and sentence length. It SHALL provide validate-article (--article, --json, --report-only, --help), gate good and defect article fixtures, and default tolerance to fifteen percent. _Check:_ G1, G3.
+A final article SHALL carry an `article-manifest` block conforming to the article template contract, which defines the required manifest fields, allowed values, integrity rules, tolerance default, and style metrics. Validation SHALL reject an article or manifest that violates that contract, including a missing or misplaced block, an unresolved content defect, or prompt leakage, and SHALL warn on the style metrics the template defines. It SHALL provide a `validate-article` command reporting findings in human-readable and machine-readable form with a non-failing report mode, and SHALL gate good and defect article fixtures against their expected outcomes. _Check:_ G1, G3.
 
 **REQ-134 — Report Grade**
 A report receipt SHALL carry a grade whose structural result names each failed check and, when any cited claim is backed by a stored document, a grounding score. The grounding score SHALL be the share of cited claims with at least one stored-document source, and SHALL be absent rather than zero when no claim is so backed. The structural result SHALL report a claim with no source and an empty source URL. The grade SHALL be computed from the stored receipt and SHALL NOT gate the ingest. Ingest and verify_report SHALL return the grade and a summary of verdict claims, ledger matches, and unbacked claims; a match requires normalized claim text and agreement of every supplied verdict and confidence after mapping report-standard verdict labels and confidence bands to claim-ledger values. _Check:_ G1.
@@ -833,7 +833,7 @@ Every tool response that carries externally retrieved text SHALL include a top-l
 - MCP SDK: `@modelcontextprotocol/sdk` (stdio transport)
 - Validation: `zod` (peer dependency of MCP SDK)
 - HTTP: `undici` (built into Node.js 20+)
-- HTML parsing: `cheerio` (for DuckDuckGo scraping)
+- HTML parsing: `htmlparser2` with `css-select` and `domutils` (for DuckDuckGo scraping)
 - Distribution: a public source repository (currently hosted at git.gay) and a published package (REQ-091). A clone runs locally with `tsx src/index.ts` and updates by repository fetch; an installed package runs its `infobroker` binary and updates by package upgrade. Secret material is provided at runtime via environment variables (REQ-011).
 
 ### 5.2 Layered Architecture
@@ -1645,12 +1645,17 @@ infobroker/
 │   │       ├── report-template.md         # Report skeletons
 │   │       ├── skill-authoring.md         # How to add a workflow shape
 │   │       ├── troubleshooting.md         # Symptom → cause → fix entries
-│   │       └── workflows.md               # Workflow-shape definitions
+│   │       ├── workflows.md               # Workflow-shape definitions
+│   │       └── article-template.md        # Article manifest contract and template (REQ-149, REQ-150)
 │   ├── analysis-loop/
 │   │   ├── SKILL.md                       # Gated analytic-rigor research workflow
 │   │   └── references/
 │   │       ├── techniques.md              # Structured analytic technique catalog
 │   │       └── framework-basis.md         # Analytic frameworks per audience
+│   ├── editorial-writing/
+│   │   └── SKILL.md                       # Article drafting and manifest workflow (REQ-149)
+│   ├── editorial-review/
+│   │   └── SKILL.md                       # Independent article editorial review (REQ-149)
 │   ├── summarization/
 │   │   └── SKILL.md                       # Condense findings
 │   ├── technical-writing/
@@ -1674,7 +1679,8 @@ config.local.json                              # Legacy sibling layer beside the
 ~/.local/share/infobroker/knowledge-base/      # Vector store: vector-store.sqlite (+ -wal/-shm),
                                                #   legacy vector-store.json (migrated on first open), .migrated-* backups
 $TMPDIR/infobroker/quota.json                  # Persistent quota counters (REQ-033)
-$STATE_DIR/provider-state.sqlite              # Shared provider runtime state (REQ-038a)
+~/.local/state/infobroker/provider-state.sqlite  # Shared provider runtime state (REQ-038a);
+                                               #   XDG_STATE_HOME/infobroker when set; platform state dir on macOS/Windows
 $TMPDIR/infobroker/trunc-*.txt                 # Full content of truncated responses
 ~/.local/share/infobroker/call-log.jsonl       # Operational call records (REQ-111a; file sink only)
 ```

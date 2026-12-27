@@ -42,6 +42,8 @@ appear verbatim in the article body. Every source URL must cover a body link.
 Style metrics (repeated "That's not X. That's Y." and negative-parallelism constructions, filler phrases, vague intensifiers, em-dash density, one-line paragraph ratio, sentence-length statistics) are warnings, not errors. Em-dash density counts body prose words with headings, code, and link URLs excluded. These style checks are heuristic warnings, not errors; a clean article may still be revised.
 Article word count counts body prose words with headings, code, and link URLs excluded. Manifest integrity rules: string fields must be non-empty after trimming; as_of must be a valid YYYY-MM-DD date; brief_claims status must be supported, attributed, disputed, unsupported, or opinion; quotes[].source must match a sources[].id; source ids must be unique and URLs absolute http(s); target_length must be a finite number greater than zero; tolerance must be absent/null or a finite number in [0,1].
 
+Validation rejects a missing or misplaced manifest block, off-list audience values, malformed fields or collections, invalid claim statuses or dates, word counts outside the target length and tolerance, prompt leakage, non-verbatim quotes or unmatched quote sources, unlinked or non-HTTP source URLs, duplicate source ids, and blocked brief-claim phrases. It warns on the style metrics above. `validate-article` accepts `--article`, `--json`, `--report-only`, and `--help`, exits non-zero on validation errors unless report-only is set, and gates good and defect article fixtures against their expected outcomes.
+
 ## Reader-context rules
 
 No prompt leakage; define names and acronyms on first use; no forward

@@ -36,7 +36,7 @@ README DESIGN:
     contributor/license/spec.
 
   Skills section: Prose only — no tables, no blockquotes, no feature
-    bullet lists. Lists the six bundled skills and the workflow shapes the
+    bullet lists. Lists the eight bundled skills and the workflow shapes the
     orchestrator routes to, with analysis-loop as the escalation shape.
     Cross-links to the skill references (pipeline-map.md, workflows.md).
 
@@ -259,10 +259,10 @@ the answering text instead of links. Pass `analyze: true` and the same response
 carries topics, entities, clusters, and a dated timeline, computed in-process.
 A measurable question — attendance, population, a date — returns a sourced
 `facts` entry from Wikidata or a Wikipedia infobox ahead of the prose.
-`include_domains` narrows a search to trusted hosts, and `effort` sets the
-budget tier. When two task types are equally supported and would reach
-different providers, the tool offers both instead of guessing; re-issue with
-`task_type`. Pass `provider` to pin one source: it is attempted
+`include_domains` restricts to trusted hosts or prefers them without
+excluding, and `effort` sets the budget tier. When two equally supported task types
+would reach different providers, the tool offers both instead of guessing;
+re-issue with `task_type`. Pass `provider` to pin one source: it is attempted
 first without hedging, and another provider is tried sequentially only when it
 fails, returns nothing, times out, is cooling down, has no quota left, or is
 unusable. Responses that fall back, cancel, or skip an attempt carry `meta.attempts`
@@ -386,7 +386,9 @@ source insufficient or contradicting, and a True claim must carry its
 supporting sentence as `support_span`. Republished wire copy and mirrors are
 collapsed into one source family, so confidence counts origins, not hosts, and
 a secondary-only finding is capped rather than overstated. Contradictions are
-surfaced with all perspectives. Gaps trigger refined queries that broaden to
+surfaced with all perspectives; a contradiction below the configured authority
+weight is recorded as evidence without overturning a strong agreeing cluster.
+Gaps trigger refined queries that broaden to
 the rest of your providers. It also remembers: prior findings in your knowledge
 base participate before it queries the network, but a finding is confirmed only
 when its confidence clears the threshold and at least one agreeing source comes
@@ -448,11 +450,13 @@ write?
 > "Fact-check these claims about Darth Vader's origin."
 
 Infobroker doesn't stop at search results. Bundled client skills chain
-its tools into writing pipelines, routing every request through a solved
-workflow shape and the writing sub-skills until a finished document comes
-out the other end. Everything lives in the repository — no external paths
-or separate install. The full pipeline — the six skills, the workflow
-shapes, and the escalation path — is detailed in the [Skills
+its tools into writing pipelines — research reports and publication-ready
+articles alike — routing every request through a solved workflow shape and
+the writing sub-skills, including independent editorial review, until a
+finished document comes out the other end. Articles carry an article manifest
+validated by `npm run validate-article`. Everything lives in the repository —
+no external paths or separate install. The full pipeline — the eight skills,
+the workflow shapes, and the escalation path — is detailed in the [Skills
 section](#skills). Other search MCP servers produce search results;
 Infobroker produces finished work. Want to see the engine?
 [Operational Visibility](#operational-visibility-run) shows it.
@@ -485,16 +489,16 @@ doing and how much capacity remains.
 
 ## Skills
 
-The MCP server is one half of the product. The bundled skills are the
-other. Eight client skills ship in the repository and turn raw research into
+The MCP server is half the product; the bundled skills are the other half.
+Eight client skills ship in the repository and turn raw research into
 finished work.
 
-The orchestrator skill (`infobroker`) opens with a classify gate that
-maps your request to a workflow shape: research-and-write, fact-check,
-deep-dive, competitive evaluation, literature review, monitoring,
-red-team, vetting, or gated analysis. Each shape composes the same
-primitives — recall from the knowledge base, search, extract, verify,
-write, validate, and cite — into its own sequence and ends with a grep-able
+The orchestrator skill (`infobroker`) classifies each request into a
+workflow shape: research-and-write, fact-check, deep-dive, competitive
+evaluation, literature review, monitoring, red-team, vetting,
+article/editorial, or gated analysis. Each shape composes the same
+primitives — knowledge-base recall, search, extract, verify, write,
+validate, and cite — in its own sequence and ends with a grep-able
 completion token. Every report carries a
 machine-readable manifest and a graded Source Register; a validation gate
 checks its sections, citations, and manifest values before delivery, and a
@@ -508,20 +512,20 @@ The writing pipeline requires a client that loads bundled skills; without
 skill loading, Infobroker provides tool-level research, not a finished report.
 
 Gated analysis is the escalation shape. When a question is high-stakes or
-decision-driving, the classify gate routes to the `analysis-loop` skill —
+decision-driving, it routes to the `analysis-loop` skill —
 a disciplined path with confidence-scored findings, source-reliability
 grading, and structured analytic techniques chosen by fit and named with a
 rationale — rather than the lighter research-and-write route. It shares the
-same primitives and Infobroker tools but runs its own gated workflow, so you
+same primitives and tools but runs its own gated workflow, so you
 get the rigor without leaving the pipeline.
 
 A single instruction file, `search-preferences.md`, routes your client
 toward these tools: the knowledge base first, external providers only
 when the cache falls short. Wire it and the skills directory into your
-OpenCode config once — the Quick Start section shows the exact snippet —
-and every research request follows the pipeline automatically.
+OpenCode config once — the Quick Start shows the snippet —
+and every research request follows the pipeline.
 
-`npm run render-report` exports a validated report as HTML, JSON, or CSV for reading and archiving. Write your own skill into `skills/` to add a workflow shape of your own.
+`npm run render-report` exports a validated report as HTML, JSON, or CSV for reading and archiving. Write your own skill into `skills/` to add a shape.
 The pipeline diagram lives in `references/pipeline-map.md` and the
 workflow-shape definitions in `references/workflows.md`. Other search MCP
 servers return links; Infobroker ships the writers that turn them into
@@ -748,8 +752,9 @@ Two optional keys tune per-provider behavior in `config.json`:
 Search results are ordered by relevance, then adjusted by a configurable
 source-quality weight. Primary sources (default `.gov`, `.mil`, `.edu`, and
 `.int`) and domains marked trusted rank higher; domains marked low-quality
-rank lower. The default weight is small enough that relevance stays
-dominant. A blocklist removes a host and its subdomains before ordering and
+rank lower. Each result carries a `source_quality` tier (primary, trusted,
+unknown, low, or blocked), kept in compact output. The default weight is
+small enough that relevance stays dominant. A blocklist removes a host and its subdomains before ordering and
 reports the count in `meta.blocked_count`; a `*.` pattern matches subdomains
 only. The blocklist applies to `search_web` results, including a
 knowledge-base recall used to answer a search, and does not apply to
@@ -760,7 +765,7 @@ knowledge-base recall used to answer a search, and does not apply to
   "source_quality": {
     "enabled": true,
     "weight": 0.35,
-    "primary_source_suffixes": [".gov", ".edu", ".int"],
+    "primary_source_suffixes": [".gov", ".mil", ".edu", ".int"],
     "trusted_domains": ["nature.com"],
     "low_quality_domains": ["contentfarm.example"],
     "blocklist": ["spam.example", "*.tracker.example"]

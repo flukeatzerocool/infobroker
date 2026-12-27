@@ -14,6 +14,7 @@ flowchart TD
     C -->|"Monitoring / Delta"| MO
     C -->|"Adversarial / Red-Team"| RT
     C -->|"Vetting / Due-Diligence"| VE
+    C -->|"Article / Editorial"| AR
     C -->|"high-stakes rigor"| AL
 
     subgraph RP["Research & Write"]
@@ -59,6 +60,14 @@ flowchart TD
         VEc["checklist → per-item search → verify_claims"] --> VEv["red-flag register"]
     end
 
+    subgraph AR["Article / Editorial"]
+        ARb["brief: voice, audience, claims ledger"] --> ARd["research → draft (editorial-writing)"]
+        ARd --> ARl["lint: validate-article"]
+        ARl --> ARe["independent editorial review (editorial-review, 3 passes)"]
+        ARe --> ARf["fact/quote audit → render check → archive"]
+        ARe -.->|"substantive edit: rerun review"| ARd
+    end
+
     TAIL["write → redraft-check → validate → polish → translate → revalidate → archive → cite"]
     DDs --> TAIL
     EVv --> TAIL
@@ -82,6 +91,7 @@ flowchart TD
     style MO fill:#fff8e1,stroke:#f9a825
     style RT fill:#efebe9,stroke:#4e342e
     style VE fill:#e8eaf6,stroke:#283593
+    style AR fill:#f1f8e9,stroke:#558b2f
     style WF fill:#eceff1,stroke:#546e7a
 ```
 
@@ -93,7 +103,8 @@ infobroker (orchestrator + router)
   ├── summarization (sub-skill: condense findings)
   ├── technical-writing (sub-skill: write docs/reports)
   ├── proofreading (sub-skill: polish output)
-  └── translation (sub-skill: multilingual output)
+  ├── translation (sub-skill: multilingual output)
+  └── editorial-writing / editorial-review (article drafting + independent review)
 
 analysis-loop (sibling — routed by the orchestrator's Phase 0 classify gate
   when the shape is Gated Analysis; consumed directly by Infobroker tools)
@@ -107,9 +118,3 @@ infobroker skill provides the pipeline orchestration and workflow routing.
 `search-preferences.md` maps user intent to Infobroker tools.
 It is loaded as an OpenCode instruction file and must appear
 before any conflicting instruction files in the config.
-
-
-```mermaid
-flowchart LR
-  A_ARTICLE["Article: Brief → Research → Draft → Lint → Independent Editorial Review → Fact/Quote Audit → Render Check"] --> TAIL
-```
