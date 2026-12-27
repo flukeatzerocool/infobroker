@@ -46,7 +46,9 @@ Authority weights (`corroboration.authority.source_type`) scale this up or down:
 from the table, takes the `unknown` weight, and a family holding any
 unrecognized member keeps that weight rather than its highest. A
 `corroboration.authority.domain_overrides` entry matches a hostname on equality
-or suffix (longest key wins) and takes precedence over the type weight. Two
+or suffix (longest key wins) and takes precedence over the type weight. The
+shipped table keeps every trusted domain at 0.9 or above and every low-quality
+domain at or below 0.2. Two
 pages on the same registrable domain are not independent, and neither are
 two domains republishing substantially the same text.
 

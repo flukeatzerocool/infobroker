@@ -112,7 +112,7 @@ recorded in `DECISIONS.md` (D-214 and D-222).
 | `corroboration.family_similarity_threshold` | `0.9` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `corroboration.calibration` | object | Fact-checker | Leave enabled; it caps secondary-only confidence. |
 | `corroboration.support_judge` | object (`enabled: false`) | Operator | Leave off; enabling forwards the claim and span to the configured endpoint and never changes the verdict. |
-| `corroboration.authority` | object (`unknown: 0.6`, domain overrides) | Operator | Advanced tuning; the `unknown` weight sits below generic web and the domain-override table names primary-source hosts. Leave at the shipped values unless a run shows a need. |
+| `corroboration.authority` | object (`unknown: 0.6`, domain overrides) | Operator | Advanced tuning; the `unknown` weight sits below generic web and the domain-override table aligns trusted and low-quality domains with the source-quality lists (trusted ≥ 0.9, low ≤ 0.2). Leave at the shipped values unless a run shows a need. |
 
 ## Output and dispatch
 
@@ -156,8 +156,8 @@ recorded in `DECISIONS.md` (D-214 and D-222).
 | `source_quality.enabled` | `true` | Researcher | Disable only when every source is already vetted. |
 | `source_quality.weight` | `0.35` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `source_quality.primary_source_suffixes` | `[4 entries]` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
-| `source_quality.trusted_domains` | `[16 major outlets and research domains]` | Researcher | Add a domain to raise its authority; keep the list short. |
-| `source_quality.low_quality_domains` | `[social, UGC, and content-farm domains]` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
+| `source_quality.trusted_domains` | `[16 major outlets and research domains]` | Researcher | Add a domain to raise its authority; keep the list short and align its authority override at ≥ 0.9. |
+| `source_quality.low_quality_domains` | `[social, UGC, and content-farm domains]` | Operator | Advanced tuning; keep each domain's authority override at ≤ 0.2 so it cannot force `contested`. |
 | `source_quality.blocklist` | `[]` | Researcher | Add a domain to refuse it from results. |
 
 ## Content policy

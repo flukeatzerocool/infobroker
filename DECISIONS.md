@@ -2,6 +2,17 @@
 
 ## Active Decisions
 
+### D-225: One Authority Policy for Ranking and Contradiction (CR-5, CR-11; 2026-12-27)
+
+Source-quality tier and score now share one precedence — blocked, low,
+primary suffix, trusted, unknown — so a host such as `who.int` resolves
+`primary` (1.0) rather than `trusted`. Batch merging accepts the caller's
+ordering mode and quality weighting: search batches sort globally by own-query
+semantic relevance plus configured `source_quality.weight`, while fetch
+batches preserve input order. The shipped `corroboration.authority` overrides
+cover every low-quality domain at <= 0.2 and every trusted domain at >= 0.9,
+keeping both policies aligned.
+
 ### D-224: Authority Threshold Applies to Each Conflicting Side (CR-1, CR-6; 2026-12-27)
 
 A contradiction now forces `contested` only when the disagreeing side has a

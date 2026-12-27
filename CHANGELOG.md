@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Batch merges now use the configured source-quality weight and per-query semantic relevance for search while fetch batches preserve input order; source-quality tier and score share one precedence (`who.int` resolves primary), and domain authority overrides align trusted (≥ 0.9) and low-quality (≤ 0.2) lists.
 - Provider concurrency slots now accept an abort signal and stop waiting or reject with a cancellation error when a hedge loses or a timeout fires; provider timeouts abort the in-flight request and any slot wait across search, fetch, citation, and verification paths.
 - `fetch_page` no longer advertises a fixed 50,000-character `max_length` default; omitting it follows `fetch.default_max_chars` (20,000 shipped), and array fetches now keep completed results, report top-level `errors` for fields that failed, and abort unfinished URLs at a shared 150 ms-guarded batch deadline.
 - Contradictions now force `contested` only when the disagreeing side clears `corroboration.contradiction_min_weight`, and that weight is validated as a finite 0..1 number.

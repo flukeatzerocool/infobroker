@@ -1,5 +1,7 @@
 // @implements REQ-020h allowlist-restrict allowlist-prefer
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   applyDomainPolicy,
   filterBlocked,
@@ -121,5 +123,69 @@ describe("caller domain policy (REQ-020h)", () => {
   it("is a no-op with no policy or an empty include list", () => {
     expect(applyDomainPolicy(rows).kept).toHaveLength(3);
     expect(applyDomainPolicy(rows, { include: [], mode: "restrict" }).excluded).toBe(0);
+  });
+});
+
+describe("quality tier precedence (CR-11)", () => {
+  const config: SourceQualityConfig = {
+    enabled: true,
+    weight: 0.35,
+    primary_source_suffixes: [".gov", ".edu", ".int"],
+    trusted_domains: ["who.int", "nature.com"],
+    low_quality_domains: ["reddit.com"],
+    blocklist: [],
+  };
+
+  it("scores a primary-suffix domain as primary even when also trusted", () => {
+    expect(qualityTier("https://who.int/news", config)).toBe("primary");
+    expect(qualityScore("https://who.int/news", config)).toBe(1);
+    expect(qualityTier("https://www.who.int/news", config)).toBe("primary");
+    expect(qualityScore("https://www.who.int/news", config)).toBe(1);
+  });
+
+  it("keeps low-quality ahead of a primary suffix and blocklist ahead of low", () => {
+    const overlap: SourceQualityConfig = {
+      ...config,
+      trusted_domains: ["nature.com"],
+      low_quality_domains: ["polluted.int"],
+      blocklist: ["blocked.int"],
+    };
+    expect(qualityTier("https://polluted.int/x", overlap)).toBe("low");
+    expect(qualityScore("https://polluted.int/x", overlap)).toBe(-1);
+    expect(qualityTier("https://blocked.int/x", overlap)).toBe("blocked");
+  });
+});
+
+describe("shipped authority policy invariants (CR-11)", () => {
+  const shipped = JSON.parse(readFileSync(join(import.meta.dirname, "..", "config.json"), "utf-8")) as {
+    source_quality: SourceQualityConfig;
+    corroboration: {
+      contradiction_min_weight: number;
+      authority: { domain_overrides: Record<string, number> };
+    };
+  };
+
+  it("covers every low-quality domain with a sub-threshold override and every trusted domain at 0.9+", () => {
+    const overrides = shipped.corroboration.authority.domain_overrides;
+    const ceiling = Math.min(shipped.corroboration.contradiction_min_weight - 0.05, 0.2);
+    for (const domain of shipped.source_quality.low_quality_domains ?? []) {
+      expect(overrides[domain], `low-quality domain ${domain} has no override`).toBeDefined();
+      expect(overrides[domain]!, `low-quality override ${domain}`).toBeLessThanOrEqual(ceiling);
+    }
+    for (const domain of shipped.source_quality.trusted_domains ?? []) {
+      expect(overrides[domain], `trusted domain ${domain} has no override`).toBeDefined();
+      expect(overrides[domain]!, `trusted override ${domain}`).toBeGreaterThanOrEqual(0.9);
+    }
+  });
+
+  it("keeps every override key intentional (trusted, low, or a primary-suffix host)", () => {
+    const overrides = Object.keys(shipped.corroboration.authority.domain_overrides);
+    const trusted = new Set(shipped.source_quality.trusted_domains ?? []);
+    const low = new Set(shipped.source_quality.low_quality_domains ?? []);
+    const suffixes = shipped.source_quality.primary_source_suffixes ?? [];
+    for (const key of overrides) {
+      const intentional = trusted.has(key) || low.has(key) || suffixes.some((suffix) => key.endsWith(suffix));
+      expect(intentional, `unexpected domain override ${key}`).toBe(true);
+    }
   });
 });

@@ -7,6 +7,9 @@ import type { Config } from "./types.js";
 
 export type SourceQualityConfig = NonNullable<Config["source_quality"]>;
 
+/** Shipped source-quality ordering weight (matches config.json source_quality.weight). */
+export const DEFAULT_SOURCE_QUALITY_WEIGHT = 0.35;
+
 function normalizePattern(pattern: string): string {
   return pattern
     .trim()
@@ -49,25 +52,27 @@ export function isBlocked(url: string | undefined, config?: SourceQualityConfig)
 
 export type QualityTier = "primary" | "trusted" | "unknown" | "low" | "blocked";
 
+/** Precedence shared by qualityTier and qualityScore: blocked -> low -> primary -> trusted -> unknown. */
 export function qualityTier(url: string | undefined, config?: SourceQualityConfig): QualityTier {
   if (!config || config.enabled === false) return "unknown";
   if (isBlocked(url, config)) return "blocked";
   const host = hostOf(url);
   if (!host) return "unknown";
-  if ((config.trusted_domains ?? []).some((pattern) => matchesDomain(host, pattern))) return "trusted";
   if ((config.low_quality_domains ?? []).some((pattern) => matchesDomain(host, pattern))) return "low";
   if ((config.primary_source_suffixes ?? []).some((suffix) => host.endsWith(suffix.toLowerCase()))) return "primary";
+  if ((config.trusted_domains ?? []).some((pattern) => matchesDomain(host, pattern))) return "trusted";
   return "unknown";
 }
 
-/** +1 primary source, +0.6 trusted, -1 low quality, 0 otherwise. */
+/** +1 primary source, +0.6 trusted, -1 low quality, 0 otherwise (same precedence as qualityTier). */
 export function qualityScore(url: string | undefined, config?: SourceQualityConfig): number {
   if (!config || config.enabled === false) return 0;
   const host = hostOf(url);
   if (!host) return 0;
-  if ((config.trusted_domains ?? []).some((pattern) => matchesDomain(host, pattern))) return 0.6;
+  if (isBlocked(url, config)) return -1;
   if ((config.low_quality_domains ?? []).some((pattern) => matchesDomain(host, pattern))) return -1;
   if ((config.primary_source_suffixes ?? []).some((suffix) => host.endsWith(suffix.toLowerCase()))) return 1;
+  if ((config.trusted_domains ?? []).some((pattern) => matchesDomain(host, pattern))) return 0.6;
   return 0;
 }
 

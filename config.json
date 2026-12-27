@@ -628,7 +628,26 @@
         "reuters.com": 1.0,
         "apnews.com": 1.0,
         "bbc.com": 0.95,
-        "nytimes.com": 0.95
+        "nytimes.com": 0.95,
+        "pinterest.com": 0.15,
+        "buzzfeed.com": 0.15,
+        "ranker.com": 0.15,
+        "upworthy.com": 0.15,
+        "answers.com": 0.15,
+        "ehow.com": 0.15,
+        "wikihow.com": 0.15,
+        "pinterest.co.uk": 0.15,
+        "theguardian.com": 0.9,
+        "wsj.com": 0.9,
+        "ft.com": 0.9,
+        "washingtonpost.com": 0.9,
+        "npr.org": 0.9,
+        "arxiv.org": 0.9,
+        "wikipedia.org": 0.9,
+        "un.org": 0.9,
+        "europa.eu": 0.9,
+        "nature.com": 0.95,
+        "science.org": 0.95
       }
     },
     "contradiction_min_weight": 0.35
