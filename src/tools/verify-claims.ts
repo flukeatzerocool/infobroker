@@ -13,7 +13,7 @@ import type { ToolContext } from "../tool-registration.js";
 const VERIFY_CLAIMS_INPUT = z.object({
       query: z.string().optional().describe("One claim to verify; the server splits it into up to five sub-claims. Supply either query or claims, not both"),
       claims: z.array(z.string()).optional().describe("Independent claims to verify as a batch (bounded by corroboration.max_batch_claims, default 10); seeded verbatim and returned one finding per distinct claim in this order, with identical claims collapsed and every input index reported. Supply either query or claims, not both"),
-      max_iterations: z.number().min(1).max(10).optional().default(5).describe("Maximum search-refinement passes (1-10, default 5)"),
+      max_iterations: z.number().min(1).max(10).optional().default(3).describe("Maximum search-refinement passes (1-10, default 3)"),
       confidence_threshold: z.number().min(0).max(1).optional().default(0.8).describe("Minimum confidence to report a finding as confirmed (0-1, default 0.8)"),
       providers: z.array(z.string()).optional().describe("Optional array of provider slugs to limit the search to"),
       priority: z.enum(["speed", "quality", "privacy", "free_only"]).optional().describe("Route the corroboration pool by intent without leaving the provider list: privacy restricts it to non-forwarding providers, quality orders it by provider priority, free_only drops keyed and self-hosted tiers"),

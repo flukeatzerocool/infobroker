@@ -97,8 +97,9 @@ the decision are recorded in `DECISIONS.md` (D-154).
 
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
-| `corroboration.max_iterations` | `5` | Fact-checker | Lower to bound cost; raise for contested claims. |
-| `corroboration.max_http_calls` | `30` | Operator | The hard spend cap for one verification. |
+| `corroboration.max_iterations` | `3` | Fact-checker | Lower to bound cost; raise for contested claims. |
+| `corroboration.max_http_calls` | `15` | Operator | The hard spend cap for one verification. |
+| `corroboration.contradiction_min_weight` | `0.35` | Fact-checker | Minimum source authority for a contradiction to force `contested`. |
 | `corroboration.max_batch_claims` | `10` | Fact-checker | Raise for large batches; split above the cap. |
 | `corroboration.modality_markers` | object | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `corroboration.confidence_threshold` | `0.8` | Fact-checker | Raise to demand stronger agreement before a verdict. |
@@ -198,6 +199,6 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
 | `preservation.enabled` | `true` | Fact-checker | Disable to skip archived-source preservation entirely. |
-| `preservation.archive` | `true` | Fact-checker | `true` fetches an archive snapshot; disable on metered networks. |
+| `preservation.archive` | `false` | Fact-checker | `false` skips archive fetches while snapshots remain enabled; set `true` on metered networks only when archive copies are required. |
 | `preservation.max_sources_per_finding` | `3` | Fact-checker | Raise to preserve more evidence per finding. |
 | `preservation.max_bytes` | `2000000` | Operator | The preserved-payload cap; raise only with storage headroom. |

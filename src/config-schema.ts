@@ -167,6 +167,7 @@ const DEFAULTS_SCHEMA = object({
 const CORROBORATION_SCHEMA = object({
   max_iterations: leaf("integer", undefined, { minimum: 1 }),
   max_http_calls: leaf("integer", undefined, { minimum: 1 }),
+  contradiction_min_weight: leaf("number", "Minimum authority weight for a contradiction to force contested", { minimum: 0, maximum: 1 }),
   max_batch_claims: leaf("integer", undefined, { minimum: 1, maximum: 25 }),
   modality_markers: object({
     reported: arrayOf(stringNode()),

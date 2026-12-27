@@ -37,6 +37,7 @@ import { claimsConflict, locateSupport, supportVerdict, type SupportVerdict } fr
 import { readModality } from "./modality.js";
 import { withTimeout } from "./lib/timeout.js";
 import { judgeSupport } from "./support-judge.js";
+import { capSnippet, compactMode } from "./verbosity.js";
 import {
   AttemptSink,
   boundAttemptTrail,
@@ -278,6 +279,7 @@ export function reconcileClaims(
   confidenceThreshold = 0.5,
   /** REQ-026a/REQ-026k: authority and freshness context for this reconciliation. */
   evidenceOptions?: EvidenceOptions,
+  contradictionMinWeight = 0.35,
 ): void {
   for (const r of results) {
     if (!r.title) continue;
@@ -334,6 +336,13 @@ export function reconcileClaims(
     }
   }
 
+  const weightOfSource = (source: Source): number => {
+    if (!authorityWeights) return DEFAULT_UNKNOWN_AUTHORITY;
+    return resolveSourceAuthority(source, authorityWeights, evidenceOptions?.authority).weight;
+  };
+  const credibleContradiction = (source: Source): boolean =>
+    weightOfSource(source) >= contradictionMinWeight;
+
   for (const [, finding] of findings) {
     const sources = finding.sources;
     // REQ-026j: a span judged insufficient cannot corroborate the claim. A
@@ -361,6 +370,7 @@ export function reconcileClaims(
       // quietly reduced to a lone unverified source.
       if (sources.length >= 2) {
         const conflicting = sources.filter((source) =>
+          credibleContradiction(source) &&
           claimsConflict(source.snippet || source.claim || source.title, finding.claim ?? finding.topic),
         );
         if (conflicting.length > 0) {
@@ -418,10 +428,15 @@ export function reconcileClaims(
     const crossClusterConflict =
       clusters.length > 1 &&
       (clusters.some((cluster) =>
-        cluster.members.some((member) => member.support === "contradicts")
+        cluster.members.some((member) => member.support === "contradicts" && credibleContradiction(member))
       ) ||
         clusters.some((a, i) =>
-          clusters.some((b, j) => j > i && claimsConflict(a.representative, b.representative))
+          clusters.some(
+            (b, j) =>
+              j > i &&
+              claimsConflict(a.representative, b.representative) &&
+              [...a.members, ...b.members].some((member) => credibleContradiction(member)),
+          )
         ));
 
     if (crossClusterConflict) {
@@ -878,6 +893,8 @@ export async function corroborate(
     config.corroboration.max_kb_recall_sources ?? DEFAULT_MAX_KB_RECALL_SOURCES;
   const firstPassMaxProviders = config.corroboration.first_pass_max_providers;
   const similarityThreshold = config.corroboration.similarity_threshold;
+  const configuredMinWeight = config.corroboration.contradiction_min_weight;
+  const contradictionMinWeight = typeof configuredMinWeight === "number" ? configuredMinWeight : 0.35;
   const authorityWeights = mergeAuthorityWeights(
     config.corroboration.authority,
     config.corroboration.authority_weights,
@@ -967,10 +984,6 @@ export async function corroborate(
       attemptSink.record(skipAttempt(slug, "cooldown"));
       continue;
     }
-    if (checkQuota(slug, config.providers[slug]?.rate_limit).exhausted) {
-      attemptSink.record(skipAttempt(slug, "quota_exhausted"));
-      continue;
-    }
     if (resolveSearcher(slug, searchers)) {
       availableProviders.push(slug);
     } else {
@@ -1047,7 +1060,7 @@ export async function corroborate(
             provider: r.provider || undefined,
             retrieval_origin: "knowledge_base" as const,
           }));
-        reconcileClaims(findings, recalled, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions);
+        reconcileClaims(findings, recalled, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions, contradictionMinWeight);
       } catch {
         // KB unavailable for this claim — the external pass still runs.
       }
@@ -1164,7 +1177,7 @@ export async function corroborate(
             if (outcome.entry) attemptSink.record(withScope(outcome.entry, passQuery, claimIndex));
             if (outcome.results) {
               providersUsed.add(outcome.slug);
-              reconcileClaims(findings, outcome.results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions);
+              reconcileClaims(findings, outcome.results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions, contradictionMinWeight);
             }
           }
           const barMet =
@@ -1251,7 +1264,7 @@ export async function corroborate(
         if (result.status === "fulfilled" && result.value) {
           const { slug, results } = result.value;
           providersUsed.add(slug);
-          reconcileClaims(findings, results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions);
+          reconcileClaims(findings, results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions, contradictionMinWeight);
         }
       }
     }
@@ -1325,7 +1338,23 @@ export async function corroborate(
     }
   }
 
-  const finalFindings = annotateAnalysis(condensed, confidenceThreshold);
+  const compact = compactMode(config);
+  const configuredSnippetMax = config.output.snippet_max_chars;
+  const snippetMax = typeof configuredSnippetMax === "number" ? configuredSnippetMax : 600;
+  const shapedFindings = compact
+    ? condensed.map((finding) => ({
+        ...finding,
+        sources: finding.sources.map((source) => {
+          const { content_sha256, snapshot_tier, snapshot_basis, snapshot_url, snapshot_truncated, ...rest } = source;
+          void content_sha256; void snapshot_tier; void snapshot_basis; void snapshot_url; void snapshot_truncated;
+          return {
+            ...rest,
+            ...(typeof source.snippet === "string" ? { snippet: capSnippet(source.snippet, snippetMax) } : {}),
+          };
+        }),
+      }))
+    : condensed;
+  const finalFindings = annotateAnalysis(shapedFindings, confidenceThreshold);
   return {
     findings: finalFindings,
     agreement_map: agreementMap,
@@ -1342,35 +1371,37 @@ export async function corroborate(
       condensed.length > 0 && condensed.every((f) => f.confidence >= confidenceThreshold)
         ? "complete"
         : "partial",
-    provenance: {
-      tool: "infobroker",
-      version: readVersion(),
-      max_iterations: maxIterations,
-      confidence_threshold: confidenceThreshold,
-      source_types: sourceTypes,
-      findings: condensed.map((f, index) => ({
-        index,
-        source_types: f.source_types,
-      })),
-      config_hash: sha256Text(JSON.stringify({
-        corroboration: config.corroboration,
-        preservation: config.preservation ?? {},
-      })),
-      sources: condensed.flatMap((f, findingIndex) =>
-        f.sources.map((s) => ({
-          finding_index: findingIndex,
-          url: s.url,
-          retrieved_at: s.retrieved_at,
-          content_sha256: s.content_sha256,
-          snapshot_tier: s.snapshot_tier,
-          snapshot_basis: s.snapshot_basis,
-          snapshot_url: s.snapshot_url,
-          snapshot_truncated: s.snapshot_truncated,
-          source_family: s.source_family,
-          provider: s.provider,
+    ...(compact ? {} : {
+      provenance: {
+        tool: "infobroker",
+        version: readVersion(),
+        max_iterations: maxIterations,
+        confidence_threshold: confidenceThreshold,
+        source_types: sourceTypes,
+        findings: condensed.map((f, index) => ({
+          index,
+          source_types: f.source_types,
         })),
-      ),
-    },
+        config_hash: sha256Text(JSON.stringify({
+          corroboration: config.corroboration,
+          preservation: config.preservation ?? {},
+        })),
+        sources: condensed.flatMap((f, findingIndex) =>
+          f.sources.map((s) => ({
+            finding_index: findingIndex,
+            url: s.url,
+            retrieved_at: s.retrieved_at,
+            content_sha256: s.content_sha256,
+            snapshot_tier: s.snapshot_tier,
+            snapshot_basis: s.snapshot_basis,
+            snapshot_url: s.snapshot_url,
+            snapshot_truncated: s.snapshot_truncated,
+            source_family: s.source_family,
+            provider: s.provider,
+          })),
+        ),
+      },
+    }),
   };
 }
 

@@ -4154,3 +4154,15 @@ batch with per-URL timeout errors, and `fetch.default_max_chars` (20000) sets
 the omitted-length default. HTML extraction drops cookie/ad chrome alongside
 existing boilerplate, while compact passage responses omit duplicated aliases
 without changing the normal contract.
+
+### D-154: Authority-Weighted Contradictions and Compact Verification (2026-12-27)
+
+A single low-authority post could flip a claim confirmed by major outlets
+because any contradicting cluster forced `contested`. Contradictions now count
+toward `contested` only when the contradicting source's resolved authority
+meets `corroboration.contradiction_min_weight` (0.35); lower-authority
+contradictions remain in the evidence without vetoing the agreeing cluster.
+Social/UGC content-farm domains carry low overrides and trusted outlets high
+ones, verification defaults tighten to three iterations and fifteen HTTP calls
+with `preservation.archive` off (snapshots stay enabled), and compact output
+caps source snippets while dropping optional snapshot/provenance arrays.

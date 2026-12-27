@@ -169,3 +169,10 @@ a report is non-asserted, declare it in the manifest:
 The report validator fails when the attribution does not appear in the body, so
 a hedged source can never be upgraded to fact silently (REQ-026h, REQ-116).
 
+
+## Contradiction threshold and compact output
+
+A contradiction below `corroboration.contradiction_min_weight` (default 0.35)
+stays in the evidence but does not force `contested` against a strong agreeing
+cluster. Compact verification output caps source snippets and omits optional
+snapshot/provenance arrays while keeping verdicts, spans, and diagnostics.

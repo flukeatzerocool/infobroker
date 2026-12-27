@@ -549,8 +549,8 @@
     "timeline": true
   },
   "corroboration": {
-    "max_iterations": 5,
-    "max_http_calls": 30,
+    "max_iterations": 3,
+    "max_http_calls": 15,
     "max_batch_claims": 10,
     "modality_markers": {
       "reported": [
@@ -618,9 +618,20 @@
       },
       "domain_overrides": {
         "nasa.gov": 1.0,
-        "who.int": 1.0
+        "who.int": 1.0,
+        "reddit.com": 0.1,
+        "instagram.com": 0.1,
+        "facebook.com": 0.1,
+        "tiktok.com": 0.1,
+        "quora.com": 0.15,
+        "medium.com": 0.2,
+        "reuters.com": 1.0,
+        "apnews.com": 1.0,
+        "bbc.com": 0.95,
+        "nytimes.com": 0.95
       }
-    }
+    },
+    "contradiction_min_weight": 0.35
   },
   "output": {
     "max_chars": 50000,
@@ -790,7 +801,7 @@
   },
   "preservation": {
     "enabled": true,
-    "archive": true,
+    "archive": false,
     "max_sources_per_finding": 3,
     "max_bytes": 2000000
   },

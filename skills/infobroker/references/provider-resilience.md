@@ -88,3 +88,8 @@ Enable JSON output in both instances' `settings.yml` (`search.formats:
 DuckDuckGo and Google CSE disabled inside SearXNG), probe each engine with
 `!bing` / `!yahoo`, then restart the container. Put the URLs in
 `INFOBROKER_SEARXNG_URL`; the second instance serves when the first fails.
+
+Verification uses tighter bounds by default (`max_http_calls: 15`,
+`max_iterations: 3`), skips cooling/quota-exhausted providers before the first
+pass, and keeps ambiguous low-authority contradictions as evidence without
+flipping a strongly confirmed finding.

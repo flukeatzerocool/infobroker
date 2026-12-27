@@ -220,6 +220,8 @@ export interface Config {
     };
     /** REQ-026j: optional advisory judge; off by default. */
     support_judge?: SupportJudgeConfig;
+    /** REQ-026f: minimum source authority for a contradiction to force contested. */
+    contradiction_min_weight?: number;
   };
   preservation?: {
     enabled?: boolean;

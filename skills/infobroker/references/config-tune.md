@@ -11,13 +11,14 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 |-----|---------|--------|
 | `first_pass_max_providers` | 5 | How many providers the Phase-1 broad pass queries (highest priority first). Tighter = fewer calls and less latency; looser = broader first pass before refinement. The remaining pool still serves gap refinement. |
 | `first_pass_max_results` | 5 | Results fetched per provider in Phase 1. Halving it roughly halves Phase-1 token volume. |
-| `max_http_calls` | 30 | Ceiling on total HTTP calls per `verify_claims` run. Lower it to hard-cap cost; too low forces `corroboration: "partial"`. |
-| `max_iterations` | 5 | Refinement rounds (capped at 10). Lower = cheaper, more gaps left open. |
+| `max_http_calls` | 15 | Ceiling on total HTTP calls per `verify_claims` run. Lower it to hard-cap cost; too low forces `corroboration: "partial"`. |
+| `max_iterations` | 3 | Refinement rounds (capped at 10). Lower = cheaper, more gaps left open. |
 | `max_batch_claims` | 10 | Claims accepted in one `verify_claims` batch call (integer 1–25; the tool rejects a larger request). Lower = smaller batches, more calls. |
 | `modality_markers` | see `config.json` | Marker lexicon for `reported`/`speculative` attribution. Override either list; supplying an empty list disables that category (every source reads asserted). |
 | `similarity_threshold` | 0.3 | Claim-clustering threshold. Higher = stricter agreement (more contested findings); lower = looser grouping. |
 | `confidence_threshold` | 0.8 | Bar for `green`/confirmed. Lower = more findings confirmed earlier (earlier exit, fewer calls). |
-| `authority` | — | Per-source-type weights with an explicit `unknown` (0.6, below web at 0.7), plus a per-domain override table. Affects confidence, not call count. |
+| `authority` | — | Per-source-type weights with an explicit `unknown` (0.6, below web at 0.7), plus a per-domain override table (social/UGC low, major outlets high). Affects confidence, not call count. |
+| `contradiction_min_weight` | 0.35 | Minimum authority for a contradiction to force `contested`; lower-authority contradictions remain recorded evidence. |
 | `kb_recall` | true | Whether prior KB findings reconcile first. Keep on — it is the cheapest corroboration source. |
 
 ## Deep read (`deep`)

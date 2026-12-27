@@ -260,6 +260,12 @@
           "type": "integer",
           "minimum": 1
         },
+        "contradiction_min_weight": {
+          "type": "number",
+          "description": "Minimum authority weight for a contradiction to force contested",
+          "minimum": 0,
+          "maximum": 1
+        },
         "max_batch_claims": {
           "type": "integer",
           "minimum": 1,
