@@ -7,9 +7,11 @@ const DEFAULT_RETRY_COUNT = 3;
 
 export class RetryableError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  retryAfterMs?: number;
+  constructor(message: string, status: number, retryAfterMs?: number) {
     super(message);
     this.status = status;
+    if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs;
     this.name = "RetryableError";
   }
 }
@@ -53,7 +55,7 @@ export async function retryWithBackoff<T>(
       lastError = e instanceof Error ? e : new Error(String(e));
       if (!isRetryable(lastError, retryOnTimeout)) throw lastError;
       if (attempt < delays.length) {
-        await sleep(delays[attempt] * (0.5 + Math.random() * 0.5));
+        await sleep(delays[attempt] * Math.random());
       }
     }
   }
@@ -66,10 +68,14 @@ function isRetryable(e: Error, retryOnTimeout = false): boolean {
   // timeout is opt-in for callers that have a bounded remaining budget.
   if (e instanceof TimeoutError) return retryOnTimeout;
   if (e instanceof RetryableError) {
-    return e.status === 429 || (e.status >= 500 && e.status <= 599);
+    // A 429 advances to the next provider and lets cooldown honor Retry-After
+    // or the rate-limit bench; immediate retries amplify throttling.
+    if (e.status === 429) return false;
+    return e.status >= 500 && e.status <= 599;
   }
+  if (e.name === "BotChallengeError") return false;
   const msg = e.message;
-  return /\b429\b|\b50[0-9]\b|rate.?limit|too many requests|service unavailable/i.test(msg);
+  return /\b50[0-9]\b|service unavailable/i.test(msg);
 }
 
 function sleep(ms: number): Promise<void> {

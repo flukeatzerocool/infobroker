@@ -2,6 +2,7 @@
 import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
+import { retryAfterFromResponse } from "../lib/retry-after.js";
 import { markKeySuccess, noteAuthStatus, resolveApiKey } from "../key-pool.js";
 import { infobrokerFetch } from "../http.js";
 
@@ -29,7 +30,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
 
   if (!resp.ok) {
     noteAuthStatus("tavily", apiKey, resp.status);
-    throw new RetryableError(`Tavily returned HTTP ${resp.status}`, resp.status);
+    throw new RetryableError(`Tavily returned HTTP ${resp.status}`, resp.status, retryAfterFromResponse(resp));
   }
 
   if (apiKey) markKeySuccess("tavily", apiKey);

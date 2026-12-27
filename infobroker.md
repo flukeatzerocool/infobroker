@@ -478,7 +478,7 @@ WHEN every provider in the serving task's dispatch chain is exhausted by errors 
 A hedged dispatch SHALL cancel the provider requests that lose the race once a provider returns a usable answer, so a losing provider stops consuming quota and stops recording attempt statistics. A cancelled provider SHALL NOT be recorded as a failure, SHALL NOT enter cooldown, and SHALL NOT be counted as an attempted link in the chain. Cancellation SHALL reach the request that is still in flight, and SHALL NOT alter a provider that had already answered. When the dispatch ends in exhaustion, no provider SHALL be cancelled before its own request settles, and the response SHALL be the exhaustion error defined by REQ-031. A cancelled attempt MAY be reported in response diagnostics without counting as a failure or an attempted link. _Check:_ G1.
 
 **REQ-032 — Retry Policy**
-Providers SHALL retry rate-limit and server errors before advancing to the next provider in the fallback chain. A provider call that exceeds its timeout SHALL advance to hedge or fallback rather than retry a full attempt, unless the provider enables the `retry_on_timeout` opt-in. Retry backoff and maximum retry count SHALL be configurable per provider in `config.json`. _Check:_ G1.
+Providers SHALL retry server errors before advancing to the next provider in the fallback chain. A rate-limit response SHALL NOT be retried immediately; fallback SHALL advance and cooldown SHALL honor a bounded `Retry-After` when present. A provider call that exceeds its timeout SHALL advance to hedge or fallback rather than retry a full attempt, unless the provider enables the `retry_on_timeout` opt-in. Retry backoff uses full jitter and SHALL be configurable per provider in `config.json`. _Check:_ G1.
 
 **REQ-033 — Persistent Quota Tracking**
 Daily and monthly quota counters SHALL persist to the quota state file defined in §10.1. Counter state SHALL be durably written to disk under an adjacent cross-process lock, such that concurrent processes cannot exceed a cap and quota enforcement survives restarts. An attempt SHALL be reserved atomically before dispatch and SHALL count even when it fails or returns empty. Counters reset on schedule (daily at midnight UTC, monthly at month boundary); per-minute budgets share the provider runtime store. _Check:_ G1.
@@ -489,8 +489,10 @@ At 80% of quota usage, the `inspect_providers` health action SHALL report status
 **REQ-035 — Request Timeout**
 Each outbound provider call SHALL be bounded by a configurable timeout. A call
 that exceeds the timeout SHALL be treated as a transient failure and SHALL
-trigger fallback chain advancement. The timeout is configurable per provider in
-`config.json`. _Check:_ G1.
+trigger fallback chain advancement. Providers that are cooling down, quota
+exhausted, or unusable SHALL be filtered before chain selection so they do not
+consume a first-pass slot; only an all-open chain retains panic dispatch. The
+timeout is configurable per provider in `config.json`. _Check:_ G1.
 
 **REQ-036 — Latency Tracking Window**
 Provider latency metrics reported via the `inspect_providers` health action SHALL be computed over

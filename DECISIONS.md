@@ -4110,3 +4110,13 @@ in-flight lease, while per-provider `per_second` pacing keeps its jitter and
 local queue. Providers without the new keys stay unthrottled by per-minute and
 concurrency caps, so the change is additive. Slots are released in `finally`
 and stale leases expire, so a failed or crashed call cannot block a provider.
+
+### D-150: Retry-After, No Immediate 429 Retry, and Filtering Cooling Providers (2026-12-27)
+
+Retrying a 429 inside the same provider multiplies load and hides the remote
+delay. A 429 now advances to fallback immediately, while cooldown uses the
+larger of the configured bench and a bounded `Retry-After` header. Known
+unavailable providers (cooling, quota-exhausted, unusable) are removed before
+chain selection so the first-pass budget is spent on providers that can answer;
+an all-open chain still keeps one panic probe. Shorter interactive timeouts and
+a smaller request budget bound latency without forcing a keyed provider.

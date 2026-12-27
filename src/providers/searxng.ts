@@ -2,6 +2,7 @@
 import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
+import { retryAfterFromResponse } from "../lib/retry-after.js";
 import { getSearxngUrls } from "../config.js";
 import { probeInstances } from "../endpoint-instances.js";
 import { infobrokerFetch } from "../http.js";
@@ -34,7 +35,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
         providerSlug: "searxng",
         signal: options?.signal,
       });
-      if (!resp.ok) throw new RetryableError(`SearXNG returned HTTP ${resp.status}`, resp.status);
+      if (!resp.ok) throw new RetryableError(`SearXNG returned HTTP ${resp.status}`, resp.status, retryAfterFromResponse(resp));
       const data = (await resp.json()) as SearxngPayload;
       const raw = (data.results || []).slice(0, 10).map((item) => ({
         title: item.title,

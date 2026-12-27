@@ -3,6 +3,7 @@ import { loadHtml, USER_AGENT } from "../lib/html.js";
 import type { SearchResult, SearchOptions, Provider } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError, BotChallengeError } from "../retry.js";
+import { retryAfterFromResponse } from "../lib/retry-after.js";
 import { infobrokerFetch } from "../http.js";
 
 const DDG_URL = "https://html.duckduckgo.com/html/";
@@ -35,7 +36,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   }
 
   if (!resp.ok) {
-    throw new RetryableError(`DuckDuckGo returned HTTP ${resp.status}`, resp.status);
+    throw new RetryableError(`DuckDuckGo returned HTTP ${resp.status}`, resp.status, retryAfterFromResponse(resp));
   }
 
   const html = await resp.text();

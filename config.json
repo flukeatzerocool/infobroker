@@ -21,8 +21,9 @@
       },
       "enabled": true,
       "priority": 10,
-      "timeout": 10000,
-      "resells": true
+      "timeout": 8000,
+      "resells": true,
+      "retry_count": 0
     },
     "jina": {
       "tier": "free_http",
@@ -35,7 +36,8 @@
       "enabled": true,
       "priority": 10,
       "timeout": 15000,
-      "retry_backoff_ms": 1000
+      "retry_backoff_ms": 1000,
+      "retry_count": 1
     },
     "wikipedia": {
       "tier": "free_http",
@@ -120,7 +122,9 @@
       "auth_env": "INFOBROKER_SEMANTIC_SCHOLAR_API_KEY",
       "auth_optional": true,
       "enabled": true,
-      "priority": 25
+      "priority": 25,
+      "timeout": 6000,
+      "retry_count": 0
     },
     "stack_exchange": {
       "tier": "free_http",
@@ -160,8 +164,9 @@
       },
       "enabled": true,
       "priority": 5,
-      "timeout": 30000,
-      "resells": true
+      "timeout": 10000,
+      "resells": true,
+      "retry_count": 1
     },
     "openalex": {
       "tier": "free_http",
@@ -245,7 +250,8 @@
       },
       "enabled": true,
       "priority": 15,
-      "timeout": 15000
+      "timeout": 8000,
+      "retry_count": 1
     },
     "gdelt": {
       "tier": "free_http",
@@ -260,7 +266,8 @@
       },
       "enabled": true,
       "priority": 15,
-      "timeout": 15000
+      "timeout": 8000,
+      "retry_count": 0
     },
     "sec_edgar": {
       "tier": "free_http",
@@ -367,7 +374,9 @@
       "url_env": "INFOBROKER_SEARXNG_URL",
       "enabled": false,
       "priority": 40,
-      "resells": true
+      "resells": true,
+      "timeout": 10000,
+      "retry_count": 1
     },
     "native_fetch": {
       "tier": "builtin",
@@ -377,7 +386,8 @@
       "rate_limit": {},
       "enabled": true,
       "priority": 1,
-      "timeout": 30000
+      "timeout": 20000,
+      "retry_count": 1
     }
   },
   "dispatch": {
@@ -612,7 +622,7 @@
   "output": {
     "max_chars": 50000,
     "response_max_chars": 50000,
-    "request_budget_ms": 300000,
+    "request_budget_ms": 60000,
     "latency_window_size": 100,
     "latency_window_strategy": "both",
     "latency_window_ms": 900000,

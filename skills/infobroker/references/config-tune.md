@@ -82,6 +82,7 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 |---|---|
 | `per_second` / `jitter_ms` | Shared minimum interval plus random jitter, enforced across processes. |
 | `per_minute` | Shared per-minute request budget; excess calls wait for the next window. |
+| `retry_count` / `retry_backoff_ms` | Per-provider retries for 5xx errors only; 429 advances to fallback and cooldown honors `Retry-After`. Default interactive timeouts are 6–10 s and native fetch 20 s. |
 | `max_concurrency` | Maximum concurrent in-flight calls; a slot is released on completion, failure, or a short lease expiry. |
 
 ## Shared runtime state

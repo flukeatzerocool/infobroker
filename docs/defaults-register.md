@@ -116,7 +116,7 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
 | `output.max_chars` | `50000` | Reader | The response truncation cap; raise only with a client that can use it. |
-| `output.request_budget_ms` | `300000` | Operator | Wall-clock ceiling for search, fetch, and verification; lower it to bound spend. |
+| `output.request_budget_ms` | `60000` | Operator | Wall-clock ceiling for search, fetch, and verification; lower it to bound spend. Provider timeouts default to 6–10 seconds for interactive search and 20 seconds for native fetch, with retries disabled on DuckDuckGo/GDELT/Semantic Scholar. |
 | `output.response_max_chars` | `50000` | Reader | The shared finalizer cap; keep aligned with `max_chars`. |
 | `output.latency_window_size` | `100` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `output.latency_window_strategy` | `both` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |

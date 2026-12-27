@@ -62,6 +62,25 @@ describe("provider error classification (REQ-038, REQ-038a)", () => {
     expect(unauthorized.decision).toMatchObject({ action: "bench", bench_ms: 3_600_000 });
   });
 
+  it("honors Retry-After above the decided bench, bounded to 15 minutes", () => {
+    const fromHeader = recordProviderFailure(
+      "retry-after-provider",
+      new RetryableError("rate limited", 429, 600_000),
+      { output: {} },
+      { useDefaultPolicy: true },
+    );
+    expect(fromHeader.decision).toMatchObject({ action: "bench", bench_ms: 600_000 });
+    expect(fromHeader.benchSource).toBe("retry_after");
+    const capped = recordProviderFailure(
+      "retry-after-cap-provider",
+      new RetryableError("rate limited", 429, 3_600_000),
+      { output: {} },
+      { useDefaultPolicy: true },
+    );
+    expect(capped.decision).toMatchObject({ action: "bench", bench_ms: 900_000 });
+    expect(capped.benchSource).toBe("retry_after");
+  });
+
   it("benches CAPTCHA on the captcha ladder rather than the auth ladder", () => {
     const result = recordProviderFailure(
       "captcha-provider",

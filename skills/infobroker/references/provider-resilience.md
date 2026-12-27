@@ -37,7 +37,10 @@ Cooldown, open-count, failure-streak, half-open lease, pacing-window, and
 concurrency-slot state lives in the
 shared provider-state SQLite store under the state directory, so separate
 server processes see one circuit; if it cannot open, runtime state falls back
-to memory and an audit record is written. Each bench carries bounded jitter
+to memory and an audit record is written. A 429 advances to the next provider immediately; its bench is the larger of the
+ladder rung and a bounded `Retry-After` header (up to 15 minutes). Providers
+that are cooling, quota-exhausted, or unusable are filtered before chain
+selection so they do not consume a first-pass slot. Each bench carries bounded jitter
 (20% by default) so a fleet does not retry in lockstep. Concurrent failure reports while a circuit is already open
 coalesce into the in-flight bench without advancing the ladder. A half-open
 provider is probed once; a success closes the circuit.

@@ -967,6 +967,10 @@ export async function corroborate(
       attemptSink.record(skipAttempt(slug, "cooldown"));
       continue;
     }
+    if (checkQuota(slug, config.providers[slug]?.rate_limit).exhausted) {
+      attemptSink.record(skipAttempt(slug, "quota_exhausted"));
+      continue;
+    }
     if (resolveSearcher(slug, searchers)) {
       availableProviders.push(slug);
     } else {

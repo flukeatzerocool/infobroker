@@ -15,6 +15,7 @@ import {
   type CircuitPolicyConfig,
 } from "./circuit-policy.js";
 import { hasUsableKey } from "./key-pool.js";
+import { MAX_RETRY_AFTER_MS } from "./lib/retry-after.js";
 
 export interface ProviderResilienceConfig {
   output?: {
@@ -27,6 +28,29 @@ export interface ProviderFailureResult {
   errorClass: CircuitErrorClass;
   decision: CircuitDecision;
   rotateOnly: boolean;
+  benchSource?: "policy" | "retry_after";
+}
+
+function retryAfterMsOf(error: unknown): number | undefined {
+  if (error === null || typeof error !== "object") return undefined;
+  const candidate = (error as { retryAfterMs?: unknown }).retryAfterMs;
+  if (typeof candidate !== "number" || !Number.isFinite(candidate)) return undefined;
+  return Math.min(Math.max(0, candidate), MAX_RETRY_AFTER_MS);
+}
+
+function applyRetryAfter(
+  errorClass: CircuitErrorClass,
+  decision: CircuitDecision,
+  error: unknown,
+): { decision: CircuitDecision; benchSource: "policy" | "retry_after" } {
+  if (errorClass !== "rate_limit" || decision.action !== "bench" || decision.bench_ms === undefined) {
+    return { decision, benchSource: "policy" };
+  }
+  const retryAfterMs = retryAfterMsOf(error);
+  if (retryAfterMs === undefined) return { decision, benchSource: "policy" };
+  const bounded = Math.min(retryAfterMs, MAX_RETRY_AFTER_MS);
+  if (bounded <= decision.bench_ms) return { decision, benchSource: "policy" };
+  return { decision: { ...decision, bench_ms: bounded }, benchSource: "retry_after" };
 }
 
 export function classifyProviderError(error: unknown): CircuitErrorClass {
@@ -73,25 +97,35 @@ export function recordProviderFailure(
   if (!configuredPolicy && !options.useDefaultPolicy) {
     // Partial config fixtures (and older configs without a circuit block)
     // retain the simple 429/bot-challenge cooldown behavior.
-    const decision = { action: "none" as const, error_class: errorClass };
+    let decision: CircuitDecision = { action: "none", error_class: errorClass };
+    let benchSource: "policy" | "retry_after" = "policy";
     if (!rotateOnly && shouldCooldown(error)) {
-      const ms = cooldownDurationMs(config?.output?.rate_limit_cooldown_ms);
-      if (ms > 0) markCooldown(slug, ms);
+      const baseMs = cooldownDurationMs(config?.output?.rate_limit_cooldown_ms);
+      const retryAfterMs = retryAfterMsOf(error);
+      const ms = Math.max(baseMs, retryAfterMs ?? 0);
+      if (ms > 0) {
+        if (retryAfterMs !== undefined && retryAfterMs > baseMs) {
+          decision = { action: "bench", bench_ms: ms, error_class: errorClass };
+          benchSource = "retry_after";
+        }
+        markCooldown(slug, ms);
+      }
     }
-    return { errorClass, decision, rotateOnly };
+    return { errorClass, decision, rotateOnly, benchSource };
   }
   const policy: CircuitPolicyConfig = {
     ...DEFAULT_CIRCUIT_POLICY,
     ...(configuredPolicy ?? {}),
   };
-  const decision = decideCircuit(
+  const baseDecision = decideCircuit(
     errorClass,
     bumpFailureStreak(slug),
     circuitOpenCount(slug),
     policy,
   );
+  const { decision, benchSource } = applyRetryAfter(errorClass, baseDecision, error);
   if (!rotateOnly && decision.action === "bench" && decision.bench_ms !== undefined && !inCooldown(slug)) {
     markCooldown(slug, decision.bench_ms, Date.now(), decision.error_class);
   }
-  return { errorClass, decision, rotateOnly };
+  return { errorClass, decision, rotateOnly, benchSource };
 }

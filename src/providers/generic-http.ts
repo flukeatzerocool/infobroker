@@ -2,6 +2,7 @@
 import type { SearchResult, Provider, ProviderConfig } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { ParseError, RetryableError } from "../retry.js";
+import { retryAfterFromResponse } from "../lib/retry-after.js";
 import { infobrokerFetch } from "../http.js";
 import { markKeySuccess, noteAuthStatus, resolveApiKeyForEnv } from "../key-pool.js";
 
@@ -110,7 +111,7 @@ export function createGenericProvider(slug: string, cfg: ProviderConfig): Provid
 
     if (!resp.ok) {
       if (key) noteAuthStatus(slug, key, resp.status);
-      throw new RetryableError(`${slug} returned HTTP ${resp.status}`, resp.status);
+      throw new RetryableError(`${slug} returned HTTP ${resp.status}`, resp.status, retryAfterFromResponse(resp));
     }
 
     if (key) markKeySuccess(slug, key);

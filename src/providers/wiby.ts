@@ -5,6 +5,7 @@ import { loadHtml } from "../lib/html.js";
 import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
+import { retryAfterFromResponse } from "../lib/retry-after.js";
 import { infobrokerFetch } from "../http.js";
 
 const WIBY_URL = "https://wiby.me/";
@@ -27,7 +28,7 @@ async function searchJson(query: string, signal?: AbortSignal): Promise<SearchRe
     // REQ-038: Wiby serves both surfaces from one host, so a rate limit or a
     // server error here would be repeated by the HTML fallback. Surface it and
     // let the attempt path bench or retry the provider.
-    throw new RetryableError(`Wiby JSON returned HTTP ${resp.status}`, resp.status);
+    throw new RetryableError(`Wiby JSON returned HTTP ${resp.status}`, resp.status, retryAfterFromResponse(resp));
   }
   if (!resp.ok) return null;
   let rows: WibyJsonRow[];
@@ -49,7 +50,7 @@ async function searchJson(query: string, signal?: AbortSignal): Promise<SearchRe
 async function searchHtml(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
   const resp = await infobrokerFetch(`${WIBY_URL}?q=${encodeURIComponent(query)}`, { providerSlug: "wiby", signal });
 
-  if (!resp.ok) throw new RetryableError(`Wiby returned HTTP ${resp.status}`, resp.status);
+  if (!resp.ok) throw new RetryableError(`Wiby returned HTTP ${resp.status}`, resp.status, retryAfterFromResponse(resp));
 
   const html = await resp.text();
   const $ = loadHtml(html);

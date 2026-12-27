@@ -2,6 +2,7 @@
 import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
+import { retryAfterFromResponse } from "../lib/retry-after.js";
 import { infobrokerFetch } from "../http.js";
 import { applyConstraintParams } from "../query-dialects.js";
 import { languageDisplayName, normalizeLanguageTag } from "../language.js";
@@ -27,7 +28,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   signal: options?.signal,
   });
 
-  if (!resp.ok) throw new RetryableError(`GDELT returned HTTP ${resp.status}`, resp.status);
+  if (!resp.ok) throw new RetryableError(`GDELT returned HTTP ${resp.status}`, resp.status, retryAfterFromResponse(resp));
 
   const data = (await resp.json()) as {
     articles?: Array<{ title?: string; url?: string; seendate?: string }>;

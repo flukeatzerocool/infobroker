@@ -756,6 +756,41 @@ export async function doWebSearch(
   // Audit quota exhaustion once per provider per session, not on every attempt.
   const quotaAudited = new Set<string>();
 
+  // Filter known-unavailable providers before chain/first-pass selection so a
+  // cooling or exhausted provider does not consume a first-pass slot. When all
+  // providers are open, keep the chain for panic dispatch and error reporting.
+  const allOpen = chain.length > 0 && chain.every((slug) => circuitState(slug) === "open");
+  if (!allOpen) {
+    const kept: string[] = [];
+    for (const slug of chain) {
+      if (circuitState(slug) === "open") {
+        rateLimited = true;
+        lastError = err(slug, "rate_limited", "Provider is cooling down", providerRemediation("Retry after the cooldown window"));
+        recordTrailAttempt({ provider: slug, outcome: "cooldown" });
+        continue;
+      }
+      const quota = checkQuota(slug, config.providers[slug]?.rate_limit);
+      if (quota.exhausted) {
+        quotaExhausted[slug] = quota.daily.remaining;
+        lastError = err(
+          slug,
+          "all_providers_exhausted",
+          `Provider ${slug} has exhausted its quota`,
+          providerRemediation("Retry after the quota resets"),
+          { quota_exhausted: true },
+        );
+        recordTrailAttempt({ provider: slug, outcome: "quota_exhausted" });
+        continue;
+      }
+      if (!providerUsable(slug, config)) {
+        recordTrailAttempt({ provider: slug, outcome: "unusable" });
+        continue;
+      }
+      kept.push(slug);
+    }
+    if (kept.length > 0) chain = kept;
+  }
+
   if (!preferredProvider) primarySlug = chain[0] ?? "";
   // REQ-038a: when every provider is open, proceed with the most likely to
   // answer instead of failing the whole request. Its open state is bypassed
@@ -879,6 +914,12 @@ export async function doWebSearch(
         // REQ-031b: a provider cancelled while waiting in the throttle queue
         // must not dispatch — the wait can outlast the race.
         signal?.throwIfAborted();
+        // Re-check cooldown after a throttle wait; another process or request
+        // may have benched the provider while this call was queued. The panic
+        // probe is the one deliberate exception to an open circuit.
+        if (inCooldown(slug) && slug !== panicSlug) {
+          throw new RetryableError("Provider entered cooldown while waiting to dispatch", 429);
+        }
         start = Date.now();
         dispatchStart.set(slug, start);
         return withTimeout(doCall(), timeoutMs, () => `Provider ${slug} timed out after ${timeoutMs}ms`);

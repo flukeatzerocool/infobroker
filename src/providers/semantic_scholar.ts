@@ -2,6 +2,7 @@
 import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
+import { retryAfterFromResponse } from "../lib/retry-after.js";
 import { getEnvVar } from "../config.js";
 import { endpointInstances, probeEndpointInstances, withEndpointInstances } from "../endpoint-instances.js";
 import { infobrokerFetch } from "../http.js";
@@ -48,7 +49,7 @@ async function searchAt(base: string, query: string, options?: SearchOptions): P
     headers,
   });
 
-  if (!resp.ok) throw new RetryableError(`Semantic Scholar returned HTTP ${resp.status}`, resp.status);
+  if (!resp.ok) throw new RetryableError(`Semantic Scholar returned HTTP ${resp.status}`, resp.status, retryAfterFromResponse(resp));
 
   const data = (await resp.json()) as {
     data?: Array<{
