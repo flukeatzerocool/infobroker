@@ -1,9 +1,15 @@
 // @implements REQ-030
 import type { Config, ProviderConfig } from "./types.js";
+import {
+  acquireConcurrencySlot,
+  releaseConcurrencySlot,
+  reserveSharedRate,
+} from "./provider-state.js";
 
 interface RateLimit {
   perSecond: number;
-  lastCall: number;
+  perMinute: number;
+  maxConcurrency: number;
   jitterMs: number;
   random: () => number;
 }
@@ -12,20 +18,23 @@ const limits: Map<string, RateLimit> = new Map();
 // Per-provider serialization: a concurrent burst must queue behind the
 // previous call instead of all reading the same lastCall and firing together.
 const queues: Map<string, Promise<void>> = new Map();
+const SLOT_WAIT_MS = 20;
 
 export function configureProviderRateLimit(
   slug: string,
   config: ProviderConfig["rate_limit"] | undefined,
   random: () => number = Math.random,
 ): void {
-  // A provider without a rate_limit is unthrottled, not a crash (REQ-030).
   if (!config) return;
-  const perSecond = config.per_second;
-  if (!perSecond || perSecond <= 0) return;
+  const perSecond = typeof config.per_second === "number" ? config.per_second : 0;
+  const perMinute = typeof config.per_minute === "number" ? config.per_minute : 0;
+  const maxConcurrency = typeof config.max_concurrency === "number" ? config.max_concurrency : 0;
+  if (perSecond <= 0 && perMinute <= 0 && maxConcurrency <= 0) return;
   const jitter = config.jitter_ms;
   limits.set(slug, {
-    perSecond,
-    lastCall: 0,
+    perSecond: perSecond > 0 ? perSecond : 0,
+    perMinute: perMinute > 0 ? perMinute : 0,
+    maxConcurrency: maxConcurrency > 0 ? maxConcurrency : 0,
     jitterMs: typeof jitter === "number" && jitter > 0 ? jitter : 0,
     random,
   });
@@ -43,27 +52,45 @@ export function throttle(slug: string): Promise<void> {
   const previous = queues.get(slug) ?? Promise.resolve();
   const next = previous.then(async () => {
     const limit = limits.get(slug);
-    if (!limit || limit.perSecond <= 0) return;
+    if (!limit || (limit.perSecond <= 0 && limit.perMinute <= 0)) return;
 
-    const elapsed = Date.now() - limit.lastCall;
-    const minInterval = 1000 / limit.perSecond;
-    // REQ-030: jitter decorrelates a burst without reducing the minimum
-    // interval. A per-provider random function keeps tests deterministic.
-    const jitter = limit.jitterMs > 0 ? limit.random() * limit.jitterMs : 0;
-    const wait = minInterval - elapsed + jitter;
-
-    if (wait > 0) {
-      await sleep(wait);
+    for (;;) {
+      const now = Date.now();
+      const reservation = reserveSharedRate(slug, now, {
+        perSecond: limit.perSecond,
+        perMinute: limit.perMinute,
+      });
+      if (reservation.acquired) {
+        void reservation;
+        return;
+      }
+      let wait = reservation.waitMs;
+      if (reservation.lastCallMs > 0 && limit.perSecond > 0 && limit.jitterMs > 0) {
+        const minInterval = 1000 / limit.perSecond;
+        const baseTarget = reservation.lastCallMs + minInterval;
+        const jitter = limit.random() * limit.jitterMs;
+        wait = Math.max(wait, baseTarget - now + jitter);
+      }
+      if (wait > 0) await sleep(wait);
     }
-
-    // Record the post-sleep timestamp so consecutive calls each enforce the
-    // full minimum interval (a pre-sleep timestamp under-throttles the next
-    // call).
-    limits.set(slug, { ...limit, lastCall: Date.now() });
   });
-  // Store a settled-safe tail so one rejection cannot poison the queue.
   queues.set(slug, next.catch(() => {}));
   return next;
+}
+
+export async function withProviderSlot<T>(slug: string, fn: () => Promise<T>): Promise<T> {
+  const limit = limits.get(slug);
+  const max = limit ? limit.maxConcurrency : 0;
+  if (max <= 0) return fn();
+  for (;;) {
+    if (acquireConcurrencySlot(slug, Date.now(), max)) break;
+    await sleep(SLOT_WAIT_MS);
+  }
+  try {
+    return await fn();
+  } finally {
+    releaseConcurrencySlot(slug, Date.now());
+  }
 }
 
 function sleep(ms: number): Promise<void> {

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Per-provider throttling now supports shared per-minute budgets and concurrency caps across processes, with provider-specific limits for DuckDuckGo, SearXNG, and GDELT and slots released on completion or failure.
 - Provider cooldowns, failure streaks, and half-open probe leases now share a local SQLite runtime store across server processes with an in-memory fallback, and quota consumption is atomically reserved under an adjacent cross-process lock before dispatch so failed and empty attempts count and concurrent processes cannot exceed a cap.
 - Circuit calibration now benches CAPTCHA challenges on their own minutes ladder separate from authentication failures, coalesces concurrent failures while a circuit is open without advancing escalation, and reports anti-bot challenges as rate-limited attempts.
 - Restored the baseline dependency audit and version gates: updated Vitest coverage tooling to 4.1.12, added fixed-release overrides for transitively vulnerable packages, and replaced cheerio with the patched htmlparser2/css-select/domutils stack for HTML extraction.

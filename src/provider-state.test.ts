@@ -5,12 +5,15 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import {
+  acquireConcurrencySlot,
   bumpFailureStreakShared,
   claimHalfOpenLease,
   getFailureStreakShared,
   openProviderCircuit,
   providerStateMode,
   resetProviderStateForTests,
+  releaseConcurrencySlot,
+  reserveSharedRate,
   sharedCircuitOpenCount,
   sharedInCooldown,
 } from "./provider-state.js";
@@ -67,6 +70,33 @@ describe("shared provider runtime state (REQ-030, REQ-033, REQ-038)", () => {
     expect(claimHalfOpenLease("probe", now + 1_000)).toBe(true);
     expect(claimHalfOpenLease("probe", now + 1_001)).toBe(false);
     expect(claimHalfOpenLease("probe", now + 1_000 + 30_001)).toBe(true);
+  });
+
+  it("shares pacing windows and concurrency leases across connections", () => {
+    const now = 3_000_000;
+    const first = reserveSharedRate("paced", now, { perSecond: 1, perMinute: 2 });
+    expect(first.acquired).toBe(true);
+    expect(reserveSharedRate("paced", now + 1, { perSecond: 1, perMinute: 2 }).acquired).toBe(false);
+    expect(reserveSharedRate("paced", now + 1000, { perSecond: 1, perMinute: 2 }).acquired).toBe(true);
+    const minuteBlocked = reserveSharedRate("paced", now + 1001, { perSecond: 0, perMinute: 2 });
+    expect(minuteBlocked.acquired).toBe(false);
+    expect(minuteBlocked.waitMs).toBeGreaterThan(0);
+
+    expect(acquireConcurrencySlot("paced", now, 1)).toBe(true);
+    expect(acquireConcurrencySlot("paced", now + 1, 1)).toBe(false);
+    // An expired lease is reclaimable by one caller.
+    expect(acquireConcurrencySlot("paced", now + 30_001, 1)).toBe(true);
+    const other = new DatabaseSync(stateFile);
+    try {
+      const row = other.prepare("SELECT minute_count, in_flight FROM provider_runtime WHERE provider = ?").get("paced") as
+        | { minute_count: number; in_flight: number }
+        | undefined;
+      expect(row?.minute_count).toBe(2);
+      expect(row?.in_flight).toBe(1);
+    } finally {
+      other.close();
+    }
+    releaseConcurrencySlot("paced", now + 30_002);
   });
 
   it("falls back to an in-memory store when the state file is corrupt", () => {

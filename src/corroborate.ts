@@ -8,7 +8,7 @@ import {
   providerUsable,
   providerUnusableReason,
 } from "./config.js";
-import { throttle } from "./rate-limiter.js";
+import { throttle, withProviderSlot } from "./rate-limiter.js";
 import { checkQuota, consumeQuota } from "./quota.js";
 import { retryWithBackoff } from "./retry.js";
 import { inCooldown, markCircuitSuccess } from "./cooldown.js";
@@ -1125,7 +1125,7 @@ export async function corroborate(
                   // REQ-030: each attempt is throttled, retries included.
                   const attemptSearch = async () => {
                     await throttle(slug);
-                    return timedSearch(searcher, passQuery, { max_results: firstPassMaxResults }, config.providers[slug]?.timeout)();
+                    return withProviderSlot(slug, () => timedSearch(searcher, passQuery, { max_results: firstPassMaxResults }, config.providers[slug]?.timeout)());
                   };
                   const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
                   const elapsed = Date.now() - attemptStarted;
@@ -1212,7 +1212,7 @@ export async function corroborate(
             // REQ-030: each attempt is throttled, retries included.
             const attemptSearch = async () => {
               await throttle(slug);
-              return timedSearch(searcher, refinedQuery, { max_results: 3 }, config.providers[slug]?.timeout)();
+              return withProviderSlot(slug, () => timedSearch(searcher, refinedQuery, { max_results: 3 }, config.providers[slug]?.timeout)());
             };
             const results = await retryWithBackoff(attemptSearch, config.providers[slug]);
             const elapsed = Date.now() - attemptStarted;

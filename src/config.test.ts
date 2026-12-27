@@ -516,6 +516,23 @@ describe("configuration overlay", () => {
     ).rejects.toThrow(/rate_limit\.per_second/);
   });
 
+  it("validates per_minute and max_concurrency bounds (REQ-030, REQ-037)", async () => {
+    await expect(
+      loadWithOverlay(BASE, { providers: { duckduckgo: { rate_limit: { per_minute: -1 } } } })
+    ).rejects.toThrow(/rate_limit\.per_minute/);
+    await expect(
+      loadWithOverlay(BASE, { providers: { duckduckgo: { rate_limit: { per_minute: 1.5 } } } })
+    ).rejects.toThrow(/rate_limit\.per_minute/);
+    await expect(
+      loadWithOverlay(BASE, { providers: { duckduckgo: { rate_limit: { max_concurrency: 0 } } } })
+    ).rejects.toThrow(/rate_limit\.max_concurrency/);
+    await expect(
+      loadWithOverlay(BASE, { providers: { duckduckgo: { rate_limit: { max_concurrency: 1.5 } } } })
+    ).rejects.toThrow(/rate_limit\.max_concurrency/);
+    const ok = await loadWithOverlay(BASE, { providers: { duckduckgo: { rate_limit: { per_minute: 6, max_concurrency: 1 } } } });
+    expect(ok.providers.duckduckgo.rate_limit).toMatchObject({ per_minute: 6, max_concurrency: 1 });
+  });
+
   it("rejects a non-object rate_limit (REQ-037)", async () => {
     await expect(
       loadWithOverlay(BASE, { providers: { duckduckgo: { rate_limit: 5 } } })

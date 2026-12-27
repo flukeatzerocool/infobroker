@@ -33,6 +33,7 @@ vi.mock("../src/config.js", () => ({
 
 vi.mock("../src/rate-limiter.js", () => ({
   throttle: vi.fn(),
+  withProviderSlot: async (_slug: string, fn: () => Promise<unknown>) => fn(),
 }));
 
 vi.mock("../src/quota.js", () => ({

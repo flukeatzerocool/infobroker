@@ -462,7 +462,7 @@ Infobroker produces finished work. Want to see the engine?
 > "Show server health."
 > "Hot-reload my config without restarting."
 
-Your search server should not be a black box. Quota counters persist to disk, update atomically under a cross-process lock, and reserve an attempt before dispatch so concurrent server processes share one cap. Provider cooldowns, failure streaks, and half-open leases share a local SQLite provider-state store, falling back to memory with an audit notice when it cannot open. Rate limits are enforced per-provider, not globally. Configuration is hot-reloadable
+Your search server should not be a black box. Quota counters persist to disk, update atomically under a cross-process lock, and reserve an attempt before dispatch so concurrent server processes share one cap. Provider cooldowns, failure streaks, and half-open leases share a local SQLite provider-state store, falling back to memory with an audit notice when it cannot open. Rate limits are enforced per-provider, not globally, with shared per-minute budgets and concurrency caps where configured. Configuration is hot-reloadable
 via `reload_config` — change providers, adjust chains, or tweak
 thresholds without dropping connections, or pass a `patch` to merge a
 change into your user layer with a backup.

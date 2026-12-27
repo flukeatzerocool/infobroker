@@ -53,7 +53,7 @@ vi.mock("./cooldown.js", () => ({
   shouldCooldown: () => false,
   cooldownDurationMs: () => 0,
 }));
-vi.mock("./rate-limiter.js", () => ({ throttle: vi.fn(async () => {}) }));
+vi.mock("./rate-limiter.js", () => ({ throttle: vi.fn(async () => {}), withProviderSlot: async (_slug: string, fn: () => Promise<unknown>) => fn() }));
 vi.mock("./corroborate.js", () => ({
   providerOperational: (slug: string) => !h.rejected.includes(slug),
 }));

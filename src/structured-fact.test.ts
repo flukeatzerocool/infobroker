@@ -18,7 +18,7 @@ const mockFetch = vi.fn(async (_url: string): Promise<Response> => new Response(
 vi.mock("./http.js", () => ({
   infobrokerFetch: (url: string) => mockFetch(url),
 }));
-vi.mock("./rate-limiter.js", () => ({ throttle: async () => {} }));
+vi.mock("./rate-limiter.js", () => ({ throttle: async () => {}, withProviderSlot: async (_slug: string, fn: () => Promise<unknown>) => fn() }));
 vi.mock("./cooldown.js", () => ({ inCooldown: () => false }));
 
 const INFOBOX_HTML = `<table class="infobox"><tbody>

@@ -103,12 +103,14 @@ const numberNode = () => leaf("number");
 
 const RATE_LIMIT_SCHEMA = object({
   per_second: leaf("number", "Requests per second", { minimum: 0 }),
+  per_minute: leaf("integer", "Requests per minute", { minimum: 0 }),
   per_day: leaf("number", "Requests per day", { minimum: 0 }),
   per_month: leaf("number", "Requests per month", { minimum: 0 }),
   jitter_ms: leaf("number", "Per-call jitter window in milliseconds", {
     minimum: 0,
     maximum: MAX_TIMER_MS,
   }),
+  max_concurrency: leaf("integer", "Maximum concurrent in-flight requests", { minimum: 1 }),
 });
 
 const PRIVACY_SCHEMA = object({

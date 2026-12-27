@@ -1,6 +1,6 @@
 // @implements REQ-030
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { throttle, configureProviderRateLimit } from "./rate-limiter.js";
+import { throttle, configureProviderRateLimit, withProviderSlot } from "./rate-limiter.js";
 
 describe("throttle (REQ-030)", () => {
   afterEach(() => {
@@ -94,5 +94,53 @@ describe("configureProviderRateLimit without a rate limit (REQ-030)", () => {
     const start = Date.now();
     await throttle("unlimited");
     expect(Date.now() - start).toBeLessThan(50);
+  });
+});
+
+describe("per-minute budgets and concurrency slots (REQ-030)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("enforces a per-minute window across calls", async () => {
+    const start = 1_700_000_000_000;
+    vi.useFakeTimers({ now: start });
+    configureProviderRateLimit("minute-window", { per_minute: 2 });
+
+    await throttle("minute-window");
+    await throttle("minute-window");
+    let thirdDone = false;
+    const third = throttle("minute-window").then(() => {
+      thirdDone = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(thirdDone).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await third;
+    expect(thirdDone).toBe(true);
+  });
+
+  it("caps concurrent calls and releases the slot when the call settles", async () => {
+    configureProviderRateLimit("slot-cap", { max_concurrency: 2 });
+    let active = 0;
+    let peak = 0;
+    const run = (delay: number, fail = false) =>
+      withProviderSlot("slot-cap", async () => {
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        active--;
+        if (fail) throw new Error("call failed");
+        return "ok";
+      });
+    const results = await Promise.allSettled([
+      run(30),
+      run(30),
+      run(10, true),
+    ]);
+    expect(peak).toBeLessThanOrEqual(2);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "fulfilled", "rejected"]);
+    // A failure must not leak the slot: the next call still runs.
+    await expect(run(1)).resolves.toBe("ok");
   });
 });

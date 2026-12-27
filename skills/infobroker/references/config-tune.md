@@ -76,6 +76,14 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 | `quality.max_latency_ms` | 4000 | Fusion ceiling; results already collected are returned when it is reached. |
 | `reserve` | `["searxng"]` | Providers appended behind a chain whose primary is at its quota warning threshold. |
 
+## Provider pacing and concurrency (`rate_limit`)
+
+| Key | Effect |
+|---|---|
+| `per_second` / `jitter_ms` | Shared minimum interval plus random jitter, enforced across processes. |
+| `per_minute` | Shared per-minute request budget; excess calls wait for the next window. |
+| `max_concurrency` | Maximum concurrent in-flight calls; a slot is released on completion, failure, or a short lease expiry. |
+
 ## Shared runtime state
 
 Provider cooldowns, failure streaks, and half-open probe leases are stored in

@@ -130,6 +130,7 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | `output.hedge_max_delay_ms` | `1500` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `output.hedge_grace_ms` | `300` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `output.rate_limit_cooldown_ms` | `30000` | Operator | Raise to protect quota; lower for faster retries. |
+| `providers.*.rate_limit.per_minute` / `max_concurrency` | per provider (DuckDuckGo 6 / 1, SearXNG none / 2, GDELT 6 / 1) | Operator | Shared per-minute request budget and concurrent in-flight slot cap; every provider stays compatible when the keys are absent. |
 | `output.audit_log_path` | `~/.local/share/infobroker/audit.log` | Operator | Point at a private path; the audit trail is operator-owned. |
 | `output.call_log` | `stderr` | Developer | `stderr` keeps the call log off disk; switch to `file` to retain it. |
 | `output.call_log_path` | `~/.local/share/infobroker/call-log.jsonl` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |

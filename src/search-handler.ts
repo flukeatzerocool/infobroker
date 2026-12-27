@@ -1,6 +1,6 @@
 // @implements REQ-020 REQ-020b REQ-020e REQ-020f REQ-020i REQ-021 REQ-021a REQ-021c
 import { getConfig, getDispatchChain, providerUsable, providerUnusableReason } from "./config.js";
-import { throttle } from "./rate-limiter.js";
+import { throttle, withProviderSlot } from "./rate-limiter.js";
 import { checkQuota, consumeQuota } from "./quota.js";
 import { PROVIDERS, resolveProvider } from "./providers/index.js";
 import { retryWithBackoff, BotChallengeError, ParseError, RetryableError } from "./retry.js";
@@ -869,7 +869,7 @@ export async function doWebSearch(
         constraints: compiled.constraints,
         task_type: taskType,
       };
-      const doCall = async (): Promise<SearchResult[]> => provider.search(providerQuery, providerOpts);
+      const doCall = async (): Promise<SearchResult[]> => withProviderSlot(slug, () => provider.search(providerQuery, providerOpts));
 
       const timeoutMs = config.providers[slug]?.timeout;
       // REQ-030: every outbound request is throttled, retries included, and the

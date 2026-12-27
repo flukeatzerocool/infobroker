@@ -13,7 +13,7 @@ import { resolveProvider } from "./providers/index.js";
 import { retryWithBackoff } from "./retry.js";
 import { checkQuota, consumeQuota } from "./quota.js";
 import { inCooldown } from "./cooldown.js";
-import { throttle } from "./rate-limiter.js";
+import { throttle, withProviderSlot } from "./rate-limiter.js";
 import { providerOperational } from "./corroborate.js";
 import { recordProviderFailure } from "./provider-resilience.js";
 import { markCircuitSuccess } from "./cooldown.js";
@@ -261,7 +261,7 @@ export async function searchCitations(
         // REQ-030: each attempt is throttled, retries included.
         const attemptSearch = async () => {
           await throttle(slug);
-          return timedSearch(searcher, query, { max_results: limit }, providerConfig?.timeout)();
+          return withProviderSlot(slug, () => timedSearch(searcher, query, { max_results: limit }, providerConfig?.timeout)());
         };
         const results = await retryWithBackoff(attemptSearch, providerConfig);
         const elapsed = Date.now() - attemptStarted;

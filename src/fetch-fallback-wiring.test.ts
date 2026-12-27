@@ -19,7 +19,7 @@ vi.mock("./config.js", () => ({
   getConfig: () => h.config,
   getDispatchChain: () => ["jina"],
 }));
-vi.mock("./rate-limiter.js", () => ({ throttle: async () => {} }));
+vi.mock("./rate-limiter.js", () => ({ throttle: async () => {}, withProviderSlot: async (_slug: string, fn: () => Promise<unknown>) => fn() }));
 vi.mock("./quota.js", () => ({
   checkQuota: (slug: string, limits?: unknown) => h.checkQuota(slug, limits),
   consumeQuota: (slug: string, limits?: unknown) => {

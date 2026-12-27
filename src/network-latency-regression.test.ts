@@ -36,7 +36,7 @@ vi.mock("./config.js", async (importOriginal) => {
   };
 });
 
-vi.mock("./rate-limiter.js", () => ({ throttle: vi.fn(async () => {}) }));
+vi.mock("./rate-limiter.js", () => ({ throttle: vi.fn(async () => {}), withProviderSlot: async (_slug: string, fn: () => Promise<unknown>) => fn() }));
 vi.mock("./quota.js", () => ({
   checkQuota: vi.fn(() => ({
     exhausted: false,

@@ -25,7 +25,7 @@ vi.mock("./providers/index.js", () => ({
     openalex: { lookupDoi: openalexLookup },
   },
 }));
-vi.mock("./rate-limiter.js", () => ({ throttle: async () => {} }));
+vi.mock("./rate-limiter.js", () => ({ throttle: async () => {}, withProviderSlot: async (_slug: string, fn: () => Promise<unknown>) => fn() }));
 vi.mock("./cooldown.js", () => ({ inCooldown: inCooldownMock, cooldownRemainingMs: () => 0 }));
 vi.mock("./quota.js", () => ({
   checkQuota: checkQuotaMock,

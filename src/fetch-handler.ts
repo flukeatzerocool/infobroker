@@ -1,6 +1,6 @@
 // @implements REQ-004 REQ-021 REQ-021a REQ-021b REQ-021c REQ-021d REQ-021e REQ-021f REQ-021g REQ-021h REQ-021j REQ-021k
 import { getConfig, getDispatchChain } from "./config.js";
-import { throttle } from "./rate-limiter.js";
+import { throttle, withProviderSlot } from "./rate-limiter.js";
 import { consumeQuota } from "./quota.js";
 import { resolveProvider } from "./providers/index.js";
 import { retryWithBackoff, BotChallengeError } from "./retry.js";
@@ -892,20 +892,21 @@ async function runFetchAttempts(
     }
     let start = 0;
     try {
-      const doCall = async (): Promise<string> => {
-        if (slug === "native_fetch") {
-          // REQ-021a: follow redirects hop-by-hop, re-applying the SSRF guard.
-          // REQ-021: the cancellation signal rides on every hop, so a losing
-          // renderer stops at the next request instead of finishing its walk.
-          const boundFetch: FetchLike = (target, init) => fetch(target, { ...init, signal });
-          return fetchFollowRedirects(url, allowPrivate, boundFetch, config.output.max_redirect_hops);
-        }
-        const provider = resolveProvider(slug);
-        if (!provider?.fetchPage) {
-          throw new Error(`Provider ${slug} has no fetchPage function`);
-        }
-        return await provider.fetchPage(url, signal);
-      };
+      const doCall = async (): Promise<string> =>
+        withProviderSlot(slug, async () => {
+          if (slug === "native_fetch") {
+            // REQ-021a: follow redirects hop-by-hop, re-applying the SSRF guard.
+            // REQ-021: the cancellation signal rides on every hop, so a losing
+            // renderer stops at the next request instead of finishing its walk.
+            const boundFetch: FetchLike = (target, init) => fetch(target, { ...init, signal });
+            return fetchFollowRedirects(url, allowPrivate, boundFetch, config.output.max_redirect_hops);
+          }
+          const provider = resolveProvider(slug);
+          if (!provider?.fetchPage) {
+            throw new Error(`Provider ${slug} has no fetchPage function`);
+          }
+          return await provider.fetchPage(url, signal);
+        });
 
       const timeoutMs = config.providers[slug]?.timeout;
       // REQ-030: each attempt is throttled, and the wait stays outside the

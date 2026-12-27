@@ -77,7 +77,7 @@ export interface SearchResult {
 export interface ProviderConfig {
   tier: "builtin" | "free_http" | "self_hosted_http" | "keyed_http" | "generic_http";
   capabilities: string[];
-  rate_limit: { per_second?: number; per_day?: number; per_month?: number; jitter_ms?: number };
+  rate_limit: { per_second?: number; per_minute?: number; per_day?: number; per_month?: number; jitter_ms?: number; max_concurrency?: number };
   auth_env?: string;
   auth_optional?: boolean;
   /** Header name carrying the key for a generic_http provider (default `Authorization`). */

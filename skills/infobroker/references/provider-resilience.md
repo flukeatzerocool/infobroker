@@ -33,7 +33,8 @@ or out of quota. Requirement citations live in `infobroker.md`.
 | Parse failure | 15 min after two in a row | resets on success |
 | Empty answer | no bench | yield demotion behind the chain |
 
-Cooldown, open-count, failure-streak, and half-open lease state lives in the
+Cooldown, open-count, failure-streak, half-open lease, pacing-window, and
+concurrency-slot state lives in the
 shared provider-state SQLite store under the state directory, so separate
 server processes see one circuit; if it cannot open, runtime state falls back
 to memory and an audit record is written. Each bench carries bounded jitter

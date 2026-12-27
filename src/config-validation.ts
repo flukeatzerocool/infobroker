@@ -121,6 +121,22 @@ export function validateProviders(config: Config, errors: string[]): void {
         ) {
           errors.push(`Provider "${slug}": rate_limit.jitter_ms must be no greater than ${MAX_TIMER_MS}`);
         }
+        if (
+          provider.rate_limit.per_minute !== undefined &&
+          (!isFiniteNumber(provider.rate_limit.per_minute) ||
+            !Number.isInteger(provider.rate_limit.per_minute) ||
+            provider.rate_limit.per_minute < 0)
+        ) {
+          errors.push(`Provider "${slug}": rate_limit.per_minute must be a non-negative integer`);
+        }
+        if (
+          provider.rate_limit.max_concurrency !== undefined &&
+          (!isFiniteNumber(provider.rate_limit.max_concurrency) ||
+            !Number.isInteger(provider.rate_limit.max_concurrency) ||
+            provider.rate_limit.max_concurrency < 1)
+        ) {
+          errors.push(`Provider "${slug}": rate_limit.max_concurrency must be a positive integer`);
+        }
       }
     }
     if (provider.timeout !== undefined && (!isFiniteNumber(provider.timeout) || provider.timeout < 0 || provider.timeout > MAX_TIMER_MS)) {

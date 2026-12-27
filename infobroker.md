@@ -466,7 +466,7 @@ fields from the provider's `rate_limit` configuration. Throttling is governed by
 operate independently.
 
 **REQ-030 — Per-Provider Throttling**
-Each provider SHALL enforce a configurable minimum interval between requests. The throttle SHALL be scoped per-provider, not global. The minimum interval SHALL support a configurable non-negative jitter so successive requests are not spaced at a fixed cadence. _Check:_ G1.
+Each provider SHALL enforce a configurable minimum interval and optional per-minute budget between requests, shared across server processes. The throttle SHALL be scoped per-provider, not global, and SHALL optionally cap concurrent in-flight requests, releasing the slot when a call settles or its lease expires. The minimum interval SHALL support a configurable non-negative jitter so successive requests are not spaced at a fixed cadence. _Check:_ G1.
 
 **REQ-031 — Fallback Chain**
 The chain SHALL be ordered by configured provider priority, excluding disabled or unauthenticated providers. When hedging is enabled, lower-priority providers SHALL be dispatched once the serving provider exceeds a configurable threshold, and the first success returned. On error, timeout, or empty results the next provider SHALL be tried, counting a blocked or non-parseable response as a failure. The maximum fallback depth SHALL be configurable. Before either end state, usable search-capable providers outside the chain SHALL be attempted, bounded by the same depth. Exhaustion by errors SHALL return `all_providers_exhausted`; an all-empty chain SHALL return a successful empty result naming why it is empty and, when providers were tried, which. _Check:_ G1.
@@ -481,7 +481,7 @@ A hedged dispatch SHALL cancel the provider requests that lose the race once a p
 Providers SHALL retry rate-limit and server errors before advancing to the next provider in the fallback chain. A provider call that exceeds its timeout SHALL advance to hedge or fallback rather than retry a full attempt, unless the provider enables the `retry_on_timeout` opt-in. Retry backoff and maximum retry count SHALL be configurable per provider in `config.json`. _Check:_ G1.
 
 **REQ-033 — Persistent Quota Tracking**
-Daily and monthly quota counters SHALL persist to the quota state file defined in §10.1. Counter state SHALL be durably written to disk under an adjacent cross-process lock, such that concurrent processes cannot exceed a cap and quota enforcement survives restarts. An attempt SHALL be reserved atomically before dispatch and SHALL count even when it fails or returns empty. Counters reset on schedule (daily at midnight UTC, monthly at month boundary). _Check:_ G1.
+Daily and monthly quota counters SHALL persist to the quota state file defined in §10.1. Counter state SHALL be durably written to disk under an adjacent cross-process lock, such that concurrent processes cannot exceed a cap and quota enforcement survives restarts. An attempt SHALL be reserved atomically before dispatch and SHALL count even when it fails or returns empty. Counters reset on schedule (daily at midnight UTC, monthly at month boundary); per-minute budgets share the provider runtime store. _Check:_ G1.
 
 **REQ-034 — Quota Warning Threshold**
 At 80% of quota usage, the `inspect_providers` health action SHALL report status `degraded` with a `quota_warning` field. At 100%, status becomes `exhausted`, a refused reservation SHALL report `quota_exhausted`, and the provider is skipped by fallback chains until reset. _Check:_ G1.

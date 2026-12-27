@@ -376,3 +376,91 @@ export function resetProviderStateForTests(): void {
   openedPath = null;
   memoryRows.clear();
 }
+
+export interface SharedRateReservation {
+  acquired: boolean;
+  waitMs: number;
+  lastCallMs: number;
+  minuteWindowStartMs: number;
+}
+
+/**
+ * Reserve one shared pacing slot under a 1-second minimum interval and an
+ * optional per-minute fixed window. Returns `acquired: false` with the wait
+ * needed before retrying; the caller sleeps and retries atomically.
+ */
+export function reserveSharedRate(
+  provider: string,
+  now: number,
+  options: { perSecond?: number; perMinute?: number },
+): SharedRateReservation {
+  return transaction(() => {
+    const row = readRow(provider);
+    const perMinute = options.perMinute ?? 0;
+    if (perMinute > 0) {
+      if (row.minute_window_start_ms === 0 || now - row.minute_window_start_ms >= 60_000) {
+        row.minute_window_start_ms = now;
+        row.minute_count = 0;
+      }
+      if (row.minute_count >= perMinute) {
+        return {
+          acquired: false,
+          waitMs: Math.max(1, 60_000 - (now - row.minute_window_start_ms)),
+          lastCallMs: row.last_call_ms,
+          minuteWindowStartMs: row.minute_window_start_ms,
+        };
+      }
+    }
+    const perSecond = options.perSecond ?? 0;
+    if (perSecond > 0 && row.last_call_ms > 0) {
+      const minInterval = 1000 / perSecond;
+      const waitMs = row.last_call_ms + minInterval - now;
+      if (waitMs > 0) {
+        return {
+          acquired: false,
+          waitMs,
+          lastCallMs: row.last_call_ms,
+          minuteWindowStartMs: row.minute_window_start_ms,
+        };
+      }
+    }
+    const previousLastCall = row.last_call_ms;
+    row.last_call_ms = now;
+    if (perMinute > 0) row.minute_count += 1;
+    writeRow(row);
+    return {
+      acquired: true,
+      waitMs: 0,
+      lastCallMs: previousLastCall,
+      minuteWindowStartMs: row.minute_window_start_ms,
+    };
+  });
+}
+
+export function acquireConcurrencySlot(
+  provider: string,
+  now: number,
+  maxConcurrency: number,
+  ttlMs: number = 30_000,
+): boolean {
+  return transaction(() => {
+    const row = readRow(provider);
+    if (row.in_flight > 0 && now - row.in_flight_updated_ms > ttlMs) {
+      row.in_flight = 0;
+    }
+    if (row.in_flight >= maxConcurrency) return false;
+    row.in_flight += 1;
+    row.in_flight_updated_ms = now;
+    writeRow(row);
+    return true;
+  });
+}
+
+export function releaseConcurrencySlot(provider: string, now: number): void {
+  transaction(() => {
+    const row = readRow(provider);
+    row.in_flight = Math.max(0, row.in_flight - 1);
+    row.in_flight_updated_ms = now;
+    writeRow(row);
+  });
+}

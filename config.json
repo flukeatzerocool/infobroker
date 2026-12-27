@@ -14,8 +14,10 @@
         "suggest"
       ],
       "rate_limit": {
-        "per_second": 0.25,
-        "jitter_ms": 800
+        "per_second": 0.1,
+        "per_minute": 6,
+        "jitter_ms": 1500,
+        "max_concurrency": 1
       },
       "enabled": true,
       "priority": 10,
@@ -252,7 +254,9 @@
       ],
       "languages": "*",
       "rate_limit": {
-        "per_second": 0.2
+        "per_second": 0.1,
+        "per_minute": 6,
+        "max_concurrency": 1
       },
       "enabled": true,
       "priority": 15,
@@ -356,7 +360,10 @@
         "query_forwarding": "third_party",
         "notes": "self-hosted instance; upstream engines receive queries unless configured otherwise"
       },
-      "rate_limit": {},
+      "rate_limit": {
+        "per_second": 2,
+        "max_concurrency": 2
+      },
       "url_env": "INFOBROKER_SEARXNG_URL",
       "enabled": false,
       "priority": 40,

@@ -4101,3 +4101,12 @@ in-memory fallback and an audit notice when it cannot open. The existing
 `quota.json` contract and path are preserved; an adjacent lock makes a single
 read-modify-write reservation before dispatch atomic across processes, and the
 reserved attempt counts even when the request fails or returns empty.
+
+### D-149: Shared Per-Minute Budgets and Concurrency Slots (2026-12-27)
+
+An interval-only throttle lets parallel processes multiply the request rate.
+The provider runtime store now carries the sliding-window minute counter and
+in-flight lease, while per-provider `per_second` pacing keeps its jitter and
+local queue. Providers without the new keys stay unthrottled by per-minute and
+concurrency caps, so the change is additive. Slots are released in `finally`
+and stale leases expire, so a failed or crashed call cannot block a provider.
