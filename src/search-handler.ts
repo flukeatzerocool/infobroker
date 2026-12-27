@@ -3,7 +3,7 @@ import { getConfig, getDispatchChain, providerUsable, providerUnusableReason } f
 import { throttle } from "./rate-limiter.js";
 import { increment, checkQuota } from "./quota.js";
 import { PROVIDERS, resolveProvider } from "./providers/index.js";
-import { retryWithBackoff, ParseError, RetryableError } from "./retry.js";
+import { retryWithBackoff, BotChallengeError, ParseError, RetryableError } from "./retry.js";
 import { snapshotSource } from "./preservation.js";
 import { ignoredParams, selectChain, demoteQuotaWarnings, crossTaskFallbackChain, preferLanguageCapable, languageUnsupportedProviders, rescueChain, orderByHealth, reserveTierFor } from "./chain.js";
 import { ignoredOperators, parseQuery } from "./query.js";
@@ -956,7 +956,9 @@ export async function doWebSearch(
       // REQ-038/REQ-038a: classify the failure and bench it on the configured
       // ladder through the shared resilience policy.
       recordProviderFailure(slug, e, config, { useDefaultPolicy: true });
-      if (e instanceof RetryableError && e.status === 429) {
+      const isRateLimited =
+        e instanceof BotChallengeError || (e instanceof RetryableError && e.status === 429);
+      if (isRateLimited) {
         rateLimited = true;
         lastError = err(slug, "rate_limited", msg, providerRemediation("Retry after the cooldown window"));
       } else if (e instanceof ParseError) {
@@ -964,15 +966,14 @@ export async function doWebSearch(
       } else {
         lastError = err(slug, "provider_unavailable", msg, providerRemediation("Trying next provider in fallback chain"));
       }
-      const code =
-        e instanceof RetryableError && e.status === 429
-          ? "rate_limited"
-          : e instanceof ParseError
-            ? "parse_error"
-            : "provider_unavailable";
+      const code = isRateLimited
+        ? "rate_limited"
+        : e instanceof ParseError
+          ? "parse_error"
+          : "provider_unavailable";
       const outcome: AttemptOutcome = isTimeout
         ? "timeout"
-        : e instanceof RetryableError && e.status === 429
+        : isRateLimited
           ? "rate_limited"
           : e instanceof ParseError
             ? "parse_error"

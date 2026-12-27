@@ -4080,3 +4080,13 @@ malformed or non-http value is a group of one. Grouping therefore never reduces
 the count of genuinely distinct results, so REQ-020g's requested-maximum guarantee
 is untouched. Processing measures 1.000 recall, 1.000 precision, and 1.000
 collapsed-total accuracy over 8 cases; the retrieval baseline is unchanged.
+
+### D-147: Separate CAPTCHA Bench and Coalesced Open (2026-12-27)
+
+A CAPTCHA challenge is not an authentication failure: it clears once the remote
+bot check passes, so benching it on the multi-hour auth ladder locked a provider
+out for most of a day after a single concurrent batch. CAPTCHA now has its own
+minutes ladder while auth keeps the hours ladder. Concurrent failures reported
+while a circuit is already open coalesce into the in-flight bench instead of
+incrementing escalation, and search reports an anti-bot challenge as a
+rate-limited outcome rather than a parse failure.

@@ -8,6 +8,7 @@ import {
 } from "./provider-resilience.js";
 import {
   configureCircuit,
+  circuitOpenCount,
   circuitState,
   resetCircuit,
 } from "./cooldown.js";
@@ -59,6 +60,31 @@ describe("provider error classification (REQ-038, REQ-038a)", () => {
     );
     expect(unauthorized.errorClass).toBe("auth");
     expect(unauthorized.decision).toMatchObject({ action: "bench", bench_ms: 3_600_000 });
+  });
+
+  it("benches CAPTCHA on the captcha ladder rather than the auth ladder", () => {
+    const result = recordProviderFailure(
+      "captcha-provider",
+      new BotChallengeError("challenge"),
+      { output: {} },
+      { useDefaultPolicy: true },
+    );
+    expect(result.errorClass).toBe("captcha");
+    expect(result.decision).toMatchObject({ action: "bench", bench_ms: 120_000 });
+    expect(circuitState("captcha-provider")).toBe("open");
+  });
+
+  it("coalesces five concurrent failures while open into one rung", () => {
+    for (let i = 0; i < 5; i++) {
+      recordProviderFailure(
+        "burst",
+        new BotChallengeError("challenge"),
+        { output: {} },
+        { useDefaultPolicy: true },
+      );
+    }
+    expect(circuitOpenCount("burst")).toBe(1);
+    expect(circuitState("burst")).toBe("open");
   });
 
   it("never benches the client class for other 4xx responses", () => {

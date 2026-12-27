@@ -27,14 +27,16 @@ or out of quota. Requirement citations live in `infobroker.md`.
 | Class | First bench | Escalation |
 |---|---|---|
 | HTTP 429 | 1 min | 5 min, then 15 min |
-| Auth failure / CAPTCHA | 1 h | 6 h, then 24 h |
+| Auth failure | 1 h | 6 h, then 24 h |
+| CAPTCHA / anti-bot | 2 min | 10 min, 30 min, then 2 h |
 | Timeout or 5xx | 30 s after three in a row | resets on success |
 | Parse failure | 15 min after two in a row | resets on success |
 | Empty answer | no bench | yield demotion behind the chain |
 
 Each bench carries bounded jitter (20% by default) so a fleet does not retry
-in lockstep. A half-open provider is probed once; a success closes the
-circuit.
+in lockstep. Concurrent failure reports while a circuit is already open
+coalesce into the in-flight bench without advancing the ladder. A half-open
+provider is probed once; a success closes the circuit.
 
 ## SearXNG (self-hosted)
 

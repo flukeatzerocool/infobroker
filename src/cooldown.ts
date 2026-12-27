@@ -59,6 +59,9 @@ export function cooldownDurationMs(duration: number | undefined): number {
 export function markCooldown(slug: string, durationMs: number, now: number = Date.now()): void {
   if (durationMs <= 0) return;
   const existing = circuits.get(slug);
+  // A failure reported while the circuit is already open coalesces into the
+  // in-flight bench: do not increment the ladder or shorten the open window.
+  if (existing && now < existing.openUntil) return;
   circuits.set(slug, {
     openUntil: now + jitterBench(durationMs, jitterRatio, jitterRandom),
     opens: (existing?.opens ?? 0) + 1,

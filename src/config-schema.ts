@@ -205,6 +205,7 @@ const PRESERVATION_SCHEMA = object({
 const CIRCUIT_SCHEMA = object({
   rate_limit_bench_ms: arrayOf(leaf("number", undefined, { minimum: 0 }), undefined, 1),
   auth_bench_ms: arrayOf(leaf("number", undefined, { minimum: 0 }), undefined, 1),
+  captcha_bench_ms: arrayOf(leaf("number", undefined, { minimum: 0 }), undefined, 1),
   server_after_failures: leaf("number", undefined, { minimum: 1 }),
   server_bench_ms: leaf("number", undefined, { exclusiveMinimum: 0 }),
   parse_after_failures: leaf("integer", undefined, { minimum: 1 }),

@@ -90,8 +90,23 @@ describe("bench ladder and jitter (REQ-038a)", () => {
     expect(cooldownRemainingMs("wiby", now)).toBe(72_000);
 
     configureCircuit({ jitter_ratio: 0.2 }, () => 0);
-    markCooldown("wiby", 60_000, now);
-    expect(cooldownRemainingMs("wiby", now)).toBe(48_000);
+    resetCircuit("wiby-2");
+    markCooldown("wiby-2", 60_000, now);
+    expect(cooldownRemainingMs("wiby-2", now)).toBe(48_000);
+  });
+
+  it("coalesces concurrent opens while open and escalates after half-open", () => {
+    const now = 21_000_000;
+    configureCircuit({ jitter_ratio: 0 });
+    markCooldown("coalesce", 60_000, now);
+    markCooldown("coalesce", 300_000, now + 1);
+    markCooldown("coalesce", 900_000, now + 59_999);
+    expect(circuitOpenCount("coalesce")).toBe(1);
+    expect(cooldownRemainingMs("coalesce", now + 1)).toBe(59_999);
+    // At expiry the circuit is half-open, so a new failure opens the next rung.
+    markCooldown("coalesce", 300_000, now + 60_000);
+    expect(circuitOpenCount("coalesce")).toBe(2);
+    expect(cooldownRemainingMs("coalesce", now + 60_000)).toBe(300_000);
   });
 
   it("keeps half-open and the open count across a status read", () => {

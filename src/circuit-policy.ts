@@ -16,8 +16,10 @@ export type CircuitErrorClass =
 export interface CircuitPolicyConfig {
   /** Escalating benches for 429, in milliseconds. */
   rate_limit_bench_ms: number[];
-  /** Escalating benches for auth failures and CAPTCHA, in milliseconds. */
+  /** Escalating benches for auth failures, in milliseconds. */
   auth_bench_ms: number[];
+  /** Escalating benches for anti-bot CAPTCHA challenges, in milliseconds. */
+  captcha_bench_ms: number[];
   /** Consecutive timeout/5xx failures before the provider is benched. */
   server_after_failures: number;
   /** Bench for a timeout/5xx failure once the streak threshold is met. */
@@ -33,6 +35,7 @@ export interface CircuitPolicyConfig {
 export const DEFAULT_CIRCUIT_POLICY: CircuitPolicyConfig = {
   rate_limit_bench_ms: [60_000, 300_000, 900_000],
   auth_bench_ms: [3_600_000, 21_600_000, 86_400_000],
+  captcha_bench_ms: [120_000, 600_000, 1_800_000, 7_200_000],
   server_after_failures: 3,
   server_bench_ms: 30_000,
   parse_after_failures: 2,
@@ -63,8 +66,9 @@ export function decideCircuit(
     case "rate_limit":
       return { action: "bench", bench_ms: ladder(config.rate_limit_bench_ms, escalation), error_class: errorClass };
     case "auth":
-    case "captcha":
       return { action: "bench", bench_ms: ladder(config.auth_bench_ms, escalation), error_class: errorClass };
+    case "captcha":
+      return { action: "bench", bench_ms: ladder(config.captcha_bench_ms, escalation), error_class: errorClass };
     case "server":
     case "timeout":
       if (consecutiveFailures >= config.server_after_failures) {

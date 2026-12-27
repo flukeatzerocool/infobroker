@@ -254,6 +254,7 @@ export interface Config {
     circuit?: {
       rate_limit_bench_ms: number[];
       auth_bench_ms: number[];
+      captcha_bench_ms?: number[];
       server_after_failures: number;
       server_bench_ms: number;
       parse_after_failures?: number;

@@ -477,7 +477,7 @@ pending migrations, backend capabilities, storage format and lock state, and
 update status. Its `pool` action
 reports each provider's circuit state, cooldown remaining, recent success rate,
 p95 latency, and masked key rows; `probe` runs a live, quota-consuming check;
-and `reset` clears a circuit. When something
+and `reset` clears a circuit; rate-limit, authentication, CAPTCHA, server, and parse classes bench on separate ladders, and concurrent failures while open coalesce into one. When something
 needs your attention — configuration drift, a pending migration, a locked
 knowledge-base store, or a provider cooling down — successful tool responses carry a bounded `notices`
 array with the condition and, where one exists, the fix, so a stale user

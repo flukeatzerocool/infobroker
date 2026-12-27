@@ -1577,6 +1577,13 @@ describe("circuit, quality and reserve validation (REQ-037, REQ-040)", () => {
     expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, jitter_ratio: 1.5 }))).toContain("jitter_ratio");
   });
 
+  it("validates the optional CAPTCHA bench ladder", () => {
+    expect(errorsOf(withCircuit(VALID_CIRCUIT))).toBe("");
+    expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, captcha_bench_ms: [120_000, 600_000] }))).toBe("");
+    expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, captcha_bench_ms: [] }))).toContain("captcha_bench_ms");
+    expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, captcha_bench_ms: [0] }))).toContain("captcha_bench_ms");
+  });
+
   it("rejects a server failure streak below one", () => {
     expect(errorsOf(withCircuit({ ...VALID_CIRCUIT, server_after_failures: 0 }))).toContain("server_after_failures");
   });

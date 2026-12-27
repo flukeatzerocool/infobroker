@@ -82,7 +82,8 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 |-----|---------|--------|
 | `jitter_ratio` | 0.2 | Random spread on each bench so open providers do not retry in lockstep. |
 | `rate_limit_bench_ms` | 60s / 5m / 15m | Escalating bench after a 429. |
-| `auth_bench_ms` | 1h / 6h / 24h | Escalating bench after an auth failure or CAPTCHA. |
+| `auth_bench_ms` | 1h / 6h / 24h | Escalating bench after an authentication failure. |
+| `captcha_bench_ms` | 2m / 10m / 30m / 2h | Escalating bench after an anti-bot CAPTCHA challenge. |
 | `server_after_failures` / `server_bench_ms` | 3 / 30s | Bench after consecutive timeouts or 5xx. |
 | `parse_bench_ms` / `parse_after_failures` | 15m / 2 | Bench after consecutive parse failures. |
 

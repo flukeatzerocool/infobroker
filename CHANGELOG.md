@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Circuit calibration now benches CAPTCHA challenges on their own minutes ladder separate from authentication failures, coalesces concurrent failures while a circuit is open without advancing escalation, and reports anti-bot challenges as rate-limited attempts.
 - Restored the baseline dependency audit and version gates: updated Vitest coverage tooling to 4.1.12, added fixed-release overrides for transitively vulnerable packages, and replaced cheerio with the patched htmlparser2/css-select/domutils stack for HTML extraction.
 
 ## 2026.12.21 — Release 2026.12.21

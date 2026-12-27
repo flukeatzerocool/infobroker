@@ -6,7 +6,7 @@
 import { BotChallengeError, ParseError, RetryableError } from "./retry.js";
 import { TimeoutError } from "./lib/timeout.js";
 import { bumpFailureStreak } from "./provider-history.js";
-import { circuitOpenCount, markCooldown, shouldCooldown, cooldownDurationMs } from "./cooldown.js";
+import { circuitOpenCount, inCooldown, markCooldown, shouldCooldown, cooldownDurationMs } from "./cooldown.js";
 import {
   decideCircuit,
   DEFAULT_CIRCUIT_POLICY,
@@ -90,7 +90,7 @@ export function recordProviderFailure(
     circuitOpenCount(slug),
     policy,
   );
-  if (!rotateOnly && decision.action === "bench" && decision.bench_ms !== undefined) {
+  if (!rotateOnly && decision.action === "bench" && decision.bench_ms !== undefined && !inCooldown(slug)) {
     markCooldown(slug, decision.bench_ms);
   }
   return { errorClass, decision, rotateOnly };

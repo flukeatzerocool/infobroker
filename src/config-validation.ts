@@ -611,8 +611,9 @@ export function validateOutputCircuit(config: Config, errors: string[]): void {
     if (typeof circuit !== "object" || circuit === null || Array.isArray(circuit)) {
       errors.push("output.circuit must be an object");
     } else {
-      for (const key of ["rate_limit_bench_ms", "auth_bench_ms"] as const) {
+      for (const key of ["rate_limit_bench_ms", "auth_bench_ms", "captcha_bench_ms"] as const) {
         const ladder = circuit[key];
+        if (ladder === undefined && key === "captcha_bench_ms") continue;
         if (!Array.isArray(ladder) || ladder.length === 0 || !ladder.every((ms) => isFiniteNumber(ms) && ms > 0)) {
           errors.push(`output.circuit.${key} must be a non-empty array of positive numbers`);
         }

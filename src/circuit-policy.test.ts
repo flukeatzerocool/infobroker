@@ -16,9 +16,13 @@ describe("circuit policy (REQ-038/REQ-038a)", () => {
     expect(decideCircuit("rate_limit", 1, 9).bench_ms).toBe(900_000);
   });
 
-  it("escalates auth and CAPTCHA on an hours ladder", () => {
+  it("escalates auth on the hours ladder and CAPTCHA on its own minutes ladder", () => {
     expect(decideCircuit("auth", 1, 0).bench_ms).toBe(3_600_000);
-    expect(decideCircuit("captcha", 1, 2).bench_ms).toBe(86_400_000);
+    expect(decideCircuit("captcha", 1, 0).bench_ms).toBe(120_000);
+    expect(decideCircuit("captcha", 1, 1).bench_ms).toBe(600_000);
+    expect(decideCircuit("captcha", 1, 2).bench_ms).toBe(1_800_000);
+    expect(decideCircuit("captcha", 1, 3).bench_ms).toBe(7_200_000);
+    expect(decideCircuit("captcha", 1, 9).bench_ms).toBe(7_200_000);
   });
 
   it("benches a timeout or 5xx only after the configured streak", () => {

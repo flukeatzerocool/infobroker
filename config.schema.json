@@ -506,6 +506,14 @@
                 "minimum": 0
               }
             },
+            "captcha_bench_ms": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
             "server_after_failures": {
               "type": "number",
               "minimum": 1
