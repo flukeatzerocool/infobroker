@@ -2,6 +2,16 @@
 
 ## Active Decisions
 
+### D-223: Mechanical Docs/Defaults Drift Guards (CR-8, R-1; 2026-12-27)
+
+Documentation drift recurred across the spec, README, defaults register, and
+reference docs, so the defaults register gains scalar-row parity against
+`config.json` (compound, prose, effort-shorthand, and wildcard cells are
+skipped explicitly) and a docs-defaults test binds prose claims to shipped
+config and tool-schema defaults. Effort-tier rows keep the section's documented
+`providers/variants/pages/concurrency` shorthand; every other single-backticked
+scalar or JSON literal must equal the config value.
+
 ### D-222: Held-Out Reranker Validation Confirms Default-On (R-2; 2026-12-27)
 
 An independent 12-case holdout corpus spanning general web, news, academic,

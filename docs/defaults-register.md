@@ -32,14 +32,15 @@ with `deep`.
 
 ## Search reranking
 
-The stage is opt-in and off by default. When enabled it reorders only the fused
-top-N results of the `priority: quality` path; the tail keeps its fused order
-and the default fast path is untouched. The measured fusion-fixture delta and
-the decision are recorded in `DECISIONS.md` (D-154).
+The stage is enabled by default; set `search.rerank.enabled` to `false` to
+disable. It reorders only the fused top-N results of the `priority: quality`
+path; the tail keeps its fused order and the default fast path is untouched.
+The measured fusion-fixture delta and the confirming 12-case holdout result are
+recorded in `DECISIONS.md` (D-214 and D-222).
 
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
-| `search.rerank.enabled` | `true` | Operator | Reorders fused top results; enabled after the 2026-12-27 benchmark measured nDCG@10 0.5516 → 0.9342 with precision 0.2889 → 0.3111. |
+| `search.rerank.enabled` | `true` | Operator | Reorders fused top results; enabled after the 2026-12-27 benchmark measured nDCG@10 0.5516 → 0.9342 with precision 0.2889 → 0.3111 and the independent holdout confirmed nDCG@10 0.4180 → 0.9047 with precision 0.2000 → 0.6000. |
 | `search.rerank.top_n` | `10` | Operator | How many fused results the stage reorders; the tail keeps its fused order. |
 | `search.rerank.mode` | `lexical` | Operator | `lexical` measured the higher nDCG@10; `embedding` is the semantic alternative. |
 
@@ -199,6 +200,6 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
 | `preservation.enabled` | `true` | Fact-checker | Disable to skip archived-source preservation entirely. |
-| `preservation.archive` | `false` | Fact-checker | `false` skips archive fetches while snapshots remain enabled; set `true` on metered networks only when archive copies are required. |
+| `preservation.archive` | `false` | Fact-checker | `false` skips archive fetches while snapshots remain enabled; set `true` only when archive copies are required. |
 | `preservation.max_sources_per_finding` | `3` | Fact-checker | Raise to preserve more evidence per finding. |
 | `preservation.max_bytes` | `2000000` | Operator | The preserved-payload cap; raise only with storage headroom. |

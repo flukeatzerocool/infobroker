@@ -110,7 +110,7 @@ route to Infobroker first, falling back to built-ins only on error.
 - **SR-005 Providers are standalone modules.** Each search/content backend exports functions matching a common signature convention. Adding, removing, or swapping a provider requires updating the tool dispatch table but does not require modifying the tool surface — tool names, schemas, and response formats remain unchanged.
 - **SR-006 Config hot-reloadable.** The config file is reloaded on `reload_config` invocation (or SIGHUP on the process) without dropping active connections.
 - **SR-007 Quota state persists.** Quota counters survive restarts via a JSON state file.
-- **SR-008 Corroboration is bounded.** `verify_claims` has a hard max on iterations (default 5) and total HTTP calls per invocation (default 30).
+- **SR-008 Corroboration is bounded.** `verify_claims` has a hard max on iterations (default 3) and total HTTP calls per invocation (default 15).
 - **SR-009 Determinism not required.** Web search results are inherently non-deterministic. The only deterministic behavior is in tool schemas and error contracts.
 - **SR-010 All tool input is validated server-side before any outbound call.** Validation includes structural checks (type, range, format, URL well-formedness) on every input field; no outbound request is dispatched until all validation passes.
 
@@ -306,7 +306,7 @@ Parameters: `effort` selects a search budget tier (quick, standard, or deep), de
 A research request SHALL derive a query plan from the question: one variant per sub-question or compared option, classified as definition, comparison, causal, enumeration, or temporal, with entity and alias variants drawn from the query text. The plan SHALL carry the original query, the classified shape, the entities, and the origin of every variant. The number of variants SHALL be bounded by the resolved effort tier, and a caller-supplied list of sub-questions SHALL replace the derived variants. A comparison SHALL yield one variant per compared option. The plan SHALL be returned in `meta.plan`. No plan step SHALL perform a network call or invoke a model. A question with no shape signal SHALL use keyword expansion. _Check:_ G0, G1.
 
 **REQ-020n — Second-stage relevance reranking**
-WHEN the quality intent fuses provider lists and second-stage reranking is enabled, the tool SHALL reorder only the fused top-N results before returning them and SHALL preserve every result outside that window in its existing order. The stage SHALL be opt-in and default off and SHALL NOT run on the default fast path. Its window size and scoring mode SHALL come from configuration, and a mode that is unavailable SHALL leave the fused order unchanged rather than fail the request. The response SHALL report the applied mode and the count of results reordered. _Check:_ G0, G1.
+WHEN the quality intent fuses provider lists and second-stage reranking is enabled, the tool SHALL reorder only the fused top-N results before returning them and SHALL preserve every result outside that window in its existing order. The stage SHALL be enabled by default in configuration, SHALL run only on the quality path, and SHALL NOT run on the default fast path. Its window size and scoring mode SHALL come from configuration, and a mode that is unavailable SHALL leave the fused order unchanged rather than fail the request. The response SHALL report the applied mode and the count of results reordered. _Check:_ G0, G1.
 
 **REQ-021 — `fetch_page`**
 Fetch and extract URL content. Parameters: `url` (one URL or up to five), optional `renderer`, `max_length` (default 50000), `question`, `passage_size`, `max_passages`, `detect_date`, `crawl`, `extract`, and `raw`; an explicit `renderer` SHALL pin it for the fetch and DOI/archive fallback. Omitted `max_length` SHALL use the configured fetch limit. A slow, throttled, or failing renderer SHALL fall back, racing another, preferring the primary in a grace window, returning first success and cancelling losers. HTML extraction SHALL keep main article content and omit boilerplate, cookie/ad chrome, and embedded markup. Array inputs SHALL run concurrently under one shared request deadline and merge with provenance, returning per-URL timeout errors and top-level `errors` beside successful results. _Check:_ G0, G1.
@@ -1091,7 +1091,7 @@ unchanged.
 ### 8.1 Algorithm
 
 ```
-function corroborate(query=None, claims=None, max_iterations=5, confidence_threshold=0.8, providers=[...], priority=None):
+function corroborate(query=None, claims=None, max_iterations=3, confidence_threshold=0.8, providers=[...], priority=None):
   findings = {}
   // REQ-026 / REQ-026g: seed one finding per caller claim. A claim list is
   // seeded verbatim (never split); a query is split heuristically. Sources are
@@ -1266,8 +1266,8 @@ verdict is preserved (REQ-026f).
 
 ### 8.3 Iteration Limits
 
-- `max_iterations` defaults to 5, capped at 10.
-- Max total HTTP calls per `verify_claims` invocation: 30. A slot is reserved
+- `max_iterations` defaults to 3, capped at 10.
+- Max total HTTP calls per `verify_claims` invocation: 15. A slot is reserved
   before dispatch, and every dispatched attempt consumes one call whether it
   succeeds or fails.
 - `first_pass_max_providers` (default 5) bounds how many providers participate

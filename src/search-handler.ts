@@ -1086,8 +1086,8 @@ export async function doWebSearch(
           k: config.quality?.rrf_k ?? 60,
           maxResults,
         });
-        // REQ-020n: opt-in second-stage reranking reorders only the fused top-N;
-        // the tail keeps its fused order and the default response is unchanged.
+        // REQ-020n: second-stage reranking (enabled by default) reorders only the
+        // fused top-N; the tail keeps its fused order.
         const rerankConfig = config.search?.rerank;
         const reranked = rerankConfig?.enabled
           ? rerankResults(String(query), fused, {

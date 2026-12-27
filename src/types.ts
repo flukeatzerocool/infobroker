@@ -151,7 +151,7 @@ export type EffortConfig = Partial<Record<EffortTier, Partial<EffortBudget>>>;
 /** REQ-020n: the in-process relevance model a rerank pass scores with. */
 export type RerankMode = "lexical" | "embedding";
 
-/** REQ-020n: opt-in second-stage reranking of the fused top-N. */
+/** REQ-020n: second-stage reranking of the fused top-N (enabled by default). */
 export interface RerankConfig {
   enabled?: boolean;
   top_n?: number;
@@ -323,7 +323,7 @@ export interface Config {
   /** REQ-020l: search budget tiers for `search_web`. */
   search?: {
     effort?: EffortConfig;
-    /** REQ-020n: opt-in second-stage reranking of the fused top-N. */
+    /** REQ-020n: second-stage reranking of the fused top-N (enabled by default). */
     rerank?: RerankConfig;
   };
   analysis?: AnalysisConfig;

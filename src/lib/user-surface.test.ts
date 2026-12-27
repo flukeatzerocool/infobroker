@@ -8,6 +8,7 @@ import {
   configPath,
   registerPaths,
   registerableConfigPaths,
+  scalarRegisterMismatches,
   specFunctions,
   functionEvidence,
   DECLARED_SHAPES,
@@ -298,5 +299,41 @@ describe("function evidence mapping", () => {
 
   it("accepts the shipped mapping", () => {
     expect(codes(base())).toEqual([]);
+  });
+});
+
+describe("scalarRegisterMismatches", () => {
+  it("accepts matching scalar and JSON literal defaults", () => {
+    const register = [
+      "| `fetch.crawl_max_pages` | `10` | Reader |",
+      "| `output.cached` | `true` | Operator |",
+      "| `reserve` | `[\"searxng\"]` | Operator |",
+    ].join("\n");
+    const config = { fetch: { crawl_max_pages: 10 }, output: { cached: true }, reserve: ["searxng"] };
+    expect(scalarRegisterMismatches(register, config)).toEqual([]);
+  });
+
+  it("reports a scalar default that disagrees with config", () => {
+    const register = "| `fetch.crawl_max_pages` | `12` | Reader |";
+    const findings = scalarRegisterMismatches(register, { fetch: { crawl_max_pages: 10 } });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.code).toBe("register-default-mismatch");
+    expect(findings[0]?.message).toContain("fetch.crawl_max_pages");
+  });
+
+  it("skips compound, prose, shorthand, and non-static cells", () => {
+    const register = [
+      "| `fetch.list` | `[4 entries]` | Operator |",
+      "| `output.circuit` | ladder object (`parse: 2`) | Operator |",
+      "| `search.effort.quick` | `1/1/1/1` | Caller |",
+      "| `providers.*.rate_limit` | `6` | Operator |",
+      "| `fetch.crawl_max_pages` | 10 | Reader |",
+    ].join("\n");
+    const config = {
+      fetch: { list: ["a", "b", "c", "d"], crawl_max_pages: 10 },
+      output: { circuit: { parse: 2 } },
+      search: { effort: { quick: { providers: 1, variants: 1, pages: 1, concurrency: 1 } } },
+    };
+    expect(scalarRegisterMismatches(register, config)).toEqual([]);
   });
 });

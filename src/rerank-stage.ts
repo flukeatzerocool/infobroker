@@ -1,5 +1,5 @@
 // @implements REQ-020n
-// Second-stage relevance reranking (REQ-020n). Opt-in and off by default.
+// Second-stage relevance reranking (REQ-020n). Enabled by default in config.
 // Reorders only the fused top-N of a result list with the in-process
 // relevance model (REQ-103); every result outside that window keeps its
 // existing order and no result is ever dropped. Pure and synchronous: no

@@ -634,9 +634,9 @@ provider fan-out, research variant count, deep-read page count, and read
 concurrency from the `search.effort` block;
 `standard` is the default and reproduces the previous effective budgets.
 
-`search.rerank` is opt-in: set its `enabled` flag to reorder the fused top
-results with the in-process relevance model, and tune `top_n` and `mode`
-there.
+`search.rerank` is enabled by default; set `enabled: false` to disable. It
+reorders the fused top results with the in-process relevance model, and you
+can tune `top_n` and `mode` there.
 
 `config.json` carries a schema stamp (`config_version`). If your user layer
 was written for an older schema, or holds a key the current schema no longer
@@ -759,8 +759,8 @@ knowledge-base recall used to answer a search, and does not apply to
 {
   "source_quality": {
     "enabled": true,
-    "weight": 0.15,
-    "primary_source_suffixes": [".gov", ".edu"],
+    "weight": 0.35,
+    "primary_source_suffixes": [".gov", ".edu", ".int"],
     "trusted_domains": ["nature.com"],
     "low_quality_domains": ["contentfarm.example"],
     "blocklist": ["spam.example", "*.tracker.example"]

@@ -66,7 +66,7 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 | `rate_limit_cooldown_ms` | 30000 | Hold-off after a 429/anti-bot. |
 | `call_log` | stderr | Operational call records: `stderr`, `file`, or `off`. No query or content is recorded; one line is written per tool call and per outbound provider request, so a batch or multi-query search multiplies the volume. |
 | `call_log_path` / `call_log_max_bytes` | `~/.local/share/infobroker/call-log.jsonl` / 2000000 | File sink target and rotation bound. |
-| `provider.rate_limit.jitter_ms` | 0 (DDG: 800) | Added to the minimum interval so a burst is not fixed-cadence. |
+| `provider.rate_limit.jitter_ms` | 0 (DDG: 1500) | Added to the minimum interval so a burst is not fixed-cadence. |
 
 ## Quality fusion and reserve (`quality`, `reserve`)
 
@@ -100,9 +100,9 @@ disables DuckDuckGo/Google CSE inside SearXNG.
 
 Provider cooldowns, failure streaks, and half-open probe leases are stored in
 `provider-state.sqlite` beside the user state files; quota counters use
-`quota.json` with an adjacent lock. Per-process rate limits stay in memory, so
-concurrent processes each pace their own calls until the shared budget settings
-apply.
+`quota.json` with an adjacent lock. Pacing windows and concurrency slots are
+shared in `provider-state.sqlite` across processes, while per-provider
+`per_second` intervals keep their local jitter queue.
 
 ## Circuit benches (`output.circuit`)
 
@@ -147,7 +147,7 @@ wholesale; `dispatch_append` adds slugs to the end of one.
 | `clinical_trials` | clinical_trials, duckduckgo | ClinicalTrials.gov returns summary registry records for a trial, recruiting study, or NCT identifier; DuckDuckGo is the general-web fallback when the registry has no match. |
 | `quotations` | wikiquote, duckduckgo | Wikiquote returns quotation pages for a who-said lookup or a sourced quote; DuckDuckGo is the general-web fallback when no quotation page matches. |
 | `primary_text` | wikisource, duckduckgo | Wikisource returns primary-text pages for a historical document, speech, statute, or constitution; DuckDuckGo is the general-web fallback when no primary text matches. |
-| `news` | duckduckgo, gdelt, hacker_news | DuckDuckGo has the freshest index with snippets and time filters; GDELT adds global event coverage on a lag and headline-only records; Hacker News is tech-scoped discussion. |
+| `news` | searxng, duckduckgo, gdelt, hacker_news | SearXNG joins the news chain first when configured; DuckDuckGo has the freshest index with snippets and time filters; GDELT adds global event coverage on a lag and headline-only records; Hacker News is tech-scoped discussion. |
 | `privacy_critical` | searxng, duckduckgo | A self-hosted SearXNG receives each query first and forwards it to its configured upstream engines, so it keeps the search path on infrastructure you operate but does not keep queries local unless those engines are disabled; DuckDuckGo resells and forwards upstream. SearXNG is disabled by default and dropped from the chain until `INFOBROKER_SEARXNG_URL` is set, so an unconfigured install starts at DuckDuckGo. |
 
 ## Cheat sheet

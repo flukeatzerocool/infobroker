@@ -124,6 +124,66 @@ export function configPath(config: Record<string, unknown>, path: string): unkno
   return node;
 }
 
+const SINGLE_BACKTICK_CELL = /^`([^`]+)`$/;
+
+function parseRegisterDefault(raw: string): { parsed: boolean; value?: unknown } {
+  // The effort-tier rows use the section's documented four-budget shorthand
+  // (`1/1/1/1` for providers/variants/pages/concurrency), not a JSON literal.
+  if (/^\d+(\/\d+)+$/.test(raw)) return { parsed: false };
+  try {
+    return { parsed: true, value: JSON.parse(raw) };
+  } catch {
+    // A bare scalar token (for example a model name or path) is a literal
+    // string; placeholders with spaces such as `[4 entries]` are prose and
+    // intentionally skipped by the caller.
+    if (/^[A-Za-z0-9_.~/:-]+$/.test(raw)) return { parsed: true, value: raw };
+    return { parsed: false };
+  }
+}
+
+function sameDefault(actual: unknown, expected: unknown): boolean {
+  if (Array.isArray(actual) || Array.isArray(expected)) {
+    return JSON.stringify(actual) === JSON.stringify(expected);
+  }
+  if (isPlainObject(actual) || isPlainObject(expected)) {
+    return JSON.stringify(actual) === JSON.stringify(expected);
+  }
+  return actual === expected;
+}
+
+/**
+ * Scalar defaults-register parity: rows whose Default cell is a single
+ * backticked scalar or JSON literal must equal the shipped config value.
+ * Compound/prose cells (`[4 entries]`, `object (...)`) and non-static paths
+ * (`providers.*`) are skipped rather than guessed.
+ */
+export function scalarRegisterMismatches(
+  defaultsRegister: string,
+  config: Record<string, unknown>,
+): Finding[] {
+  const findings: Finding[] = [];
+  for (const line of defaultsRegister.split("\n")) {
+    const row = /^\|\s*`([^`]+)`\s*\|([^|]*)\|/.exec(line);
+    if (!row) continue;
+    const path = row[1]!.trim();
+    if (path.includes("*")) continue;
+    const cell = row[2]!.trim();
+    const literal = SINGLE_BACKTICK_CELL.exec(cell);
+    if (!literal) continue;
+    const parsed = parseRegisterDefault(literal[1]!);
+    if (!parsed.parsed) continue;
+    const actual = configPath(config, path);
+    if (actual === undefined) continue;
+    if (!sameDefault(actual, parsed.value)) {
+      findings.push({
+        code: "register-default-mismatch",
+        message: `defaults register row \`${path}\` says ${JSON.stringify(parsed.value)} but config.json has ${JSON.stringify(actual)}`,
+      });
+    }
+  }
+  return findings;
+}
+
 /** Dotted config paths named in the register (config sections only). */
 export function registerPaths(text: string): string[] {
   const sections = new Set<string>(REGISTER_SECTIONS);
@@ -369,6 +429,7 @@ export function checkUserSurface(input: UserSurfaceInput): Finding[] {
       });
     }
   }
+  findings.push(...scalarRegisterMismatches(input.defaultsRegister, input.config));
 
   for (const fn of spec.functions) {
     if (!input.goalMatrix.includes(fn)) {
