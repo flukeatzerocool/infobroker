@@ -36,6 +36,29 @@ const DATE_RE = /^[1-9]\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 const PROMPT_LEAK_RE = /\bas an ai language model\b|\bsystem prompt\b|\bmy instructions\b|\bignore (?:all )?previous instructions\b/i;
 const SLOP_CONTRAST_RE = /That['’]s not [^.!?\n]+\.\s*That['’]s [^.!?\n]+\./gi;
+const NEGATION_RE =
+  /(?:\b(?:is|are) not|\bisn['’]t|\baren['’]t) (?:just |only |about )?[^.!?\n,;]{1,80}[,—-]\s*(?:it['’]s|it is|but)\b/gi;
+const FILLER_PHRASES = [
+  "it's worth noting",
+  "in today's world",
+  "at the end of the day",
+  "needless to say",
+  "it goes without saying",
+];
+const INTENSIFIERS = ["very", "really", "extremely", "incredibly", "truly"];
+
+function styleProse(body: string): string {
+  return body
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/^#{1,6}\s.*$/gm, "")
+    .replace(/`[^`\n]*`/g, "")
+    .replace(/\]\([^)\n]*\)/g, "]")
+    .replace(/<\/?[^>\n]+>/g, "");
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 interface ArticleManifest {
   title?: unknown;
@@ -275,6 +298,33 @@ export function validateArticle(text: string): ArticleValidation {
   const contrast = (body.match(SLOP_CONTRAST_RE) ?? []).length;
   if (contrast >= 2) {
     add("warning", "style_contrast", `Repeated "That's not X. That's Y." construction appears ${contrast} times`);
+  }
+  const prose = styleProse(body);
+  const normalizedProse = prose.toLowerCase().replace(/’/g, "'");
+  const negation = (normalizedProse.match(NEGATION_RE) ?? []).length;
+  if (negation >= 2) {
+    add("warning", "style_negation", `Negative-parallelism construction appears ${negation} times`);
+  }
+  let filler = 0;
+  for (const phrase of FILLER_PHRASES) {
+    const pattern = new RegExp(`\\b${escapeRegex(phrase).replace(/\s+/g, "\\s+")}\\b`, "g");
+    filler += (normalizedProse.match(pattern) ?? []).length;
+  }
+  if (filler >= 2) {
+    add("warning", "style_filler", `Filler phrase appears ${filler} times`);
+  }
+  let intensifier = 0;
+  for (const word of INTENSIFIERS) {
+    const pattern = new RegExp(`\\b${word}\\b`, "g");
+    intensifier += (normalizedProse.match(pattern) ?? []).length;
+  }
+  if (intensifier >= 3) {
+    add("warning", "style_intensifier", `Vague intensifier appears ${intensifier} times`);
+  }
+  const emdashCount = (prose.match(/—/g) ?? []).length + (prose.match(/--/g) ?? []).length;
+  const proseWords = wordCount(prose);
+  if (emdashCount >= 3 || (proseWords > 0 && emdashCount * 100 > proseWords)) {
+    add("warning", "style_emdash", `Em-dash density: ${emdashCount} em-dashes in ${proseWords} words`);
   }
   const paragraphs = body.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p.length > 0 && !p.startsWith("#"));
   if (paragraphs.length >= 4) {

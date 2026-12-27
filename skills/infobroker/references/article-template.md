@@ -39,8 +39,7 @@ to 0.15. `brief_claims` status values are `supported`, `attributed`,
 `disputed`, `unsupported`, `opinion`; a `disputed` or `unsupported` claim
 whose phrase appears in the body fails validation. Every `quotes[].text` must
 appear verbatim in the article body. Every source URL must cover a body link.
-Style metrics (repeated "That's not X. That's Y." constructions, one-line
-paragraph ratio, sentence-length statistics) are warnings, not errors.
+Style metrics (repeated "That's not X. That's Y." and negative-parallelism constructions, filler phrases, vague intensifiers, em-dash density, one-line paragraph ratio, sentence-length statistics) are warnings, not errors. Em-dash density counts body prose words with headings, code, and link URLs excluded. These style checks are heuristic warnings, not errors; a clean article may still be revised.
 Manifest integrity rules: string fields must be non-empty after trimming; as_of must be a valid YYYY-MM-DD date; brief_claims status must be supported, attributed, disputed, unsupported, or opinion; quotes[].source must match a sources[].id; source ids must be unique and URLs absolute http(s); target_length must be a finite number greater than zero; tolerance must be absent/null or a finite number in [0,1].
 
 ## Reader-context rules

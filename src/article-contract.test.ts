@@ -11,6 +11,33 @@ const errorCodes = (text: string) =>
     .findings.filter((f) => f.level === "error")
     .map((f) => f.code)
     .sort();
+const warningCodes = (text: string) =>
+  validateArticle(text)
+    .findings.filter((f) => f.level === "warning")
+    .map((f) => f.code)
+    .sort();
+const articleWith = (targetLength: number, body: string) =>
+  "```article-manifest\n" +
+  JSON.stringify(
+    {
+      title: "T",
+      dek: "D",
+      audience: "general",
+      voice: "plain",
+      target_length: targetLength,
+      tolerance: 0.15,
+      language: "en",
+      as_of: "2026-12-27",
+      brief_claims: [],
+      quotes: [],
+      sources: [],
+    },
+    null,
+    2,
+  ) +
+  "\n```\n\n# T\n\n" +
+  body +
+  "\n";
 const errors = (name: string) => errorCodes(read(name));
 
 const validGood = read("good-article.md").replace(/"audience": "general reader"/, '"audience": "general"');
@@ -58,6 +85,65 @@ describe("article manifest contract (REQ-150 article-manifest)", () => {
       '{"phrase": "Harbor engineers", "status": "disputed"}',
     );
     expect(validateArticle(text).ok).toBe(false);
+  });
+});
+
+describe("article style warnings (REQ-150)", () => {
+  it("accepts the good article fixture with no findings at all", () => {
+    expect(validateArticle(read("good-article.md"))).toEqual({ ok: true, findings: [] });
+  });
+
+  it.each([
+    [
+      "negation",
+      17,
+      "The plan isn't cheap, it is durable. The fix is not quick, but it is lasting.",
+      ["style_negation"],
+    ],
+    [
+      "filler",
+      13,
+      "It's worth noting that cities change. In today's world the trend continues.",
+      ["style_filler"],
+    ],
+    [
+      "intensifier",
+      14,
+      "The very slow project is really expensive and extremely complex and incredibly late.",
+      ["style_intensifier"],
+    ],
+    [
+      "em-dash",
+      8,
+      "Rates rise — slowly — while cities — quietly — adapt.",
+      ["style_emdash"],
+    ],
+    [
+      "contrast regression",
+      11,
+      "That's not speed. That's sloth. That's not risk. That's waste.",
+      ["style_contrast"],
+    ],
+  ])("warns %s", (_label, targetLength, body, codes) => {
+    const result = validateArticle(articleWith(targetLength as number, body as string));
+    expect(result.ok).toBe(true);
+    expect(warningCodes(articleWith(targetLength as number, body as string))).toEqual(codes);
+  });
+
+  it.each([
+    ["heading", 9, "## It's worth noting\n\n## In today's world\n\nPlain sentence."],
+    ["fenced code", 11, "```text\nIt's worth noting and in today's world.\n```\n\nPlain sentence."],
+    ["HTML tag", 13, '<span title="It\'s worth noting and in today\'s world">Plain sentence.</span>'],
+    ["link URL portion", 14, '[details](https://example.com "It\'s worth noting and in today\'s world") for context.'],
+    [
+      "inline code",
+      20,
+      "Use `the plan is not cheap, it is durable` and `the fix isn't slow, it is quick` as templates.",
+    ],
+  ])("ignores %s in cleaned prose", (_label, targetLength, body) => {
+    const result = validateArticle(articleWith(targetLength as number, body as string));
+    expect(result.ok).toBe(true);
+    expect(warningCodes(articleWith(targetLength as number, body as string))).toEqual([]);
   });
 });
 
