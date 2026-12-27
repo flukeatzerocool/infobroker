@@ -2,6 +2,133 @@
 
 ## Active Decisions
 
+### D-221: Editorial Skill Standards and Review Contract (2026-12-27)
+
+The editorial writing and review skills gain fallback voice, terminology, news/analysis/opinion, plain-language, quote-in-context, primary-source, date, link-liveness, findings-table, correction-note, and ownership obligations, asserted verbatim by validate-spec. The review skill checks quotes in context and reports link-liveness; the review owns the source-span audit while the pipeline step adds verify_claims for contested claims.
+
+### D-220: Shared Audience Vocabulary and Article Manifest Validation (2026-12-27)
+
+The shared audience list gains a `general` value across the report template, the search direction description, and the article manifest, with one test reconciling all three surfaces. The article validator rejects off-list audiences, malformed field types, invalid dates or claim statuses, unresolved quote sources, and invalid or duplicate source ids, and the template documents the same rules.
+
+### D-219: Config-Override Warnings, Receipt Reasons, and Closeout (2026-12-27)
+
+A user layer that replaces a shipped dispatch chain or empties `reserve` can
+silently remove configured search providers; `config_override_array` is now
+action-required for reserve/dispatch replacements while benign arrays stay
+informational. KB receipt verification keeps its state ladder and adds
+per-source `unverifiable_reason` (`snippet_basis`, `not_cached`,
+`report_missing`) with aggregate counts. Health/spec report the shared
+provider-state path, and the scheduling roadmap section is removed at closeout.
+
+### D-218: Deterministic Article Quality Gate (2026-12-27)
+
+The final article, not a companion report dossier, is validated: a fenced
+`article-manifest` block must precede the first section and declare the article
+contract; word count, prompt leakage, verbatim quotes, linked sources, and
+blocked brief-claim phrases are errors while repeated contrast constructions,
+one-line paragraph ratio, and sentence-length statistics are warnings. The
+`validate-article` CLI exposes `--article`, `--json`, `--report-only`, and
+`--help`, and `check-report-fixtures` runs both report and article corpora so a
+defect fixture cannot silently pass.
+
+### D-217: Separate Article Workflow and Editorial Skills (2026-12-27)
+
+Articles have a different structure, citation, and voice contract than the
+report skeleton, so the Article / Editorial shape is separate: Brief →
+Research → Draft → Lint → Independent Editorial Review → Fact/Quote Audit →
+Render Check → Archive. `editorial-writing` owns voice calibration, the
+claims ledger, reader-context rules, and anti-slop drafting;
+`editorial-review` runs a fresh three-pass review and must rerun after
+substantive edits. Both state completion tokens imperatively (REQ-149).
+
+### D-216: Authority-Weighted Contradictions and Compact Verification (2026-12-27)
+
+A single low-authority post could flip a claim confirmed by major outlets
+because any contradicting cluster forced `contested`. Contradictions now count
+toward `contested` only when the contradicting source's resolved authority
+meets `corroboration.contradiction_min_weight` (0.35); lower-authority
+contradictions remain in the evidence without vetoing the agreeing cluster.
+Social/UGC content-farm domains carry low overrides and trusted outlets high
+ones, verification defaults tighten to three iterations and fifteen HTTP calls
+with `preservation.archive` off (snapshots stay enabled), and compact output
+caps source snippets while dropping optional snapshot/provenance arrays.
+
+### D-215: Lossless Fetch Batches and Shared Fetch Deadlines (2026-12-27)
+
+An array fetch that partly failed produced only per-query metadata, so callers
+could miss which URL failed, and independent per-URL budgets let a batch
+outlive the configured request budget. Failed URLs now appear in a top-level
+`errors` list beside successful `results`, one shared deadline bounds the
+batch with per-URL timeout errors, and `fetch.default_max_chars` (20000) sets
+the omitted-length default. HTML extraction drops cookie/ad chrome alongside
+existing boilerplate, while compact passage responses omit duplicated aliases
+without changing the normal contract.
+
+### D-214: Source-Quality Tiers, Query Provenance, and Measured Reranker (2026-12-27)
+
+Search ordering was semantic-only while the configured source-quality lists
+were empty and batch merges lost which query produced each result. The shipped
+quality weight rises to 0.35 with populated trusted and low-quality lists, each
+result carries a `source_quality` tier retained in compact output, snippets are
+bounded at 600 characters, and batch results keep `query`/`query_index` and
+sort by relevance to their own query plus quality. The lexical reranker was
+benchmarked on the fusion fixtures: nDCG@10 0.5516 → 0.9342 (+0.3825),
+precision@5 0.2889 → 0.3111 (+0.0222), p95 0.435 ms; with no nDCG regression
+`search.rerank.enabled` is now true.
+
+This supersedes the default-off ruling in D-154.
+
+### D-213: Result-Aware Health and SearXNG First in Search Chains (2026-12-27)
+
+A 200 response from a scrape-based or meta-search provider can be a challenge,
+an error body, or JSON with every engine suspended. Health probes now parse the
+payload and only report active on a real result or an explicit no-results
+marker; SearXNG surfaces unresponsive-engine diagnostics and fails instead of
+silently returning empty, while DuckDuckGo uses browser-like headers, detects
+challenge markers, and falls back to its Lite surface. SearXNG is placed first
+in the shipped general-web and news chains while remaining disabled by default;
+the shipped settings template enables Bing/Yahoo and documents the manual rollout.
+
+### D-212: Retry-After, No Immediate 429 Retry, and Filtering Cooling Providers (2026-12-27)
+
+Retrying a 429 inside the same provider multiplies load and hides the remote
+delay. A 429 now advances to fallback immediately, while cooldown uses the
+larger of the configured bench and a bounded `Retry-After` header. Known
+unavailable providers (cooling, quota-exhausted, unusable) are removed before
+chain selection so the first-pass budget is spent on providers that can answer;
+an all-open chain still keeps one panic probe. Shorter interactive timeouts and
+a smaller request budget bound latency without forcing a keyed provider.
+
+### D-211: Shared Per-Minute Budgets and Concurrency Slots (2026-12-27)
+
+An interval-only throttle lets parallel processes multiply the request rate.
+The provider runtime store now carries the sliding-window minute counter and
+in-flight lease, while per-provider `per_second` pacing keeps its jitter and
+local queue. Providers without the new keys stay unthrottled by per-minute and
+concurrency caps, so the change is additive. Slots are released in `finally`
+and stale leases expire, so a failed or crashed call cannot block a provider.
+
+### D-210: Shared Provider Runtime State and Atomic Quota Reservation (2026-12-27)
+
+Per-process cooldown maps and a check-then-increment quota path let concurrent
+MCP server processes each believe a provider was healthy and each spend the
+last quota slot. Cooldowns, open counts, failure streaks, and half-open leases
+now live in an additive SQLite store beside the state files, with a bounded
+in-memory fallback and an audit notice when it cannot open. The existing
+`quota.json` contract and path are preserved; an adjacent lock makes a single
+read-modify-write reservation before dispatch atomic across processes, and the
+reserved attempt counts even when the request fails or returns empty.
+
+### D-209: Separate CAPTCHA Bench and Coalesced Open (2026-12-27)
+
+A CAPTCHA challenge is not an authentication failure: it clears once the remote
+bot check passes, so benching it on the multi-hour auth ladder locked a provider
+out for most of a day after a single concurrent batch. CAPTCHA now has its own
+minutes ladder while auth keeps the hours ladder. Concurrent failures reported
+while a circuit is already open coalesce into the in-flight bench instead of
+incrementing escalation, and search reports an anti-bot challenge as a
+rate-limited outcome rather than a parse failure.
+
 ### D-208: Release Pipeline Process Improvements (2026-12-20)
 
 The release pipeline runs one cheap static preflight before AI edits and a
@@ -4080,128 +4207,3 @@ malformed or non-http value is a group of one. Grouping therefore never reduces
 the count of genuinely distinct results, so REQ-020g's requested-maximum guarantee
 is untouched. Processing measures 1.000 recall, 1.000 precision, and 1.000
 collapsed-total accuracy over 8 cases; the retrieval baseline is unchanged.
-
-### D-147: Separate CAPTCHA Bench and Coalesced Open (2026-12-27)
-
-A CAPTCHA challenge is not an authentication failure: it clears once the remote
-bot check passes, so benching it on the multi-hour auth ladder locked a provider
-out for most of a day after a single concurrent batch. CAPTCHA now has its own
-minutes ladder while auth keeps the hours ladder. Concurrent failures reported
-while a circuit is already open coalesce into the in-flight bench instead of
-incrementing escalation, and search reports an anti-bot challenge as a
-rate-limited outcome rather than a parse failure.
-
-### D-148: Shared Provider Runtime State and Atomic Quota Reservation (2026-12-27)
-
-Per-process cooldown maps and a check-then-increment quota path let concurrent
-MCP server processes each believe a provider was healthy and each spend the
-last quota slot. Cooldowns, open counts, failure streaks, and half-open leases
-now live in an additive SQLite store beside the state files, with a bounded
-in-memory fallback and an audit notice when it cannot open. The existing
-`quota.json` contract and path are preserved; an adjacent lock makes a single
-read-modify-write reservation before dispatch atomic across processes, and the
-reserved attempt counts even when the request fails or returns empty.
-
-### D-149: Shared Per-Minute Budgets and Concurrency Slots (2026-12-27)
-
-An interval-only throttle lets parallel processes multiply the request rate.
-The provider runtime store now carries the sliding-window minute counter and
-in-flight lease, while per-provider `per_second` pacing keeps its jitter and
-local queue. Providers without the new keys stay unthrottled by per-minute and
-concurrency caps, so the change is additive. Slots are released in `finally`
-and stale leases expire, so a failed or crashed call cannot block a provider.
-
-### D-150: Retry-After, No Immediate 429 Retry, and Filtering Cooling Providers (2026-12-27)
-
-Retrying a 429 inside the same provider multiplies load and hides the remote
-delay. A 429 now advances to fallback immediately, while cooldown uses the
-larger of the configured bench and a bounded `Retry-After` header. Known
-unavailable providers (cooling, quota-exhausted, unusable) are removed before
-chain selection so the first-pass budget is spent on providers that can answer;
-an all-open chain still keeps one panic probe. Shorter interactive timeouts and
-a smaller request budget bound latency without forcing a keyed provider.
-
-### D-151: Result-Aware Health and SearXNG First in Search Chains (2026-12-27)
-
-A 200 response from a scrape-based or meta-search provider can be a challenge,
-an error body, or JSON with every engine suspended. Health probes now parse the
-payload and only report active on a real result or an explicit no-results
-marker; SearXNG surfaces unresponsive-engine diagnostics and fails instead of
-silently returning empty, while DuckDuckGo uses browser-like headers, detects
-challenge markers, and falls back to its Lite surface. SearXNG is placed first
-in the shipped general-web and news chains while remaining disabled by default;
-the shipped settings template enables Bing/Yahoo and documents the manual rollout.
-
-### D-152: Source-Quality Tiers, Query Provenance, and Measured Reranker (2026-12-27)
-
-Search ordering was semantic-only while the configured source-quality lists
-were empty and batch merges lost which query produced each result. The shipped
-quality weight rises to 0.35 with populated trusted and low-quality lists, each
-result carries a `source_quality` tier retained in compact output, snippets are
-bounded at 600 characters, and batch results keep `query`/`query_index` and
-sort by relevance to their own query plus quality. The lexical reranker was
-benchmarked on the fusion fixtures: nDCG@10 0.5516 → 0.9342 (+0.3825),
-precision@5 0.2889 → 0.3111 (+0.0222), p95 0.435 ms; with no nDCG regression
-`search.rerank.enabled` is now true.
-
-### D-153: Lossless Fetch Batches and Shared Fetch Deadlines (2026-12-27)
-
-An array fetch that partly failed produced only per-query metadata, so callers
-could miss which URL failed, and independent per-URL budgets let a batch
-outlive the configured request budget. Failed URLs now appear in a top-level
-`errors` list beside successful `results`, one shared deadline bounds the
-batch with per-URL timeout errors, and `fetch.default_max_chars` (20000) sets
-the omitted-length default. HTML extraction drops cookie/ad chrome alongside
-existing boilerplate, while compact passage responses omit duplicated aliases
-without changing the normal contract.
-
-### D-154: Authority-Weighted Contradictions and Compact Verification (2026-12-27)
-
-A single low-authority post could flip a claim confirmed by major outlets
-because any contradicting cluster forced `contested`. Contradictions now count
-toward `contested` only when the contradicting source's resolved authority
-meets `corroboration.contradiction_min_weight` (0.35); lower-authority
-contradictions remain in the evidence without vetoing the agreeing cluster.
-Social/UGC content-farm domains carry low overrides and trusted outlets high
-ones, verification defaults tighten to three iterations and fifteen HTTP calls
-with `preservation.archive` off (snapshots stay enabled), and compact output
-caps source snippets while dropping optional snapshot/provenance arrays.
-
-### D-155: Separate Article Workflow and Editorial Skills (2026-12-27)
-
-Articles have a different structure, citation, and voice contract than the
-report skeleton, so the Article / Editorial shape is separate: Brief →
-Research → Draft → Lint → Independent Editorial Review → Fact/Quote Audit →
-Render Check → Archive. `editorial-writing` owns voice calibration, the
-claims ledger, reader-context rules, and anti-slop drafting;
-`editorial-review` runs a fresh three-pass review and must rerun after
-substantive edits. Both state completion tokens imperatively (REQ-149).
-
-### D-156: Deterministic Article Quality Gate (2026-12-27)
-
-The final article, not a companion report dossier, is validated: a fenced
-`article-manifest` block must precede the first section and declare the article
-contract; word count, prompt leakage, verbatim quotes, linked sources, and
-blocked brief-claim phrases are errors while repeated contrast constructions,
-one-line paragraph ratio, and sentence-length statistics are warnings. The
-`validate-article` CLI exposes `--article`, `--json`, `--report-only`, and
-`--help`, and `check-report-fixtures` runs both report and article corpora so a
-defect fixture cannot silently pass.
-
-### D-157: Config-Override Warnings, Receipt Reasons, and Closeout (2026-12-27)
-
-A user layer that replaces a shipped dispatch chain or empties `reserve` can
-silently remove configured search providers; `config_override_array` is now
-action-required for reserve/dispatch replacements while benign arrays stay
-informational. KB receipt verification keeps its state ladder and adds
-per-source `unverifiable_reason` (`snippet_basis`, `not_cached`,
-`report_missing`) with aggregate counts. Health/spec report the shared
-provider-state path, and the scheduling roadmap section is removed at closeout.
-
-### D-158: Shared Audience Vocabulary and Article Manifest Validation (2026-12-27)
-
-The shared audience list gains a `general` value across the report template, the search direction description, and the article manifest, with one test reconciling all three surfaces. The article validator rejects off-list audiences, malformed field types, invalid dates or claim statuses, unresolved quote sources, and invalid or duplicate source ids, and the template documents the same rules.
-
-### D-159: Editorial Skill Standards and Review Contract (2026-12-27)
-
-The editorial writing and review skills gain fallback voice, terminology, news/analysis/opinion, plain-language, quote-in-context, primary-source, date, link-liveness, findings-table, correction-note, and ownership obligations, asserted verbatim by validate-spec. The review skill checks quotes in context and reports link-liveness; the review owns the source-span audit while the pipeline step adds verify_claims for contested claims.
