@@ -25,11 +25,17 @@ export function configureProviderRateLimit(
   config: ProviderConfig["rate_limit"] | undefined,
   random: () => number = Math.random,
 ): void {
-  if (!config) return;
+  if (!config) {
+    limits.delete(slug);
+    return;
+  }
   const perSecond = typeof config.per_second === "number" ? config.per_second : 0;
   const perMinute = typeof config.per_minute === "number" ? config.per_minute : 0;
   const maxConcurrency = typeof config.max_concurrency === "number" ? config.max_concurrency : 0;
-  if (perSecond <= 0 && perMinute <= 0 && maxConcurrency <= 0) return;
+  if (perSecond <= 0 && perMinute <= 0 && maxConcurrency <= 0) {
+    limits.delete(slug);
+    return;
+  }
   const jitter = config.jitter_ms;
   limits.set(slug, {
     perSecond: perSecond > 0 ? perSecond : 0,
@@ -41,6 +47,9 @@ export function configureProviderRateLimit(
 }
 
 export function configureAllProviders(config: Config): void {
+  for (const slug of [...limits.keys()]) {
+    if (!config.providers[slug]?.enabled) limits.delete(slug);
+  }
   for (const [slug, provider] of Object.entries(config.providers)) {
     if (provider.enabled) {
       configureProviderRateLimit(slug, provider.rate_limit);

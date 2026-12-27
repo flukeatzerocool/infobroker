@@ -35,7 +35,6 @@ function resolveQuotaPath(): string {
 }
 
 let quotaState: QuotaState = { providers: {} };
-let writeTimer: ReturnType<typeof setTimeout> | null = null;
 const LOCK_STALE_MS = 5_000;
 const LOCK_ATTEMPTS = 100;
 const LOCK_WAIT_MS = 10;
@@ -176,29 +175,6 @@ function writeStateToDisk(state: QuotaState): void {
   }
 }
 
-function flushWrite(): void {
-  if (writeTimer) {
-    clearTimeout(writeTimer);
-    writeTimer = null;
-    saveQuotaState();
-  }
-}
-
-process.on("beforeExit", () => flushWrite());
-
-// REQ-033: a debounced write must survive an ordinary stop, not only a clean
-// event-loop drain. Each one-shot handler flushes, removes only itself, and
-// re-raises the signal so the process keeps the platform's default exit
-// status instead of being relabelled as a success.
-for (const signal of ["SIGTERM", "SIGINT"] as const) {
-  const handler = () => {
-    flushWrite();
-    process.removeListener(signal, handler);
-    process.kill(process.pid, signal);
-  };
-  process.once(signal, handler);
-}
-
 function getDailyReset(now: number = Date.now()): string {
   const d = new Date(now);
   const reset = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1));
@@ -224,14 +200,6 @@ export function loadQuotaState(): void {
     return;
   }
   quotaState = readStateFromDisk();
-}
-
-function saveQuotaState(): void {
-  try {
-    writeStateToDisk(quotaState);
-  } catch (e) {
-    audit("quota_state_write_refused", e instanceof Error ? e.message : String(e));
-  }
 }
 
 function getOrCreateCounterIn(state: QuotaState, slug: string, now: number = Date.now()): QuotaCounter {
@@ -333,10 +301,7 @@ export function consumeQuota(
   limits?: { per_day?: number; per_month?: number },
 ): ConsumeQuotaResult {
   const result = mutateCounters(slug, limits, "consume");
-  if (!result.allowed) {
-    return { ...result.report, allowed: false };
-  }
-  return { ...result.report, exhausted: false, allowed: true };
+  return { ...result.report, allowed: result.allowed };
 }
 
 export function checkQuota(

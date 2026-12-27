@@ -1,6 +1,6 @@
 // @implements REQ-030
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { throttle, configureProviderRateLimit, withProviderSlot } from "./rate-limiter.js";
+import { throttle, configureProviderRateLimit, configureAllProviders, withProviderSlot } from "./rate-limiter.js";
 
 describe("throttle (REQ-030)", () => {
   afterEach(() => {
@@ -215,5 +215,60 @@ describe("abortable concurrency slots (REQ-030)", () => {
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
     await expect(withProviderSlot("slot-running", async () => "ok")).resolves.toBe("ok");
+  });
+});
+
+describe("rate-limit reload clearing (CR-14)", () => {
+  it("clears a provider's limits when configuration is removed", async () => {
+    configureProviderRateLimit("reload-cleared", { per_second: 1, max_concurrency: 1 });
+    configureProviderRateLimit("reload-cleared", undefined);
+    const started = Date.now();
+    await throttle("reload-cleared");
+    await throttle("reload-cleared");
+    expect(Date.now() - started).toBeLessThan(100);
+
+    let active = 0;
+    let peak = 0;
+    await Promise.all([0, 1].map(() => withProviderSlot("reload-cleared", async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      active--;
+    })));
+    expect(peak).toBe(2);
+  });
+
+  it("clears limits for disabled and removed providers on reload", async () => {
+    const initial = {
+      providers: {
+        keep: { enabled: true, rate_limit: { max_concurrency: 1 } },
+        gone: { enabled: true, rate_limit: { max_concurrency: 1 } },
+        disabled: { enabled: true, rate_limit: { max_concurrency: 1 } },
+      },
+    };
+    configureAllProviders(initial as never);
+    const after = {
+      providers: {
+        keep: { enabled: true, rate_limit: { per_second: 1 } },
+        disabled: { enabled: false, rate_limit: { per_second: 1 } },
+      },
+    };
+    configureAllProviders(after as never);
+    // Disabled and removed providers are unconstrained and no longer throttled.
+    let active = 0;
+    let peak = 0;
+    await Promise.all([0, 1].map(() => withProviderSlot("disabled", async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      active--;
+    })));
+    expect(peak).toBe(2);
+    const started = Date.now();
+    await throttle("disabled");
+    await throttle("disabled");
+    await throttle("gone");
+    await throttle("gone");
+    expect(Date.now() - started).toBeLessThan(100);
   });
 });

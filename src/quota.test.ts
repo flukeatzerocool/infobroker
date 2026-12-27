@@ -212,9 +212,26 @@ describe("atomic quota consumption (REQ-033, REQ-034)", () => {
     const results = [1, 2, 3, 4].map(() => consumeQuota("cap", { per_day: 3, per_month: 10 }));
     expect(results.map((r) => r.allowed)).toEqual([true, true, true, false]);
     expect(results[2]?.daily.used).toBe(3);
+    expect(results[2]?.exhausted).toBe(true);
+    expect(results[2]?.daily.remaining).toBe(0);
     expect(results[3]?.daily.used).toBe(3);
     expect(results[3]?.exhausted).toBe(true);
     expect(statSync(quotaPath).mode & 0o777).toBe(0o600);
+    process.env["INFOBROKER_QUOTA_STATE"] = quotaFile;
+    loadQuotaState();
+  });
+
+  it("reports the last allowed slot truthfully as exhausted with zero remaining", () => {
+    const quotaPath = join(stateDir, "last-slot.json");
+    process.env["INFOBROKER_QUOTA_STATE"] = quotaPath;
+    const last = consumeQuota("last-slot", { per_day: 1, per_month: 10 });
+    expect(last.allowed).toBe(true);
+    expect(last.exhausted).toBe(true);
+    expect(last.daily.remaining).toBe(0);
+    expect(last.warning).toBe(true);
+    const refused = consumeQuota("last-slot", { per_day: 1, per_month: 10 });
+    expect(refused.allowed).toBe(false);
+    expect(refused.exhausted).toBe(true);
     process.env["INFOBROKER_QUOTA_STATE"] = quotaFile;
     loadQuotaState();
   });
