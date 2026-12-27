@@ -186,7 +186,10 @@ export function validateArticle(text: string): ArticleValidation {
   }
 
   const body = stripManifest(text, block);
-  const bodyWords = wordCount(body);
+  // Article word count counts body prose words with headings, code, and link
+  // URLs excluded (D-229); sentence statistics use the same cleaned prose.
+  const prose = styleProse(body);
+  const bodyWords = wordCount(prose);
   if (targetLength !== undefined) {
     const low = targetLength * (1 - tolerance);
     const high = targetLength * (1 + tolerance);
@@ -299,7 +302,6 @@ export function validateArticle(text: string): ArticleValidation {
   if (contrast >= 2) {
     add("warning", "style_contrast", `Repeated "That's not X. That's Y." construction appears ${contrast} times`);
   }
-  const prose = styleProse(body);
   const normalizedProse = prose.toLowerCase().replace(/’/g, "'");
   const negation = (normalizedProse.match(NEGATION_RE) ?? []).length;
   if (negation >= 2) {
@@ -333,7 +335,7 @@ export function validateArticle(text: string): ArticleValidation {
       add("warning", "style_one_line", `${oneLine}/${paragraphs.length} paragraphs are single-line`);
     }
   }
-  const sentences = body.replace(/```[\s\S]*?```/g, " ").split(/[.!?]+(?:\s|$)/).map((s) => s.trim()).filter(Boolean);
+  const sentences = prose.split(/[.!?]+(?:\s|$)/).map((s) => s.trim()).filter(Boolean);
   const sentenceWords = sentences.map((s) => wordCount(s));
   if (sentenceWords.length > 0) {
     const avg = sentenceWords.reduce((a, b) => a + b, 0) / sentenceWords.length;

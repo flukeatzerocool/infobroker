@@ -1043,6 +1043,7 @@ function checkArtifactContent(): void {
       `Style metrics (repeated "That's not X. That's Y." and negative-parallelism constructions, filler phrases, vague intensifiers, em-dash density, one-line paragraph ratio, sentence-length statistics) are warnings, not errors.`,
       `Em-dash density counts body prose words with headings, code, and link URLs excluded.`,
       `These style checks are heuristic warnings, not errors; a clean article may still be revised.`,
+      `Article word count counts body prose words with headings, code, and link URLs excluded.`,
     ]) {
       if (!templateNorm.includes(sentence)) {
         error(`skills/infobroker/references/article-template.md: missing style-metrics sentence '${sentence}' (REQ-149)`);

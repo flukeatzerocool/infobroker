@@ -4,7 +4,7 @@
   "dek": "Harbor towns are rebuilding defenses faster than the water rises.",
   "audience": "general",
   "voice": "plain and concrete",
-  "target_length": 42,
+  "target_length": 33,
   "tolerance": 0.15,
   "language": "en",
   "as_of": "2026-12-27",

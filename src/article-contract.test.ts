@@ -88,6 +88,26 @@ describe("article manifest contract (REQ-150 article-manifest)", () => {
   });
 });
 
+describe("article word count definition (REQ-150)", () => {
+  it("counts body prose words with headings, code, and link URLs excluded", () => {
+    const plain = articleWith(2, "Plain link.");
+    const decorated = articleWith(
+      2,
+      [
+        "## A heading with extra words",
+        "",
+        "Plain [link](https://example.com/a/very/long/path?with=query) `inline code words`",
+        "",
+        "```js",
+        "const many = code; // block words should not count",
+        "```",
+      ].join("\n"),
+    );
+    expect(errorCodes(plain)).toEqual([]);
+    expect(errorCodes(decorated)).toEqual([]);
+  });
+});
+
 describe("article style warnings (REQ-150)", () => {
   it("accepts the good article fixture with no findings at all", () => {
     expect(validateArticle(read("good-article.md"))).toEqual({ ok: true, findings: [] });
@@ -131,13 +151,13 @@ describe("article style warnings (REQ-150)", () => {
   });
 
   it.each([
-    ["heading", 9, "## It's worth noting\n\n## In today's world\n\nPlain sentence."],
-    ["fenced code", 11, "```text\nIt's worth noting and in today's world.\n```\n\nPlain sentence."],
-    ["HTML tag", 13, '<span title="It\'s worth noting and in today\'s world">Plain sentence.</span>'],
-    ["link URL portion", 14, '[details](https://example.com "It\'s worth noting and in today\'s world") for context.'],
+    ["heading", 2, "## It's worth noting\n\n## In today's world\n\nPlain sentence."],
+    ["fenced code", 2, "```text\nIt's worth noting and in today's world.\n```\n\nPlain sentence."],
+    ["HTML tag", 2, '<span title="It\'s worth noting and in today\'s world">Plain sentence.</span>'],
+    ["link URL portion", 3, '[details](https://example.com "It\'s worth noting and in today\'s world") for context.'],
     [
       "inline code",
-      20,
+      4,
       "Use `the plan is not cheap, it is durable` and `the fix isn't slow, it is quick` as templates.",
     ],
   ])("ignores %s in cleaned prose", (_label, targetLength, body) => {

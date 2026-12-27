@@ -2,6 +2,15 @@
 
 ## Active Decisions
 
+### D-229: Article Word Count Counts Body Prose Only (CR-15; 2026-12-27)
+
+Article word count and sentence statistics use cleaned body prose with
+headings, fenced and inline code, markup, and Markdown link URLs excluded, so
+decorative syntax no longer inflates the target-length check. The definition
+is stated in the article template and asserted by `validate-spec`; defect
+fixtures are recalibrated to their prose counts while the deliberate
+word-count defect stays far off target.
+
 ### D-228: Receipt Reasons and Diagnostics Belong to Their Producer (CR-10, CR-12; 2026-12-27)
 
 `meta.provider_diagnostics` is attributed per provider and only the serving
