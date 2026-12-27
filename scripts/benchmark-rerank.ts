@@ -22,6 +22,7 @@ import type { SearchResult } from "../src/types.js";
 
 const ROOT = join(import.meta.dirname, "..");
 const RETRIEVAL_QUERIES = join(ROOT, "test-fixtures", "retrieval", "queries.json");
+const RETRIEVAL_HOLDOUT = join(ROOT, "test-fixtures", "retrieval", "rerank-holdout.json");
 const ANSWER_DIR = join(ROOT, "test-fixtures", "answers");
 const ANSWER_QUERIES = join(ANSWER_DIR, "queries.json");
 const ANSWER_PAGES = join(ANSWER_DIR, "pages.json");
@@ -88,13 +89,18 @@ interface AnswersBlock {
   embedding: AnswerAggregate;
 }
 
-interface Measurement {
+interface CorpusMeasurement {
   corpus: number;
-  top_n: number;
-  budget_ms: number;
   control: { ndcg_10: number; precision_5: number };
   modes: Record<RerankMode, ModeMetrics>;
+}
+
+interface Measurement extends CorpusMeasurement {
+  top_n: number;
+  budget_ms: number;
   answers: AnswersBlock;
+  /** Report-only measurement over the independent holdout corpus when present. */
+  holdout: CorpusMeasurement | null;
 }
 
 const argv = process.argv.slice(2);
@@ -177,6 +183,23 @@ function fuse(entry: RetrievalCase): SearchResult[] {
   return fuseResults(groups, { k: 60, maxResults: Math.max(TOP_N, 10) });
 }
 
+function measureCorpus(fusionCases: RetrievalCase[]): CorpusMeasurement {
+  const controlNdcg: number[] = [];
+  const controlPrecision: number[] = [];
+  for (const entry of fusionCases) {
+    const urls = fuse(entry).map((r) => r.url);
+    controlNdcg.push(ndcgAtK(urls, entry.judgments, NDCG_K));
+    controlPrecision.push(scoreCase(urls, entry.judgments, PRECISION_K).precision_at_k);
+  }
+  const lexical = measureMode(fusionCases, controlNdcg, controlPrecision, "lexical");
+  const embedding = measureMode(fusionCases, controlNdcg, controlPrecision, "embedding");
+  return {
+    corpus: fusionCases.length,
+    control: { ndcg_10: mean(controlNdcg), precision_5: mean(controlPrecision) },
+    modes: { lexical: lexical.metrics, embedding: embedding.metrics },
+  };
+}
+
 async function main(): Promise<Measurement> {
   const retrieval = readJson<RetrievalFixture>(RETRIEVAL_QUERIES, "retrieval fixture");
   const queries = readJson<AnswerFixture>(ANSWER_QUERIES, "answer queries");
@@ -189,16 +212,13 @@ async function main(): Promise<Measurement> {
     process.exit(1);
   }
 
-  const controlNdcg: number[] = [];
-  const controlPrecision: number[] = [];
-  for (const entry of fusionCases) {
-    const urls = fuse(entry).map((r) => r.url);
-    controlNdcg.push(ndcgAtK(urls, entry.judgments, NDCG_K));
-    controlPrecision.push(scoreCase(urls, entry.judgments, PRECISION_K).precision_at_k);
-  }
-
-  const lexical = measureMode(fusionCases, controlNdcg, controlPrecision, "lexical");
-  const embedding = measureMode(fusionCases, controlNdcg, controlPrecision, "embedding");
+  const measured = measureCorpus(fusionCases);
+  const holdoutCases = existsSync(RETRIEVAL_HOLDOUT)
+    ? readJson<RetrievalFixture>(RETRIEVAL_HOLDOUT, "rerank holdout fixture").queries.filter(
+        (entry) => Array.isArray(entry.groups) && entry.groups.length > 0,
+      )
+    : [];
+  const holdout = holdoutCases.length > 0 ? measureCorpus(holdoutCases) : null;
 
   const fetchPage: AnswerDeps["fetch"] = async (url) => {
     const content = pages.pages[url];
@@ -231,12 +251,13 @@ async function main(): Promise<Measurement> {
   };
 
   return {
-    corpus: fusionCases.length,
+    corpus: measured.corpus,
     top_n: TOP_N,
     budget_ms: config.quality?.max_latency_ms ?? 4000,
-    control: { ndcg_10: mean(controlNdcg), precision_5: mean(controlPrecision) },
-    modes: { lexical: lexical.metrics, embedding: embedding.metrics },
+    control: measured.control,
+    modes: measured.modes,
     answers,
+    holdout,
   };
 }
 
@@ -254,6 +275,13 @@ function printReport(result: Measurement): void {
   printMetrics("lexical", result.modes.lexical);
   printMetrics("embedding", result.modes.embedding);
   console.log("");
+  if (result.holdout) {
+    console.log(`holdout — ${result.holdout.corpus} independent fusion cases`);
+    console.log(`control    nDCG@10 ${result.holdout.control.ndcg_10.toFixed(3)}  P@5 ${result.holdout.control.precision_5.toFixed(3)}`);
+    printMetrics("lexical", result.holdout.modes.lexical);
+    printMetrics("embedding", result.holdout.modes.embedding);
+    console.log("");
+  }
   for (const [label, metrics] of Object.entries(result.answers)) {
     console.log(
       `answers ${label.padEnd(9)} recall ${metrics.answer_recall_at_k.toFixed(3)}  extract ${metrics.extractive_answer_accuracy.toFixed(3)}  ` +

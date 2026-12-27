@@ -2,6 +2,17 @@
 
 ## Active Decisions
 
+### D-222: Held-Out Reranker Validation Confirms Default-On (R-2; 2026-12-27)
+
+An independent 12-case holdout corpus spanning general web, news, academic,
+code, and synthesis confirmed the reranker quality gain outside the tuning
+corpus: control nDCG@10 0.4180 / precision@5 0.2000, lexical nDCG@10 0.9047
+(delta +0.4867) / precision@5 0.6000 (delta +0.4000), and embedding nDCG@10
+0.8994 / precision@5 0.6000 (reported only). The ship gate (nDCG@10 delta
+>= 0.03 and precision@5 delta >= 0) passes, so `search.rerank.enabled`
+remains `true` by default and the holdout block is reported beside the tuning
+corpus.
+
 ### D-221: Editorial Skill Standards and Review Contract (2026-12-27)
 
 The editorial writing and review skills gain fallback voice, terminology, news/analysis/opinion, plain-language, quote-in-context, primary-source, date, link-liveness, findings-table, correction-note, and ownership obligations, asserted verbatim by validate-spec. The review skill checks quotes in context and reports link-liveness; the review owns the source-span audit while the pipeline step adds verify_claims for contested claims.

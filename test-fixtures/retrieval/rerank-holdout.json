@@ -1,0 +1,2142 @@
+{
+ "version": 1,
+ "k": 10,
+ "queries": [
+  {
+   "id": "holdout-solar-panel-recycling",
+   "query": "solar panel recycling regulations",
+   "language": "en",
+   "task_type": "general_web",
+   "judgments": [
+    {
+     "url": "https://holdout-solar-panel-recycling.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-solar-panel-recycling.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-solar-panel-recycling.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "Solar industry news roundup",
+     "snippet": "Policy briefs and market updates from the renewable energy sector.",
+     "url": "https://holdout-solar-panel-recycling.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Home solar installation guide",
+     "snippet": "Choosing an inverter and mounting system for rooftop panels.",
+     "url": "https://holdout-solar-panel-recycling.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Electrical waste statistics",
+     "snippet": "Annual tonnage of electronic scrap collected in cities.",
+     "url": "https://holdout-solar-panel-recycling.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Utility rebate programs",
+     "snippet": "State incentives for residential renewable generation.",
+     "url": "https://holdout-solar-panel-recycling.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Energy storage overview",
+     "snippet": "Battery chemistries and grid-scale deployment trends.",
+     "url": "https://holdout-solar-panel-recycling.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Photovoltaic efficiency records",
+     "snippet": "Laboratory cell conversion efficiencies over time.",
+     "url": "https://holdout-solar-panel-recycling.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Green jobs training",
+     "snippet": "Certification programs for clean energy technicians.",
+     "url": "https://holdout-solar-panel-recycling.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Solar panel recycling regulations by state",
+     "snippet": "Overview of photovoltaic module recycling rules, collection mandates, and landfill bans for solar panels.",
+     "url": "https://holdout-solar-panel-recycling.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Photovoltaic waste policy requirements",
+     "snippet": "Regulatory requirements for dismantling and recycling end-of-life solar panels in the European Union.",
+     "url": "https://holdout-solar-panel-recycling.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Module recycling standards",
+     "snippet": "Industry standards for recovering glass, aluminum, and silicon from solar panel waste.",
+     "url": "https://holdout-solar-panel-recycling.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "Solar industry news roundup",
+       "snippet": "Policy briefs and market updates from the renewable energy sector.",
+       "url": "https://holdout-solar-panel-recycling.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Home solar installation guide",
+       "snippet": "Choosing an inverter and mounting system for rooftop panels.",
+       "url": "https://holdout-solar-panel-recycling.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Electrical waste statistics",
+       "snippet": "Annual tonnage of electronic scrap collected in cities.",
+       "url": "https://holdout-solar-panel-recycling.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Solar panel recycling regulations by state",
+       "snippet": "Overview of photovoltaic module recycling rules, collection mandates, and landfill bans for solar panels.",
+       "url": "https://holdout-solar-panel-recycling.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Utility rebate programs",
+       "snippet": "State incentives for residential renewable generation.",
+       "url": "https://holdout-solar-panel-recycling.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Energy storage overview",
+       "snippet": "Battery chemistries and grid-scale deployment trends.",
+       "url": "https://holdout-solar-panel-recycling.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Photovoltaic waste policy requirements",
+       "snippet": "Regulatory requirements for dismantling and recycling end-of-life solar panels in the European Union.",
+       "url": "https://holdout-solar-panel-recycling.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Home solar installation guide",
+       "snippet": "Choosing an inverter and mounting system for rooftop panels.",
+       "url": "https://holdout-solar-panel-recycling.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Electrical waste statistics",
+       "snippet": "Annual tonnage of electronic scrap collected in cities.",
+       "url": "https://holdout-solar-panel-recycling.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Utility rebate programs",
+       "snippet": "State incentives for residential renewable generation.",
+       "url": "https://holdout-solar-panel-recycling.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Photovoltaic waste policy requirements",
+       "snippet": "Regulatory requirements for dismantling and recycling end-of-life solar panels in the European Union.",
+       "url": "https://holdout-solar-panel-recycling.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Energy storage overview",
+       "snippet": "Battery chemistries and grid-scale deployment trends.",
+       "url": "https://holdout-solar-panel-recycling.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Photovoltaic efficiency records",
+       "snippet": "Laboratory cell conversion efficiencies over time.",
+       "url": "https://holdout-solar-panel-recycling.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Module recycling standards",
+       "snippet": "Industry standards for recovering glass, aluminum, and silicon from solar panel waste.",
+       "url": "https://holdout-solar-panel-recycling.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "holdout-urban-beekeeping-zoning",
+   "query": "urban beekeeping zoning rules",
+   "language": "en",
+   "task_type": "general_web",
+   "judgments": [
+    {
+     "url": "https://holdout-urban-beekeeping-zoning.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-urban-beekeeping-zoning.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-urban-beekeeping-zoning.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "City council meeting notes",
+     "snippet": "Agenda items on parks, transit, and municipal budgets.",
+     "url": "https://holdout-urban-beekeeping-zoning.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Backyard gardening basics",
+     "snippet": "Composting, raised beds, and seasonal planting calendars.",
+     "url": "https://holdout-urban-beekeeping-zoning.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Pollinator garden plants",
+     "snippet": "Native flowers that attract butterflies and bees.",
+     "url": "https://holdout-urban-beekeeping-zoning.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Neighborhood nuisance complaints",
+     "snippet": "Noise and property maintenance reports from residents.",
+     "url": "https://holdout-urban-beekeeping-zoning.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Farmers market directory",
+     "snippet": "Weekend vendors and seasonal produce locations.",
+     "url": "https://holdout-urban-beekeeping-zoning.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Honey varieties guide",
+     "snippet": "Tasting notes for clover, buckwheat, and wildflower honey.",
+     "url": "https://holdout-urban-beekeeping-zoning.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Landscaping permit FAQ",
+     "snippet": "Fences, sheds, and tree removal approvals.",
+     "url": "https://holdout-urban-beekeeping-zoning.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Urban beekeeping zoning rules explained",
+     "snippet": "Municipal zoning ordinances for urban beekeeping, including hive setback distances and registration rules.",
+     "url": "https://holdout-urban-beekeeping-zoning.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "City apiary code",
+     "snippet": "Local zoning rules governing backyard beekeeping and hive permits in residential districts.",
+     "url": "https://holdout-urban-beekeeping-zoning.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Beekeeping ordinance checklist",
+     "snippet": "Zoning requirements for beekeepers, including hive limits and neighbor notice rules.",
+     "url": "https://holdout-urban-beekeeping-zoning.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "City council meeting notes",
+       "snippet": "Agenda items on parks, transit, and municipal budgets.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Backyard gardening basics",
+       "snippet": "Composting, raised beds, and seasonal planting calendars.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Pollinator garden plants",
+       "snippet": "Native flowers that attract butterflies and bees.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Urban beekeeping zoning rules explained",
+       "snippet": "Municipal zoning ordinances for urban beekeeping, including hive setback distances and registration rules.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Neighborhood nuisance complaints",
+       "snippet": "Noise and property maintenance reports from residents.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Farmers market directory",
+       "snippet": "Weekend vendors and seasonal produce locations.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "City apiary code",
+       "snippet": "Local zoning rules governing backyard beekeeping and hive permits in residential districts.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Backyard gardening basics",
+       "snippet": "Composting, raised beds, and seasonal planting calendars.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Pollinator garden plants",
+       "snippet": "Native flowers that attract butterflies and bees.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Neighborhood nuisance complaints",
+       "snippet": "Noise and property maintenance reports from residents.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "City apiary code",
+       "snippet": "Local zoning rules governing backyard beekeeping and hive permits in residential districts.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Farmers market directory",
+       "snippet": "Weekend vendors and seasonal produce locations.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Honey varieties guide",
+       "snippet": "Tasting notes for clover, buckwheat, and wildflower honey.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Beekeeping ordinance checklist",
+       "snippet": "Zoning requirements for beekeepers, including hive limits and neighbor notice rules.",
+       "url": "https://holdout-urban-beekeeping-zoning.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "holdout-high-speed-rail-costs",
+   "query": "high-speed rail construction costs",
+   "language": "en",
+   "task_type": "general_web",
+   "judgments": [
+    {
+     "url": "https://holdout-high-speed-rail-costs.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-high-speed-rail-costs.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-high-speed-rail-costs.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "Rail passenger ridership trends",
+     "snippet": "Annual passenger journeys across regional train networks.",
+     "url": "https://holdout-high-speed-rail-costs.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Transit station design",
+     "snippet": "Accessibility and platform layout guidance for commuters.",
+     "url": "https://holdout-high-speed-rail-costs.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Infrastructure funding bill",
+     "snippet": "Federal grants for roads, bridges, and public transit.",
+     "url": "https://holdout-high-speed-rail-costs.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Freight rail logistics",
+     "snippet": "Intermodal container shipping and rail yard operations.",
+     "url": "https://holdout-high-speed-rail-costs.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Maglev technology overview",
+     "snippet": "Magnetic levitation propulsion for experimental trains.",
+     "url": "https://holdout-high-speed-rail-costs.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Tunnel boring methods",
+     "snippet": "Excavation equipment and ground stabilization techniques.",
+     "url": "https://holdout-high-speed-rail-costs.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Rail ticketing software",
+     "snippet": "Reservation systems and fare collection platforms.",
+     "url": "https://holdout-high-speed-rail-costs.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "High-speed rail construction cost per mile",
+     "snippet": "Engineering estimates for high-speed rail construction costs, right-of-way acquisition, and tunneling expenses.",
+     "url": "https://holdout-high-speed-rail-costs.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "High-speed rail project budgets",
+     "snippet": "Comparison of construction costs and cost overruns for high-speed rail corridors.",
+     "url": "https://holdout-high-speed-rail-costs.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Building high-speed rail lines",
+     "snippet": "Key cost drivers in high-speed rail construction, from land purchase to track electrification.",
+     "url": "https://holdout-high-speed-rail-costs.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "Rail passenger ridership trends",
+       "snippet": "Annual passenger journeys across regional train networks.",
+       "url": "https://holdout-high-speed-rail-costs.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Transit station design",
+       "snippet": "Accessibility and platform layout guidance for commuters.",
+       "url": "https://holdout-high-speed-rail-costs.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Infrastructure funding bill",
+       "snippet": "Federal grants for roads, bridges, and public transit.",
+       "url": "https://holdout-high-speed-rail-costs.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "High-speed rail construction cost per mile",
+       "snippet": "Engineering estimates for high-speed rail construction costs, right-of-way acquisition, and tunneling expenses.",
+       "url": "https://holdout-high-speed-rail-costs.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Freight rail logistics",
+       "snippet": "Intermodal container shipping and rail yard operations.",
+       "url": "https://holdout-high-speed-rail-costs.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Maglev technology overview",
+       "snippet": "Magnetic levitation propulsion for experimental trains.",
+       "url": "https://holdout-high-speed-rail-costs.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "High-speed rail project budgets",
+       "snippet": "Comparison of construction costs and cost overruns for high-speed rail corridors.",
+       "url": "https://holdout-high-speed-rail-costs.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Transit station design",
+       "snippet": "Accessibility and platform layout guidance for commuters.",
+       "url": "https://holdout-high-speed-rail-costs.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Infrastructure funding bill",
+       "snippet": "Federal grants for roads, bridges, and public transit.",
+       "url": "https://holdout-high-speed-rail-costs.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Freight rail logistics",
+       "snippet": "Intermodal container shipping and rail yard operations.",
+       "url": "https://holdout-high-speed-rail-costs.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "High-speed rail project budgets",
+       "snippet": "Comparison of construction costs and cost overruns for high-speed rail corridors.",
+       "url": "https://holdout-high-speed-rail-costs.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Maglev technology overview",
+       "snippet": "Magnetic levitation propulsion for experimental trains.",
+       "url": "https://holdout-high-speed-rail-costs.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Tunnel boring methods",
+       "snippet": "Excavation equipment and ground stabilization techniques.",
+       "url": "https://holdout-high-speed-rail-costs.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Building high-speed rail lines",
+       "snippet": "Key cost drivers in high-speed rail construction, from land purchase to track electrification.",
+       "url": "https://holdout-high-speed-rail-costs.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "holdout-cbdc-privacy",
+   "query": "central bank digital currency privacy",
+   "language": "en",
+   "task_type": "news",
+   "judgments": [
+    {
+     "url": "https://holdout-cbdc-privacy.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-cbdc-privacy.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-cbdc-privacy.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "Bank earnings this quarter",
+     "snippet": "Quarterly results from major retail lenders.",
+     "url": "https://holdout-cbdc-privacy.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Payment app outages",
+     "snippet": "Users report disruptions at checkout during busy hours.",
+     "url": "https://holdout-cbdc-privacy.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Inflation outlook update",
+     "snippet": "Central bank officials discuss interest rate paths.",
+     "url": "https://holdout-cbdc-privacy.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Cross-border payments study",
+     "snippet": "Remittance fees and settlement times for migrant transfers.",
+     "url": "https://holdout-cbdc-privacy.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Fintech funding roundup",
+     "snippet": "Startup investments in payments and lending platforms.",
+     "url": "https://holdout-cbdc-privacy.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Card network fee changes",
+     "snippet": "Merchants react to updated interchange rates.",
+     "url": "https://holdout-cbdc-privacy.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Digital wallet adoption",
+     "snippet": "Mobile payment usage among younger consumers.",
+     "url": "https://holdout-cbdc-privacy.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Central bank digital currency privacy concerns",
+     "snippet": "New report examines privacy safeguards for a central bank digital currency and transaction data retention.",
+     "url": "https://holdout-cbdc-privacy.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Central bank digital currency design debate",
+     "snippet": "Lawmakers question how a central bank digital currency would protect user privacy.",
+     "url": "https://holdout-cbdc-privacy.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Privacy rules for digital currency",
+     "snippet": "Proposed rules on anonymity and data access for central bank digital currency wallets.",
+     "url": "https://holdout-cbdc-privacy.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "Bank earnings this quarter",
+       "snippet": "Quarterly results from major retail lenders.",
+       "url": "https://holdout-cbdc-privacy.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Payment app outages",
+       "snippet": "Users report disruptions at checkout during busy hours.",
+       "url": "https://holdout-cbdc-privacy.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Inflation outlook update",
+       "snippet": "Central bank officials discuss interest rate paths.",
+       "url": "https://holdout-cbdc-privacy.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Central bank digital currency privacy concerns",
+       "snippet": "New report examines privacy safeguards for a central bank digital currency and transaction data retention.",
+       "url": "https://holdout-cbdc-privacy.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Cross-border payments study",
+       "snippet": "Remittance fees and settlement times for migrant transfers.",
+       "url": "https://holdout-cbdc-privacy.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Fintech funding roundup",
+       "snippet": "Startup investments in payments and lending platforms.",
+       "url": "https://holdout-cbdc-privacy.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Central bank digital currency design debate",
+       "snippet": "Lawmakers question how a central bank digital currency would protect user privacy.",
+       "url": "https://holdout-cbdc-privacy.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Payment app outages",
+       "snippet": "Users report disruptions at checkout during busy hours.",
+       "url": "https://holdout-cbdc-privacy.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Inflation outlook update",
+       "snippet": "Central bank officials discuss interest rate paths.",
+       "url": "https://holdout-cbdc-privacy.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Cross-border payments study",
+       "snippet": "Remittance fees and settlement times for migrant transfers.",
+       "url": "https://holdout-cbdc-privacy.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Central bank digital currency design debate",
+       "snippet": "Lawmakers question how a central bank digital currency would protect user privacy.",
+       "url": "https://holdout-cbdc-privacy.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Fintech funding roundup",
+       "snippet": "Startup investments in payments and lending platforms.",
+       "url": "https://holdout-cbdc-privacy.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Card network fee changes",
+       "snippet": "Merchants react to updated interchange rates.",
+       "url": "https://holdout-cbdc-privacy.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Privacy rules for digital currency",
+       "snippet": "Proposed rules on anonymity and data access for central bank digital currency wallets.",
+       "url": "https://holdout-cbdc-privacy.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "holdout-wildfire-smoke-alerts",
+   "query": "wildfire smoke air quality alerts",
+   "language": "en",
+   "task_type": "news",
+   "judgments": [
+    {
+     "url": "https://holdout-wildfire-smoke-alerts.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-wildfire-smoke-alerts.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-wildfire-smoke-alerts.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "Local weather forecast",
+     "snippet": "Sunny skies with mild evening temperatures.",
+     "url": "https://holdout-wildfire-smoke-alerts.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Road construction delays",
+     "snippet": "Lane closures scheduled for the highway interchange.",
+     "url": "https://holdout-wildfire-smoke-alerts.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "School board budget vote",
+     "snippet": "District trustees debate staffing and facilities.",
+     "url": "https://holdout-wildfire-smoke-alerts.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Real estate market report",
+     "snippet": "Home prices and inventory by neighborhood.",
+     "url": "https://holdout-wildfire-smoke-alerts.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Weekend community events",
+     "snippet": "Farmers markets, concerts, and charity runs.",
+     "url": "https://holdout-wildfire-smoke-alerts.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Power grid maintenance",
+     "snippet": "Planned outages for equipment upgrades in the county.",
+     "url": "https://holdout-wildfire-smoke-alerts.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Sports results roundup",
+     "snippet": "Scores from high school and college games.",
+     "url": "https://holdout-wildfire-smoke-alerts.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Wildfire smoke triggers air quality alerts",
+     "snippet": "Health officials issued air quality alerts as wildfire smoke spreads, urging residents to limit outdoor exposure.",
+     "url": "https://holdout-wildfire-smoke-alerts.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Smoke advisory and air quality index",
+     "snippet": "Wildfire smoke pushed air quality to unhealthy levels, prompting alerts for sensitive groups.",
+     "url": "https://holdout-wildfire-smoke-alerts.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Air quality alerts during wildfire season",
+     "snippet": "How to read air quality alerts and protect indoor air during wildfire smoke events.",
+     "url": "https://holdout-wildfire-smoke-alerts.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "Local weather forecast",
+       "snippet": "Sunny skies with mild evening temperatures.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Road construction delays",
+       "snippet": "Lane closures scheduled for the highway interchange.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "School board budget vote",
+       "snippet": "District trustees debate staffing and facilities.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Wildfire smoke triggers air quality alerts",
+       "snippet": "Health officials issued air quality alerts as wildfire smoke spreads, urging residents to limit outdoor exposure.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Real estate market report",
+       "snippet": "Home prices and inventory by neighborhood.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Weekend community events",
+       "snippet": "Farmers markets, concerts, and charity runs.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Smoke advisory and air quality index",
+       "snippet": "Wildfire smoke pushed air quality to unhealthy levels, prompting alerts for sensitive groups.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Road construction delays",
+       "snippet": "Lane closures scheduled for the highway interchange.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "School board budget vote",
+       "snippet": "District trustees debate staffing and facilities.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Real estate market report",
+       "snippet": "Home prices and inventory by neighborhood.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Smoke advisory and air quality index",
+       "snippet": "Wildfire smoke pushed air quality to unhealthy levels, prompting alerts for sensitive groups.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Weekend community events",
+       "snippet": "Farmers markets, concerts, and charity runs.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Power grid maintenance",
+       "snippet": "Planned outages for equipment upgrades in the county.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Air quality alerts during wildfire season",
+       "snippet": "How to read air quality alerts and protect indoor air during wildfire smoke events.",
+       "url": "https://holdout-wildfire-smoke-alerts.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "holdout-port-automation-dispute",
+   "query": "port automation labor dispute",
+   "language": "en",
+   "task_type": "news",
+   "judgments": [
+    {
+     "url": "https://holdout-port-automation-dispute.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-port-automation-dispute.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-port-automation-dispute.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "Shipping rates weekly update",
+     "snippet": "Container spot prices on major trade lanes.",
+     "url": "https://holdout-port-automation-dispute.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Port congestion tracker",
+     "snippet": "Vessel waiting times at coastal terminals.",
+     "url": "https://holdout-port-automation-dispute.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Global trade outlook",
+     "snippet": "Export demand and manufacturing surveys.",
+     "url": "https://holdout-port-automation-dispute.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Trucking capacity report",
+     "snippet": "Freight rates and driver shortage estimates.",
+     "url": "https://holdout-port-automation-dispute.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Warehouse construction boom",
+     "snippet": "New logistics parks near transport hubs.",
+     "url": "https://holdout-port-automation-dispute.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Customs tariff changes",
+     "snippet": "New duties on imported goods take effect.",
+     "url": "https://holdout-port-automation-dispute.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Rail freight earnings",
+     "snippet": "Quarterly cargo volumes for rail operators.",
+     "url": "https://holdout-port-automation-dispute.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Port automation labor dispute halts talks",
+     "snippet": "Negotiations over automated cranes and container terminal automation stalled between the dockworkers union and port employers.",
+     "url": "https://holdout-port-automation-dispute.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Dockworkers challenge port automation",
+     "snippet": "Labor dispute escalates as union members oppose automated terminal equipment.",
+     "url": "https://holdout-port-automation-dispute.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Automation and port jobs",
+     "snippet": "Port employers defend automation plans amid a labor dispute over job security.",
+     "url": "https://holdout-port-automation-dispute.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "Shipping rates weekly update",
+       "snippet": "Container spot prices on major trade lanes.",
+       "url": "https://holdout-port-automation-dispute.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Port congestion tracker",
+       "snippet": "Vessel waiting times at coastal terminals.",
+       "url": "https://holdout-port-automation-dispute.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Global trade outlook",
+       "snippet": "Export demand and manufacturing surveys.",
+       "url": "https://holdout-port-automation-dispute.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Port automation labor dispute halts talks",
+       "snippet": "Negotiations over automated cranes and container terminal automation stalled between the dockworkers union and port employers.",
+       "url": "https://holdout-port-automation-dispute.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Trucking capacity report",
+       "snippet": "Freight rates and driver shortage estimates.",
+       "url": "https://holdout-port-automation-dispute.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Warehouse construction boom",
+       "snippet": "New logistics parks near transport hubs.",
+       "url": "https://holdout-port-automation-dispute.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Dockworkers challenge port automation",
+       "snippet": "Labor dispute escalates as union members oppose automated terminal equipment.",
+       "url": "https://holdout-port-automation-dispute.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Port congestion tracker",
+       "snippet": "Vessel waiting times at coastal terminals.",
+       "url": "https://holdout-port-automation-dispute.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Global trade outlook",
+       "snippet": "Export demand and manufacturing surveys.",
+       "url": "https://holdout-port-automation-dispute.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Trucking capacity report",
+       "snippet": "Freight rates and driver shortage estimates.",
+       "url": "https://holdout-port-automation-dispute.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Dockworkers challenge port automation",
+       "snippet": "Labor dispute escalates as union members oppose automated terminal equipment.",
+       "url": "https://holdout-port-automation-dispute.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Warehouse construction boom",
+       "snippet": "New logistics parks near transport hubs.",
+       "url": "https://holdout-port-automation-dispute.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Customs tariff changes",
+       "snippet": "New duties on imported goods take effect.",
+       "url": "https://holdout-port-automation-dispute.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Automation and port jobs",
+       "snippet": "Port employers defend automation plans amid a labor dispute over job security.",
+       "url": "https://holdout-port-automation-dispute.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "holdout-microplastic-ingestion",
+   "query": "microplastic ingestion marine organisms",
+   "language": "en",
+   "task_type": "academic",
+   "judgments": [
+    {
+     "url": "https://holdout-microplastic-ingestion.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-microplastic-ingestion.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-microplastic-ingestion.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "Coral reef restoration methods",
+     "snippet": "Coral gardening and larval seeding trials on degraded reefs.",
+     "url": "https://holdout-microplastic-ingestion.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Ocean acidification trends",
+     "snippet": "Surface pH measurements across open-ocean monitoring stations.",
+     "url": "https://holdout-microplastic-ingestion.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Fisheries stock assessment",
+     "snippet": "Quota models for commercial groundfish species.",
+     "url": "https://holdout-microplastic-ingestion.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Marine protected areas",
+     "snippet": "Design principles for no-take reserves and spillover benefits.",
+     "url": "https://holdout-microplastic-ingestion.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Estuarine nutrient runoff",
+     "snippet": "Nitrogen loading from agriculture into coastal waters.",
+     "url": "https://holdout-microplastic-ingestion.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Deep-sea mining impacts",
+     "snippet": "Sediment plumes and benthic habitat disturbance.",
+     "url": "https://holdout-microplastic-ingestion.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Seabird migration tracking",
+     "snippet": "Satellite tags reveal long-distance foraging routes.",
+     "url": "https://holdout-microplastic-ingestion.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Microplastic ingestion by marine organisms",
+     "snippet": "Field and laboratory evidence of microplastic ingestion across fish, bivalves, and zooplankton, with tissue burden estimates.",
+     "url": "https://holdout-microplastic-ingestion.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Microplastics in marine food webs",
+     "snippet": "Trophic transfer of ingested microplastic particles in marine organisms.",
+     "url": "https://holdout-microplastic-ingestion.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Ingestion of microplastics by marine fauna",
+     "snippet": "Review of microplastic ingestion rates and physiological effects in marine organisms.",
+     "url": "https://holdout-microplastic-ingestion.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "Coral reef restoration methods",
+       "snippet": "Coral gardening and larval seeding trials on degraded reefs.",
+       "url": "https://holdout-microplastic-ingestion.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Ocean acidification trends",
+       "snippet": "Surface pH measurements across open-ocean monitoring stations.",
+       "url": "https://holdout-microplastic-ingestion.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Fisheries stock assessment",
+       "snippet": "Quota models for commercial groundfish species.",
+       "url": "https://holdout-microplastic-ingestion.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Microplastic ingestion by marine organisms",
+       "snippet": "Field and laboratory evidence of microplastic ingestion across fish, bivalves, and zooplankton, with tissue burden estimates.",
+       "url": "https://holdout-microplastic-ingestion.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Marine protected areas",
+       "snippet": "Design principles for no-take reserves and spillover benefits.",
+       "url": "https://holdout-microplastic-ingestion.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Estuarine nutrient runoff",
+       "snippet": "Nitrogen loading from agriculture into coastal waters.",
+       "url": "https://holdout-microplastic-ingestion.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Microplastics in marine food webs",
+       "snippet": "Trophic transfer of ingested microplastic particles in marine organisms.",
+       "url": "https://holdout-microplastic-ingestion.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Ocean acidification trends",
+       "snippet": "Surface pH measurements across open-ocean monitoring stations.",
+       "url": "https://holdout-microplastic-ingestion.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Fisheries stock assessment",
+       "snippet": "Quota models for commercial groundfish species.",
+       "url": "https://holdout-microplastic-ingestion.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Marine protected areas",
+       "snippet": "Design principles for no-take reserves and spillover benefits.",
+       "url": "https://holdout-microplastic-ingestion.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Microplastics in marine food webs",
+       "snippet": "Trophic transfer of ingested microplastic particles in marine organisms.",
+       "url": "https://holdout-microplastic-ingestion.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Estuarine nutrient runoff",
+       "snippet": "Nitrogen loading from agriculture into coastal waters.",
+       "url": "https://holdout-microplastic-ingestion.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Deep-sea mining impacts",
+       "snippet": "Sediment plumes and benthic habitat disturbance.",
+       "url": "https://holdout-microplastic-ingestion.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Ingestion of microplastics by marine fauna",
+       "snippet": "Review of microplastic ingestion rates and physiological effects in marine organisms.",
+       "url": "https://holdout-microplastic-ingestion.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "holdout-solid-state-dendrites",
+   "query": "solid-state battery dendrite formation",
+   "language": "en",
+   "task_type": "academic",
+   "judgments": [
+    {
+     "url": "https://holdout-solid-state-dendrites.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-solid-state-dendrites.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-solid-state-dendrites.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "Lithium-ion battery recycling",
+     "snippet": "Hydrometallurgical recovery of cobalt and nickel.",
+     "url": "https://holdout-solid-state-dendrites.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Grid battery storage economics",
+     "snippet": "Levelized cost of storage for utility-scale installations.",
+     "url": "https://holdout-solid-state-dendrites.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Battery thermal runaway safety",
+     "snippet": "Gas generation and propagation testing in battery packs.",
+     "url": "https://holdout-solid-state-dendrites.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Cathode material synthesis",
+     "snippet": "Spray drying and calcination of layered oxide powders.",
+     "url": "https://holdout-solid-state-dendrites.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Fast charging protocols",
+     "snippet": "Thermal management during high-rate charging.",
+     "url": "https://holdout-solid-state-dendrites.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Battery manufacturing scale-up",
+     "snippet": "Dry electrode coating and cell assembly lines.",
+     "url": "https://holdout-solid-state-dendrites.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Sodium-ion battery progress",
+     "snippet": "Prussian white cathodes for stationary storage.",
+     "url": "https://holdout-solid-state-dendrites.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Dendrite formation in solid-state batteries",
+     "snippet": "Mechanisms of lithium dendrite nucleation and growth through solid electrolyte grain boundaries.",
+     "url": "https://holdout-solid-state-dendrites.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Suppressing dendrites in solid-state electrolytes",
+     "snippet": "Operando imaging of dendrite formation in solid-state battery cells.",
+     "url": "https://holdout-solid-state-dendrites.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Solid-state battery dendrite growth",
+     "snippet": "Review of dendrite formation and short-circuit failure in solid-state lithium batteries.",
+     "url": "https://holdout-solid-state-dendrites.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "Lithium-ion battery recycling",
+       "snippet": "Hydrometallurgical recovery of cobalt and nickel.",
+       "url": "https://holdout-solid-state-dendrites.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Grid battery storage economics",
+       "snippet": "Levelized cost of storage for utility-scale installations.",
+       "url": "https://holdout-solid-state-dendrites.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Battery thermal runaway safety",
+       "snippet": "Gas generation and propagation testing in battery packs.",
+       "url": "https://holdout-solid-state-dendrites.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Dendrite formation in solid-state batteries",
+       "snippet": "Mechanisms of lithium dendrite nucleation and growth through solid electrolyte grain boundaries.",
+       "url": "https://holdout-solid-state-dendrites.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Cathode material synthesis",
+       "snippet": "Spray drying and calcination of layered oxide powders.",
+       "url": "https://holdout-solid-state-dendrites.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Fast charging protocols",
+       "snippet": "Thermal management during high-rate charging.",
+       "url": "https://holdout-solid-state-dendrites.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Suppressing dendrites in solid-state electrolytes",
+       "snippet": "Operando imaging of dendrite formation in solid-state battery cells.",
+       "url": "https://holdout-solid-state-dendrites.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Grid battery storage economics",
+       "snippet": "Levelized cost of storage for utility-scale installations.",
+       "url": "https://holdout-solid-state-dendrites.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Battery thermal runaway safety",
+       "snippet": "Gas generation and propagation testing in battery packs.",
+       "url": "https://holdout-solid-state-dendrites.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Cathode material synthesis",
+       "snippet": "Spray drying and calcination of layered oxide powders.",
+       "url": "https://holdout-solid-state-dendrites.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Suppressing dendrites in solid-state electrolytes",
+       "snippet": "Operando imaging of dendrite formation in solid-state battery cells.",
+       "url": "https://holdout-solid-state-dendrites.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Fast charging protocols",
+       "snippet": "Thermal management during high-rate charging.",
+       "url": "https://holdout-solid-state-dendrites.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Battery manufacturing scale-up",
+       "snippet": "Dry electrode coating and cell assembly lines.",
+       "url": "https://holdout-solid-state-dendrites.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Solid-state battery dendrite growth",
+       "snippet": "Review of dendrite formation and short-circuit failure in solid-state lithium batteries.",
+       "url": "https://holdout-solid-state-dendrites.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "holdout-crispr-off-target",
+   "query": "CRISPR off-target detection methods",
+   "language": "en",
+   "task_type": "academic",
+   "judgments": [
+    {
+     "url": "https://holdout-crispr-off-target.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-crispr-off-target.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-crispr-off-target.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "Gene therapy clinical trials",
+     "snippet": "Recent approvals for inherited retinal disease.",
+     "url": "https://holdout-crispr-off-target.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Base editing advances",
+     "snippet": "Precise single-nucleotide conversion without double-strand breaks.",
+     "url": "https://holdout-crispr-off-target.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Plant genome engineering",
+     "snippet": "Targeted trait modification in cereal crops.",
+     "url": "https://holdout-crispr-off-target.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Prime editing delivery",
+     "snippet": "Viral and lipid nanoparticle vectors for editor mRNA.",
+     "url": "https://holdout-crispr-off-target.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Genomic sequencing costs",
+     "snippet": "Declining price per whole genome over the last decade.",
+     "url": "https://holdout-crispr-off-target.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Epigenome editing tools",
+     "snippet": "Targeted DNA methylation and chromatin remodeling.",
+     "url": "https://holdout-crispr-off-target.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Synthetic gene circuits",
+     "snippet": "Logic gates and biosensors in engineered cells.",
+     "url": "https://holdout-crispr-off-target.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "CRISPR off-target detection methods compared",
+     "snippet": "Benchmarking genome-wide off-target detection methods for CRISPR nucleases, including sequencing-based assays.",
+     "url": "https://holdout-crispr-off-target.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Detecting CRISPR off-target edits",
+     "snippet": "Sensitivity and specificity of off-target detection methods for CRISPR gene editing.",
+     "url": "https://holdout-crispr-off-target.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Off-target detection for CRISPR editing",
+     "snippet": "Computational and experimental methods for identifying CRISPR off-target sites.",
+     "url": "https://holdout-crispr-off-target.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "Gene therapy clinical trials",
+       "snippet": "Recent approvals for inherited retinal disease.",
+       "url": "https://holdout-crispr-off-target.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Base editing advances",
+       "snippet": "Precise single-nucleotide conversion without double-strand breaks.",
+       "url": "https://holdout-crispr-off-target.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Plant genome engineering",
+       "snippet": "Targeted trait modification in cereal crops.",
+       "url": "https://holdout-crispr-off-target.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "CRISPR off-target detection methods compared",
+       "snippet": "Benchmarking genome-wide off-target detection methods for CRISPR nucleases, including sequencing-based assays.",
+       "url": "https://holdout-crispr-off-target.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Prime editing delivery",
+       "snippet": "Viral and lipid nanoparticle vectors for editor mRNA.",
+       "url": "https://holdout-crispr-off-target.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Genomic sequencing costs",
+       "snippet": "Declining price per whole genome over the last decade.",
+       "url": "https://holdout-crispr-off-target.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Detecting CRISPR off-target edits",
+       "snippet": "Sensitivity and specificity of off-target detection methods for CRISPR gene editing.",
+       "url": "https://holdout-crispr-off-target.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Base editing advances",
+       "snippet": "Precise single-nucleotide conversion without double-strand breaks.",
+       "url": "https://holdout-crispr-off-target.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Plant genome engineering",
+       "snippet": "Targeted trait modification in cereal crops.",
+       "url": "https://holdout-crispr-off-target.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Prime editing delivery",
+       "snippet": "Viral and lipid nanoparticle vectors for editor mRNA.",
+       "url": "https://holdout-crispr-off-target.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Detecting CRISPR off-target edits",
+       "snippet": "Sensitivity and specificity of off-target detection methods for CRISPR gene editing.",
+       "url": "https://holdout-crispr-off-target.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Genomic sequencing costs",
+       "snippet": "Declining price per whole genome over the last decade.",
+       "url": "https://holdout-crispr-off-target.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Epigenome editing tools",
+       "snippet": "Targeted DNA methylation and chromatin remodeling.",
+       "url": "https://holdout-crispr-off-target.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Off-target detection for CRISPR editing",
+       "snippet": "Computational and experimental methods for identifying CRISPR off-target sites.",
+       "url": "https://holdout-crispr-off-target.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "holdout-rust-async-cancel",
+   "query": "rust async cancellation safety",
+   "language": "en",
+   "task_type": "code",
+   "judgments": [
+    {
+     "url": "https://holdout-rust-async-cancel.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-rust-async-cancel.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-rust-async-cancel.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "Rust borrow checker explanation",
+     "snippet": "Ownership and lifetime rules for references.",
+     "url": "https://holdout-rust-async-cancel.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Rust error handling patterns",
+     "snippet": "Using Result and question mark for propagation.",
+     "url": "https://holdout-rust-async-cancel.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Cargo workspace layout",
+     "snippet": "Organizing multi-crate repositories.",
+     "url": "https://holdout-rust-async-cancel.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Rust trait objects",
+     "snippet": "Dynamic dispatch with Box dyn Trait.",
+     "url": "https://holdout-rust-async-cancel.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Serde serialization guide",
+     "snippet": "Deriving JSON serializers for structs.",
+     "url": "https://holdout-rust-async-cancel.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Rust testing conventions",
+     "snippet": "Unit tests, integration tests, and doc tests.",
+     "url": "https://holdout-rust-async-cancel.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Memory allocators in Rust",
+     "snippet": "Global allocator customization and profiling.",
+     "url": "https://holdout-rust-async-cancel.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Rust async cancellation safety",
+     "snippet": "Understanding cancellation safety for async tasks and futures in Rust when select or timeouts drop a future.",
+     "url": "https://holdout-rust-async-cancel.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Cancellation safety in tokio",
+     "snippet": "Which async operations are cancellation safe and how to avoid lost data in Rust.",
+     "url": "https://holdout-rust-async-cancel.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Async cancellation patterns in Rust",
+     "snippet": "Designing cancellation-safe async code with futures and cancellation tokens.",
+     "url": "https://holdout-rust-async-cancel.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "Rust borrow checker explanation",
+       "snippet": "Ownership and lifetime rules for references.",
+       "url": "https://holdout-rust-async-cancel.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Rust error handling patterns",
+       "snippet": "Using Result and question mark for propagation.",
+       "url": "https://holdout-rust-async-cancel.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Cargo workspace layout",
+       "snippet": "Organizing multi-crate repositories.",
+       "url": "https://holdout-rust-async-cancel.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Rust async cancellation safety",
+       "snippet": "Understanding cancellation safety for async tasks and futures in Rust when select or timeouts drop a future.",
+       "url": "https://holdout-rust-async-cancel.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Rust trait objects",
+       "snippet": "Dynamic dispatch with Box dyn Trait.",
+       "url": "https://holdout-rust-async-cancel.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Serde serialization guide",
+       "snippet": "Deriving JSON serializers for structs.",
+       "url": "https://holdout-rust-async-cancel.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Cancellation safety in tokio",
+       "snippet": "Which async operations are cancellation safe and how to avoid lost data in Rust.",
+       "url": "https://holdout-rust-async-cancel.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Rust error handling patterns",
+       "snippet": "Using Result and question mark for propagation.",
+       "url": "https://holdout-rust-async-cancel.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Cargo workspace layout",
+       "snippet": "Organizing multi-crate repositories.",
+       "url": "https://holdout-rust-async-cancel.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Rust trait objects",
+       "snippet": "Dynamic dispatch with Box dyn Trait.",
+       "url": "https://holdout-rust-async-cancel.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Cancellation safety in tokio",
+       "snippet": "Which async operations are cancellation safe and how to avoid lost data in Rust.",
+       "url": "https://holdout-rust-async-cancel.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Serde serialization guide",
+       "snippet": "Deriving JSON serializers for structs.",
+       "url": "https://holdout-rust-async-cancel.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Rust testing conventions",
+       "snippet": "Unit tests, integration tests, and doc tests.",
+       "url": "https://holdout-rust-async-cancel.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Async cancellation patterns in Rust",
+       "snippet": "Designing cancellation-safe async code with futures and cancellation tokens.",
+       "url": "https://holdout-rust-async-cancel.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "holdout-python-taskgroup-timeout",
+   "query": "python asyncio task group timeout",
+   "language": "en",
+   "task_type": "code",
+   "judgments": [
+    {
+     "url": "https://holdout-python-taskgroup-timeout.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-python-taskgroup-timeout.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-python-taskgroup-timeout.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "Python packaging tutorial",
+     "snippet": "Building wheels and publishing to PyPI.",
+     "url": "https://holdout-python-taskgroup-timeout.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Python typing generics",
+     "snippet": "TypeVar and Protocol for static typing.",
+     "url": "https://holdout-python-taskgroup-timeout.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Virtual environments guide",
+     "snippet": "Creating isolated Python environments with venv.",
+     "url": "https://holdout-python-taskgroup-timeout.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Python dataclasses overview",
+     "snippet": "Mutable defaults and field customization.",
+     "url": "https://holdout-python-taskgroup-timeout.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Pytest fixtures basics",
+     "snippet": "Scoping and dependency injection for tests.",
+     "url": "https://holdout-python-taskgroup-timeout.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Python logging configuration",
+     "snippet": "Handlers, formatters, and level filtering.",
+     "url": "https://holdout-python-taskgroup-timeout.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Decorators in Python",
+     "snippet": "Functions and classes as decorators.",
+     "url": "https://holdout-python-taskgroup-timeout.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Python asyncio TaskGroup timeout",
+     "snippet": "Using asyncio.TaskGroup with asyncio.timeout to cancel and await child tasks in Python.",
+     "url": "https://holdout-python-taskgroup-timeout.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Timeout handling with asyncio TaskGroup",
+     "snippet": "Structured concurrency in Python with TaskGroup and timeout cancellation.",
+     "url": "https://holdout-python-taskgroup-timeout.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Asyncio TaskGroup guide",
+     "snippet": "Managing grouped tasks and timeouts in Python asyncio.",
+     "url": "https://holdout-python-taskgroup-timeout.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "Python packaging tutorial",
+       "snippet": "Building wheels and publishing to PyPI.",
+       "url": "https://holdout-python-taskgroup-timeout.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Python typing generics",
+       "snippet": "TypeVar and Protocol for static typing.",
+       "url": "https://holdout-python-taskgroup-timeout.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Virtual environments guide",
+       "snippet": "Creating isolated Python environments with venv.",
+       "url": "https://holdout-python-taskgroup-timeout.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Python asyncio TaskGroup timeout",
+       "snippet": "Using asyncio.TaskGroup with asyncio.timeout to cancel and await child tasks in Python.",
+       "url": "https://holdout-python-taskgroup-timeout.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Python dataclasses overview",
+       "snippet": "Mutable defaults and field customization.",
+       "url": "https://holdout-python-taskgroup-timeout.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Pytest fixtures basics",
+       "snippet": "Scoping and dependency injection for tests.",
+       "url": "https://holdout-python-taskgroup-timeout.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Timeout handling with asyncio TaskGroup",
+       "snippet": "Structured concurrency in Python with TaskGroup and timeout cancellation.",
+       "url": "https://holdout-python-taskgroup-timeout.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Python typing generics",
+       "snippet": "TypeVar and Protocol for static typing.",
+       "url": "https://holdout-python-taskgroup-timeout.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Virtual environments guide",
+       "snippet": "Creating isolated Python environments with venv.",
+       "url": "https://holdout-python-taskgroup-timeout.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Python dataclasses overview",
+       "snippet": "Mutable defaults and field customization.",
+       "url": "https://holdout-python-taskgroup-timeout.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Timeout handling with asyncio TaskGroup",
+       "snippet": "Structured concurrency in Python with TaskGroup and timeout cancellation.",
+       "url": "https://holdout-python-taskgroup-timeout.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Pytest fixtures basics",
+       "snippet": "Scoping and dependency injection for tests.",
+       "url": "https://holdout-python-taskgroup-timeout.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Python logging configuration",
+       "snippet": "Handlers, formatters, and level filtering.",
+       "url": "https://holdout-python-taskgroup-timeout.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Asyncio TaskGroup guide",
+       "snippet": "Managing grouped tasks and timeouts in Python asyncio.",
+       "url": "https://holdout-python-taskgroup-timeout.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "holdout-ev-vs-hybrid-cost",
+   "query": "compare electric vehicle and hybrid total ownership cost",
+   "language": "en",
+   "task_type": "synthesis",
+   "judgments": [
+    {
+     "url": "https://holdout-ev-vs-hybrid-cost.example.net/0",
+     "grade": 3
+    },
+    {
+     "url": "https://holdout-ev-vs-hybrid-cost.example.net/1",
+     "grade": 2
+    },
+    {
+     "url": "https://holdout-ev-vs-hybrid-cost.example.net/2",
+     "grade": 1
+    }
+   ],
+   "results": [
+    {
+     "title": "Car reliability rankings",
+     "snippet": "Brand scores from annual owner surveys.",
+     "url": "https://holdout-ev-vs-hybrid-cost.example.org/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Auto insurance rate guide",
+     "snippet": "Factors affecting premiums for new drivers.",
+     "url": "https://holdout-ev-vs-hybrid-cost.example.org/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Used car pricing trends",
+     "snippet": "Depreciation curves for popular sedans.",
+     "url": "https://holdout-ev-vs-hybrid-cost.example.org/2",
+     "source_type": "web_search"
+    },
+    {
+     "title": "EV charging station buildout",
+     "snippet": "Public fast chargers along highway corridors.",
+     "url": "https://holdout-ev-vs-hybrid-cost.example.org/3",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Hybrid vs electric drivetrain basics",
+     "snippet": "Two powertrains compared by efficiency.",
+     "url": "https://holdout-ev-vs-hybrid-cost.example.org/4",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Battery warranty terms",
+     "snippet": "Coverage periods for electric and hybrid batteries.",
+     "url": "https://holdout-ev-vs-hybrid-cost.example.org/5",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Vehicle maintenance schedule",
+     "snippet": "Oil changes and brake service intervals.",
+     "url": "https://holdout-ev-vs-hybrid-cost.example.org/6",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Electric vehicle vs hybrid total ownership cost",
+     "snippet": "Five-year total ownership cost comparison of electric vehicles and hybrids, including purchase price, fuel, and maintenance.",
+     "url": "https://holdout-ev-vs-hybrid-cost.example.net/0",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Comparing EV and hybrid ownership costs",
+     "snippet": "Analysis of total cost of ownership for electric cars versus hybrid vehicles.",
+     "url": "https://holdout-ev-vs-hybrid-cost.example.net/1",
+     "source_type": "web_search"
+    },
+    {
+     "title": "Hybrid and electric vehicle cost breakdown",
+     "snippet": "Depreciation, energy, and service costs compared for hybrids and electric vehicles.",
+     "url": "https://holdout-ev-vs-hybrid-cost.example.net/2",
+     "source_type": "web_search"
+    }
+   ],
+   "groups": [
+    {
+     "provider": "alpha",
+     "results": [
+      {
+       "title": "Car reliability rankings",
+       "snippet": "Brand scores from annual owner surveys.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.org/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Auto insurance rate guide",
+       "snippet": "Factors affecting premiums for new drivers.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Used car pricing trends",
+       "snippet": "Depreciation curves for popular sedans.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Electric vehicle vs hybrid total ownership cost",
+       "snippet": "Five-year total ownership cost comparison of electric vehicles and hybrids, including purchase price, fuel, and maintenance.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.net/0",
+       "source_type": "web_search"
+      },
+      {
+       "title": "EV charging station buildout",
+       "snippet": "Public fast chargers along highway corridors.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Hybrid vs electric drivetrain basics",
+       "snippet": "Two powertrains compared by efficiency.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Comparing EV and hybrid ownership costs",
+       "snippet": "Analysis of total cost of ownership for electric cars versus hybrid vehicles.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.net/1",
+       "source_type": "web_search"
+      }
+     ]
+    },
+    {
+     "provider": "beta",
+     "results": [
+      {
+       "title": "Auto insurance rate guide",
+       "snippet": "Factors affecting premiums for new drivers.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.org/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Used car pricing trends",
+       "snippet": "Depreciation curves for popular sedans.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.org/2",
+       "source_type": "web_search"
+      },
+      {
+       "title": "EV charging station buildout",
+       "snippet": "Public fast chargers along highway corridors.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.org/3",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Comparing EV and hybrid ownership costs",
+       "snippet": "Analysis of total cost of ownership for electric cars versus hybrid vehicles.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.net/1",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Hybrid vs electric drivetrain basics",
+       "snippet": "Two powertrains compared by efficiency.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.org/4",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Battery warranty terms",
+       "snippet": "Coverage periods for electric and hybrid batteries.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.org/5",
+       "source_type": "web_search"
+      },
+      {
+       "title": "Hybrid and electric vehicle cost breakdown",
+       "snippet": "Depreciation, energy, and service costs compared for hybrids and electric vehicles.",
+       "url": "https://holdout-ev-vs-hybrid-cost.example.net/2",
+       "source_type": "web_search"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

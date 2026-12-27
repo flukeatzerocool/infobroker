@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Added an independent 12-case reranker holdout fixture and reporting block; the holdout confirms default-on (`search.rerank.enabled: true`) with lexical nDCG@10 0.4180 → 0.9047 (+0.4867) and precision@5 0.2000 → 0.6000 (+0.4000).
 - Add an Article / Editorial persona and harness scenario covering the article workflow and record two follow-up roadmap items (editorial corrections metadata and automated link-liveness).
 - Expand the editorial writing and review skill standards with fallback voice, terminology, news/analysis/opinion labelling, plain-language readability, quote context, primary source and date checks, link-liveness, findings table, correction note, and audit ownership.
 - Broaden article style warnings to negative parallelism, filler phrases, vague intensifiers, and em-dash density, and document the heuristic metrics in the article template.
