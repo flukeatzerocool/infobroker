@@ -27,7 +27,10 @@ vi.mock("./providers/index.js", () => ({
 }));
 vi.mock("./rate-limiter.js", () => ({ throttle: async () => {} }));
 vi.mock("./cooldown.js", () => ({ inCooldown: inCooldownMock, cooldownRemainingMs: () => 0 }));
-vi.mock("./quota.js", () => ({ checkQuota: checkQuotaMock }));
+vi.mock("./quota.js", () => ({
+  checkQuota: checkQuotaMock,
+  consumeQuota: () => ({ allowed: true, exhausted: false, warning: false, daily: { used: 0, remaining: 100 }, monthly: { used: 0, remaining: 100 } }),
+}));
 vi.mock("./call-log.js", () => ({ recordAttempt: recordAttemptMock }));
 vi.mock("./config.js", () => ({
   getConfig: () => ({

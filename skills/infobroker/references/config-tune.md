@@ -76,6 +76,14 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 | `quality.max_latency_ms` | 4000 | Fusion ceiling; results already collected are returned when it is reached. |
 | `reserve` | `["searxng"]` | Providers appended behind a chain whose primary is at its quota warning threshold. |
 
+## Shared runtime state
+
+Provider cooldowns, failure streaks, and half-open probe leases are stored in
+`provider-state.sqlite` beside the user state files; quota counters use
+`quota.json` with an adjacent lock. Per-process rate limits stay in memory, so
+concurrent processes each pace their own calls until the shared budget settings
+apply.
+
 ## Circuit benches (`output.circuit`)
 
 | Key | Default | Effect |

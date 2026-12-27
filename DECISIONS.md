@@ -4090,3 +4090,14 @@ minutes ladder while auth keeps the hours ladder. Concurrent failures reported
 while a circuit is already open coalesce into the in-flight bench instead of
 incrementing escalation, and search reports an anti-bot challenge as a
 rate-limited outcome rather than a parse failure.
+
+### D-148: Shared Provider Runtime State and Atomic Quota Reservation (2026-12-27)
+
+Per-process cooldown maps and a check-then-increment quota path let concurrent
+MCP server processes each believe a provider was healthy and each spend the
+last quota slot. Cooldowns, open counts, failure streaks, and half-open leases
+now live in an additive SQLite store beside the state files, with a bounded
+in-memory fallback and an audit notice when it cannot open. The existing
+`quota.json` contract and path are preserved; an adjacent lock makes a single
+read-modify-write reservation before dispatch atomic across processes, and the
+reserved attempt counts even when the request fails or returns empty.

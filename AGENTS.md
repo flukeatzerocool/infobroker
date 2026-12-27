@@ -186,7 +186,8 @@ exits 0).
   content belongs only to the deploying instance's local store. The
   `scripts/check-shipped-kb-empty.ts` gate (part of `npm run check`) fails if
   any KB artifact or an in-repo `storage_path` is present.
-- **Quota**: `$TMPDIR/infobroker/quota.json` — daily/monthly counters, persists across restarts.
+- **Quota**: `$TMPDIR/infobroker/quota.json` — daily/monthly counters updated atomically under an adjacent lock, persisted immediately with temp-file rename, and reserved before dispatch (`INFOBROKER_QUOTA_STATE` test seam).
+- **Provider state**: `<state dir>/provider-state.sqlite` (`~/.local/state/infobroker` by default; `INFOBROKER_PROVIDER_STATE` test seam) — shared cross-process cooldown, open count, failure streak, and half-open lease store with in-memory fallback and audit notice; owner-only directory/file.
 - **Truncation**: `$TMPDIR/infobroker/trunc-*.txt` — full content of truncated responses.
 - **State notices**: `inspect_providers action=spec` reports `state_health`; successful tool responses carry a bounded top-level `notices` array only when config drift, pending migrations, backend-limited features, an available update, or a provider cooldown needs attention; cooldown notices are informational and follow the action-required ones. An invalid user layer starts on shipped defaults without rewriting it (REQ-111, REQ-111a, REQ-113).
 - **Update check**: `$TMPDIR/infobroker/update-check.json` — opt-in, cached npm version comparison. No update is downloaded or applied (REQ-112).

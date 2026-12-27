@@ -33,8 +33,11 @@ or out of quota. Requirement citations live in `infobroker.md`.
 | Parse failure | 15 min after two in a row | resets on success |
 | Empty answer | no bench | yield demotion behind the chain |
 
-Each bench carries bounded jitter (20% by default) so a fleet does not retry
-in lockstep. Concurrent failure reports while a circuit is already open
+Cooldown, open-count, failure-streak, and half-open lease state lives in the
+shared provider-state SQLite store under the state directory, so separate
+server processes see one circuit; if it cannot open, runtime state falls back
+to memory and an audit record is written. Each bench carries bounded jitter
+(20% by default) so a fleet does not retry in lockstep. Concurrent failure reports while a circuit is already open
 coalesce into the in-flight bench without advancing the ladder. A half-open
 provider is probed once; a success closes the circuit.
 

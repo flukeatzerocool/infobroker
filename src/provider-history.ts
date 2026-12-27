@@ -4,9 +4,10 @@
 // `inspect_providers` health action. Extracted from src/index.ts so the read
 // side is unit-testable and a test can start from a known-empty history.
 //
-// Scope is the running process: REQ-024b reports the timestamps recorded since
-// server start. Nothing is persisted, and the health probe itself never records
-// a success — `last_success` reflects real provider traffic, not a probe.
+// The display fields (last success/error, yield, outcomes) are process-local
+// observability. The failure streak is shared through provider-state so the
+// circuit threshold sees every process's failures.
+import { bumpFailureStreakShared, resetFailureStreakShared } from "./provider-state.js";
 
 export interface ProviderHistoryEntry {
   lastError?: { message: string; timestamp: number };
@@ -40,6 +41,7 @@ export function recordProviderSuccess(slug: string, timestamp: number = Date.now
   const entry = entryFor(slug);
   entry.lastSuccess = timestamp;
   entry.consecutiveFailures = 0;
+  resetFailureStreakShared(slug);
   recordOutcome(slug, true, ms);
 }
 
@@ -61,9 +63,9 @@ export function providerSuccessRate(slug: string): number {
 
 /** REQ-038: count a persistent failure; returns the new consecutive count. */
 export function bumpFailureStreak(slug: string): number {
-  const entry = entryFor(slug);
-  entry.consecutiveFailures = (entry.consecutiveFailures ?? 0) + 1;
-  return entry.consecutiveFailures;
+  const count = bumpFailureStreakShared(slug);
+  entryFor(slug).consecutiveFailures = count;
+  return count;
 }
 
 /**

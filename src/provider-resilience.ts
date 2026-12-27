@@ -91,7 +91,7 @@ export function recordProviderFailure(
     policy,
   );
   if (!rotateOnly && decision.action === "bench" && decision.bench_ms !== undefined && !inCooldown(slug)) {
-    markCooldown(slug, decision.bench_ms);
+    markCooldown(slug, decision.bench_ms, Date.now(), decision.error_class);
   }
   return { errorClass, decision, rotateOnly };
 }

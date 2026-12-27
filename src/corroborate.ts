@@ -9,7 +9,7 @@ import {
   providerUnusableReason,
 } from "./config.js";
 import { throttle } from "./rate-limiter.js";
-import { checkQuota, increment } from "./quota.js";
+import { checkQuota, consumeQuota } from "./quota.js";
 import { retryWithBackoff } from "./retry.js";
 import { inCooldown, markCircuitSuccess } from "./cooldown.js";
 import { recordProviderFailure } from "./provider-resilience.js";
@@ -1116,6 +1116,10 @@ export async function corroborate(
                 // Reserve before dispatch: the slot is spent even when the
                 // attempt throws, and the reservation is synchronous.
                 if (!tryReserveCall()) return { slug, results: null, entry: null };
+                const quota = consumeQuota(slug, config.providers[slug]?.rate_limit);
+                if (!quota.allowed) {
+                  return { slug, results: null, entry: skipAttempt(slug, "quota_exhausted") };
+                }
                 const attemptStarted = Date.now();
                 try {
                   // REQ-030: each attempt is throttled, retries included.
@@ -1156,7 +1160,6 @@ export async function corroborate(
             if (outcome.entry) attemptSink.record(withScope(outcome.entry, passQuery, claimIndex));
             if (outcome.results) {
               providersUsed.add(outcome.slug);
-              increment(outcome.slug, config.providers[outcome.slug]?.rate_limit);
               reconcileClaims(findings, outcome.results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions);
             }
           }
@@ -1199,6 +1202,11 @@ export async function corroborate(
             attemptSink.record(withScope(skipAttempt(slug, "unusable", "no_search"), refinedQuery));
             return null;
           }
+          const quota = consumeQuota(slug, config.providers[slug]?.rate_limit);
+          if (!quota.allowed) {
+            attemptSink.record(withScope(skipAttempt(slug, "quota_exhausted"), refinedQuery));
+            return null;
+          }
           const attemptStarted = Date.now();
           try {
             // REQ-030: each attempt is throttled, retries included.
@@ -1239,7 +1247,6 @@ export async function corroborate(
         if (result.status === "fulfilled" && result.value) {
           const { slug, results } = result.value;
           providersUsed.add(slug);
-          increment(slug, config.providers[slug]?.rate_limit);
           reconcileClaims(findings, results, similarityThreshold, authorityWeights, true, undefined, familySimilarityThreshold, calibrationOptions, confidenceThreshold, evidenceOptions);
         }
       }

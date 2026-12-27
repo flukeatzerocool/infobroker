@@ -1,5 +1,16 @@
 // @implements REQ-033 REQ-034 REQ-100
-import { chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { audit } from "./audit-log.js";
@@ -15,21 +26,19 @@ interface QuotaState {
 
 const DEFAULT_QUOTA_FILE = join(tmpdir(), "infobroker", "quota.json");
 
-let quotaPath: string | null = null;
-
 // INFOBROKER_QUOTA_STATE is a test seam (mirrors INFOBROKER_KEYPOOL_STATE in
 // key-pool.ts): it points the quota store at an isolated file so tests never
-// depend on — or modify — the real user state.
+// depend on — or modify — the real user quota state. Resolve it on each call
+// so a test can redirect the store between cases.
 function resolveQuotaPath(): string {
-  if (!quotaPath) {
-    quotaPath = process.env["INFOBROKER_QUOTA_STATE"] || DEFAULT_QUOTA_FILE;
-  }
-  return quotaPath;
+  return process.env["INFOBROKER_QUOTA_STATE"] || DEFAULT_QUOTA_FILE;
 }
 
 let quotaState: QuotaState = { providers: {} };
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
-const WRITE_INTERVAL_MS = 30_000;
+const LOCK_STALE_MS = 5_000;
+const LOCK_ATTEMPTS = 100;
+const LOCK_WAIT_MS = 10;
 
 // REQ-100: the state directory is owner-only, and the server refuses to
 // operate on a directory it does not own (pre-creation/symlink hardening).
@@ -43,6 +52,60 @@ function ensureDir(): void {
     if (st.uid !== process.getuid()) {
       throw new Error(`Refusing to use quota directory "${dir}" — not owned by this user`);
     }
+  }
+}
+
+function lockPath(): string {
+  return `${resolveQuotaPath()}.lock`;
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function acquireLock(): () => void {
+  const lock = lockPath();
+  for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt++) {
+    try {
+      const fd = openSync(lock, "wx", 0o600);
+      try {
+        writeFileSync(fd, `${process.pid}\n${Date.now()}\n`);
+      } finally {
+        closeSync(fd);
+      }
+      return () => {
+        try {
+          unlinkSync(lock);
+        } catch {
+          // already removed by a stale-lock reaper
+        }
+      };
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EEXIST") throw error;
+      try {
+        const st = statSync(lock);
+        if (Date.now() - st.mtimeMs > LOCK_STALE_MS) {
+          unlinkSync(lock);
+          continue;
+        }
+      } catch {
+        // lock vanished between EEXIST and stat; retry immediately
+        continue;
+      }
+      sleepSync(LOCK_WAIT_MS);
+    }
+  }
+  throw new Error(`quota lock ${lock} could not be acquired`);
+}
+
+function withLock<T>(fn: () => T): T {
+  ensureDir();
+  const release = acquireLock();
+  try {
+    return fn();
+  } finally {
+    release();
   }
 }
 
@@ -80,15 +143,37 @@ function sanitizeQuotaState(raw: unknown): QuotaState {
   return out;
 }
 
-function scheduleWrite(): void {
-  if (writeTimer) return;
-  writeTimer = setTimeout(() => {
-    writeTimer = null;
-    saveQuotaState();
-  }, WRITE_INTERVAL_MS);
-  // A pending debounce must not hold the event loop open after shutdown; the
-  // beforeExit and signal handlers flush it first.
-  writeTimer.unref?.();
+function readStateFromDisk(): QuotaState {
+  try {
+    if (!existsSync(resolveQuotaPath())) return { providers: {} };
+    const raw = readFileSync(resolveQuotaPath(), "utf-8");
+    const parsed = JSON.parse(raw) as unknown;
+    const cleaned = sanitizeQuotaState(parsed);
+    if (stableStringify(cleaned) !== stableStringify(parsed)) {
+      audit("quota_state_reset", "persisted quota state failed validation and was reset");
+    }
+    return cleaned;
+  } catch {
+    return { providers: {} };
+  }
+}
+
+function writeStateToDisk(state: QuotaState): void {
+  const path = resolveQuotaPath();
+  ensureDir();
+  const tmp = `${path}.tmp-${process.pid}-${Date.now()}`;
+  writeFileSync(tmp, JSON.stringify(state, null, 2), { mode: 0o600 });
+  try {
+    chmodSync(tmp, 0o600);
+  } catch {
+    // best effort
+  }
+  renameSync(tmp, path);
+  try {
+    chmodSync(path, 0o600);
+  } catch {
+    // best effort
+  }
 }
 
 function flushWrite(): void {
@@ -114,20 +199,20 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, handler);
 }
 
-function getDailyReset(): string {
-  const now = new Date();
-  const reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+function getDailyReset(now: number = Date.now()): string {
+  const d = new Date(now);
+  const reset = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1));
   return reset.toISOString();
 }
 
-function getMonthlyReset(): string {
-  const now = new Date();
-  const reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+function getMonthlyReset(now: number = Date.now()): string {
+  const d = new Date(now);
+  const reset = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
   return reset.toISOString();
 }
 
-function isExpired(resetAt: string): boolean {
-  return Date.parse(resetAt) <= Date.now();
+function isExpired(resetAt: string, now: number = Date.now()): boolean {
+  return Date.parse(resetAt) <= now;
 }
 
 export function loadQuotaState(): void {
@@ -138,53 +223,37 @@ export function loadQuotaState(): void {
     quotaState = { providers: {} };
     return;
   }
-  try {
-    if (existsSync(resolveQuotaPath())) {
-      const raw = readFileSync(resolveQuotaPath(), "utf-8");
-      const parsed = JSON.parse(raw) as unknown;
-      const cleaned = sanitizeQuotaState(parsed);
-      if (stableStringify(cleaned) !== stableStringify(parsed)) {
-        audit("quota_state_reset", "persisted quota state failed validation and was reset");
-      }
-      quotaState = cleaned;
-    }
-  } catch {
-    quotaState = { providers: {} };
-  }
+  quotaState = readStateFromDisk();
 }
 
 function saveQuotaState(): void {
   try {
-    ensureDir();
-    writeFileSync(resolveQuotaPath(), JSON.stringify(quotaState, null, 2), { mode: 0o600 });
-    try {
-      chmodSync(resolveQuotaPath(), 0o600);
-    } catch {
-      // best effort
-    }
+    writeStateToDisk(quotaState);
   } catch (e) {
     audit("quota_state_write_refused", e instanceof Error ? e.message : String(e));
   }
 }
 
-export function getOrCreateCounter(slug: string): QuotaCounter {
-  let counter = quotaState.providers[slug];
+function getOrCreateCounterIn(state: QuotaState, slug: string, now: number = Date.now()): QuotaCounter {
+  let counter = state.providers[slug];
   if (!counter) {
     counter = {
-      daily: { count: 0, resetAt: getDailyReset() },
-      monthly: { count: 0, resetAt: getMonthlyReset() },
+      daily: { count: 0, resetAt: getDailyReset(now) },
+      monthly: { count: 0, resetAt: getMonthlyReset(now) },
     };
-    quotaState.providers[slug] = counter;
+    state.providers[slug] = counter;
   }
-
-  if (isExpired(counter.daily.resetAt)) {
-    counter.daily = { count: 0, resetAt: getDailyReset() };
+  if (isExpired(counter.daily.resetAt, now)) {
+    counter.daily = { count: 0, resetAt: getDailyReset(now) };
   }
-  if (isExpired(counter.monthly.resetAt)) {
-    counter.monthly = { count: 0, resetAt: getMonthlyReset() };
+  if (isExpired(counter.monthly.resetAt, now)) {
+    counter.monthly = { count: 0, resetAt: getMonthlyReset(now) };
   }
-
   return counter;
+}
+
+export function getOrCreateCounter(slug: string): QuotaCounter {
+  return getOrCreateCounterIn(quotaState, slug);
 }
 
 export interface QuotaReport {
@@ -192,6 +261,10 @@ export interface QuotaReport {
   warning: boolean;
   daily: { used: number; remaining: number; resetAt: string };
   monthly: { used: number; remaining: number; resetAt: string };
+}
+
+export interface ConsumeQuotaResult extends QuotaReport {
+  allowed: boolean;
 }
 
 function buildReport(counter: QuotaCounter, limits?: { per_day?: number; per_month?: number }): QuotaReport {
@@ -220,15 +293,50 @@ function buildReport(counter: QuotaCounter, limits?: { per_day?: number; per_mon
   };
 }
 
+function mutateCounters(
+  slug: string,
+  limits: { per_day?: number; per_month?: number } | undefined,
+  mode: "increment" | "consume",
+): { report: QuotaReport; allowed: boolean } {
+  return withLock(() => {
+    const state = readStateFromDisk();
+    const now = Date.now();
+    const counter = getOrCreateCounterIn(state, slug, now);
+    const before = buildReport(counter, limits);
+    if (mode === "consume" && before.exhausted) {
+      quotaState = state;
+      return { report: before, allowed: false };
+    }
+    counter.daily.count++;
+    counter.monthly.count++;
+    writeStateToDisk(state);
+    quotaState = state;
+    const after = buildReport(counter, limits);
+    return { report: after, allowed: true };
+  });
+}
+
 export function increment(slug: string, limits?: {
   per_day?: number;
   per_month?: number;
 }): QuotaReport {
-  const counter = getOrCreateCounter(slug);
-  counter.daily.count++;
-  counter.monthly.count++;
-  scheduleWrite();
-  return buildReport(counter, limits);
+  return mutateCounters(slug, limits, "increment").report;
+}
+
+/**
+ * Atomically reserve one attempt against the daily/monthly caps under the
+ * shared file lock. Returns `allowed: false` without incrementing when the
+ * provider is already exhausted; otherwise the counters include this attempt.
+ */
+export function consumeQuota(
+  slug: string,
+  limits?: { per_day?: number; per_month?: number },
+): ConsumeQuotaResult {
+  const result = mutateCounters(slug, limits, "consume");
+  if (!result.allowed) {
+    return { ...result.report, allowed: false };
+  }
+  return { ...result.report, exhausted: false, allowed: true };
 }
 
 export function checkQuota(

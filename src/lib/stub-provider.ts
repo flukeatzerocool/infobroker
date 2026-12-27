@@ -492,6 +492,7 @@ export function writeHermeticConfig(
   env["INFOBROKER_CONFIG_LOCAL"] = join(root, "config.local.json");
   env["INFOBROKER_QUOTA_STATE"] = join(root, "quota.json");
   env["INFOBROKER_KEYPOOL_STATE"] = join(root, "key-pool.json");
+  env["INFOBROKER_STATE_DIR"] = join(root, "state");
   env["INFOBROKER_SEARXNG_URL"] = searxngUrl;
 
   return { root, env, ...(callLogPath ? { callLogPath } : {}), ...(auditLogPath ? { auditLogPath } : {}) };

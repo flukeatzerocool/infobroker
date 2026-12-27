@@ -22,6 +22,16 @@ re-hammering it. If it persists, the provider's own quota is exhausted:
 raise its cap in config or add an API key (for keyed providers) to raise the
 provider-tier limit.
 
+## Shared provider state
+
+Cooldowns, failure streaks, and half-open probes live in
+`provider-state.sqlite` under the Infobroker state directory (owner-only
+permissions). If the file cannot open or is corrupt, the server continues with
+an in-memory fallback and records `provider_state_fallback` in the audit log;
+each process then keeps its own cooldown state until the directory is repaired.
+Quota counters in `quota.json` use an adjacent `.lock` file with bounded retry
+and stale-lock recovery; a permissions error names the offending directory.
+
 ## Server won't start
 
 `config.json` (and `config.local.json`) is validated at load. The error lists

@@ -34,6 +34,14 @@ vi.mock("./quota.js", () => ({
     exhausted: h.quotaExhausted,
     warning: false,
     daily: { used: 0, remaining: 100 },
+    monthly: { used: 0, remaining: 100 },
+  }),
+  consumeQuota: () => ({
+    allowed: !h.quotaExhausted,
+    exhausted: h.quotaExhausted,
+    warning: false,
+    daily: { used: 0, remaining: 100 },
+    monthly: { used: 0, remaining: 100 },
   }),
   increment: vi.fn(),
 }));
@@ -563,7 +571,7 @@ describe("credential eligibility and per-attempt throttling (REQ-104, REQ-030)",
     await searchCitations("q", 8, { chain: ["a"], searchers: { a: failing } });
     expect(vi.mocked(markCooldown)).not.toHaveBeenCalled();
     await searchCitations("q", 8, { chain: ["a"], searchers: { a: failing } });
-    expect(vi.mocked(markCooldown)).toHaveBeenCalledWith("a", 900_000);
+    expect(vi.mocked(markCooldown)).toHaveBeenCalledWith("a", 900_000, expect.any(Number), "parse");
   });
 
   it("uses default fan-out 7 and honors a configured concurrency while preserving order, dedupe, and throttling", async () => {

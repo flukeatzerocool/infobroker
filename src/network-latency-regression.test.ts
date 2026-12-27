@@ -44,6 +44,13 @@ vi.mock("./quota.js", () => ({
     daily: { used: 0, remaining: 100 },
     monthly: { used: 0, remaining: 100 },
   })),
+  consumeQuota: vi.fn(() => ({
+    allowed: true,
+    exhausted: false,
+    warning: false,
+    daily: { used: 0, remaining: 100 },
+    monthly: { used: 0, remaining: 100 },
+  })),
   increment: vi.fn(),
 }));
 vi.mock("./retry.js", async (importOriginal) => {

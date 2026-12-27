@@ -37,6 +37,13 @@ vi.mock("../src/rate-limiter.js", () => ({
 
 vi.mock("../src/quota.js", () => ({
   checkQuota: vi.fn(),
+  consumeQuota: vi.fn(() => ({
+    allowed: true,
+    exhausted: false,
+    warning: false,
+    daily: { used: 1, remaining: 99 },
+    monthly: { used: 1, remaining: 999 },
+  })),
   increment: vi.fn(),
 }));
 

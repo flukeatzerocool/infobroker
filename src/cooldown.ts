@@ -10,16 +10,19 @@ import {
   type CircuitPolicyConfig,
   type PanicCandidate,
 } from "./circuit-policy.js";
+import {
+  sharedActiveCooldowns,
+  sharedCircuitOpenCount,
+  sharedCircuitState,
+  sharedCooldownRemainingMs,
+  sharedInCooldown,
+  sharedMarkCircuitSuccess,
+  sharedResetCircuit,
+  openProviderCircuit,
+} from "./provider-state.js";
 
 export type CircuitState = "closed" | "open" | "half-open";
 
-interface CircuitEntry {
-  openUntil: number;
-  /** How many times this provider has been opened; drives the bench ladder. */
-  opens: number;
-}
-
-const circuits = new Map<string, CircuitEntry>();
 let jitterRatio = 0;
 let jitterRandom: () => number = Math.random;
 
@@ -56,51 +59,45 @@ export function cooldownDurationMs(duration: number | undefined): number {
  * Open a provider's circuit. `durationMs` is the base bench; jitter is applied
  * only when a non-zero ratio is configured, so the default path is exact.
  */
-export function markCooldown(slug: string, durationMs: number, now: number = Date.now()): void {
+export function markCooldown(
+  slug: string,
+  durationMs: number,
+  now: number = Date.now(),
+  errorClass?: string,
+): void {
   if (durationMs <= 0) return;
-  const existing = circuits.get(slug);
-  // A failure reported while the circuit is already open coalesces into the
-  // in-flight bench: do not increment the ladder or shorten the open window.
-  if (existing && now < existing.openUntil) return;
-  circuits.set(slug, {
-    openUntil: now + jitterBench(durationMs, jitterRatio, jitterRandom),
-    opens: (existing?.opens ?? 0) + 1,
-  });
+  const openUntil = now + jitterBench(durationMs, jitterRatio, jitterRandom);
+  // Coalesces atomically while the circuit is already open at `now`.
+  openProviderCircuit(slug, openUntil, now, errorClass);
 }
 
 /** REQ-038a: current state; an expired open becomes half-open until probed. */
 export function circuitState(slug: string, now: number = Date.now()): CircuitState {
-  const entry = circuits.get(slug);
-  if (!entry) return "closed";
-  if (now < entry.openUntil) return "open";
-  return entry.opens > 0 ? "half-open" : "closed";
+  return sharedCircuitState(slug, now);
 }
 
 /** REQ-038: an open circuit is skipped without a new outbound call. */
 export function inCooldown(slug: string, now: number = Date.now()): boolean {
-  return circuitState(slug, now) === "open";
+  return sharedInCooldown(slug, now);
 }
 
 export function cooldownRemainingMs(slug: string, now: number = Date.now()): number {
-  const entry = circuits.get(slug);
-  if (!entry) return 0;
-  return Math.max(0, entry.openUntil - now);
+  return sharedCooldownRemainingMs(slug, now);
 }
 
 /** How many times this provider has opened; the caller escalates the ladder. */
 export function circuitOpenCount(slug: string): number {
-  return circuits.get(slug)?.opens ?? 0;
+  return sharedCircuitOpenCount(slug);
 }
 
 /** REQ-111b: clear one circuit, or every circuit when no slug is given. */
 export function resetCircuit(slug?: string): void {
-  if (slug === undefined) circuits.clear();
-  else circuits.delete(slug);
+  sharedResetCircuit(slug);
 }
 
 /** A success closes the circuit and clears the escalation. */
 export function markCircuitSuccess(slug: string): void {
-  circuits.delete(slug);
+  sharedMarkCircuitSuccess(slug);
 }
 
 export interface ActiveCooldown {
@@ -116,13 +113,7 @@ export interface ActiveCooldown {
  * reported through `circuitState` (the pool action), not as a hold.
  */
 export function activeCooldowns(now: number = Date.now()): ActiveCooldown[] {
-  const out: ActiveCooldown[] = [];
-  for (const [provider, entry] of circuits) {
-    const remaining = Math.max(0, entry.openUntil - now);
-    if (remaining === 0) continue;
-    out.push({ provider, remaining_ms: remaining, state: "open" });
-  }
-  return out.sort((a, b) => b.remaining_ms - a.remaining_ms || a.provider.localeCompare(b.provider));
+  return sharedActiveCooldowns(now);
 }
 
 /** REQ-038a: panic pick over the candidates the caller found cooling down. */

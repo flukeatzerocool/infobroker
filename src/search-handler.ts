@@ -1,7 +1,7 @@
 // @implements REQ-020 REQ-020b REQ-020e REQ-020f REQ-020i REQ-021 REQ-021a REQ-021c
 import { getConfig, getDispatchChain, providerUsable, providerUnusableReason } from "./config.js";
 import { throttle } from "./rate-limiter.js";
-import { increment, checkQuota } from "./quota.js";
+import { checkQuota, consumeQuota } from "./quota.js";
 import { PROVIDERS, resolveProvider } from "./providers/index.js";
 import { retryWithBackoff, BotChallengeError, ParseError, RetryableError } from "./retry.js";
 import { snapshotSource } from "./preservation.js";
@@ -825,8 +825,8 @@ export async function doWebSearch(
     }
     let start = 0;
     try {
-      const quota = checkQuota(slug, config.providers[slug]?.rate_limit);
-      if (quota.exhausted) {
+      const quota = consumeQuota(slug, config.providers[slug]?.rate_limit);
+      if (!quota.allowed) {
         quotaExhausted[slug] = quota.daily.remaining;
         // REQ-031: a quota refusal is a provider-attributable failure, not an
         // empty result, so the chain must end in exhaustion rather than an
@@ -890,10 +890,8 @@ export async function doWebSearch(
 
       const startedAt = dispatchStart.get(slug);
       const elapsed = Date.now() - (startedAt ?? start);
-      // REQ-034: a transport-level success counts against quota and latency even
-      // when the answer is empty, so those two are recorded before the yield
-      // decision.
-      increment(slug, config.providers[slug]?.rate_limit);
+      // REQ-034: the attempt was reserved before dispatch, so a transport-level
+      // success counts against quota even when the answer is empty.
       latency.track(slug, elapsed);
 
       // REQ-031: an empty result set is a failure for chain advancement, not a

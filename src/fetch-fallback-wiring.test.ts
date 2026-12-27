@@ -22,6 +22,10 @@ vi.mock("./config.js", () => ({
 vi.mock("./rate-limiter.js", () => ({ throttle: async () => {} }));
 vi.mock("./quota.js", () => ({
   checkQuota: (slug: string, limits?: unknown) => h.checkQuota(slug, limits),
+  consumeQuota: (slug: string, limits?: unknown) => {
+    const q = h.checkQuota(slug, limits);
+    return { ...q, allowed: !q.exhausted, exhausted: false, warning: false, daily: { used: 0, remaining: 100 }, monthly: { used: 0, remaining: 100 } };
+  },
   increment: vi.fn(),
 }));
 vi.mock("./cooldown.js", () => ({

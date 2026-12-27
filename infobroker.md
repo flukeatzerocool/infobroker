@@ -481,10 +481,10 @@ A hedged dispatch SHALL cancel the provider requests that lose the race once a p
 Providers SHALL retry rate-limit and server errors before advancing to the next provider in the fallback chain. A provider call that exceeds its timeout SHALL advance to hedge or fallback rather than retry a full attempt, unless the provider enables the `retry_on_timeout` opt-in. Retry backoff and maximum retry count SHALL be configurable per provider in `config.json`. _Check:_ G1.
 
 **REQ-033 — Persistent Quota Tracking**
-Daily and monthly quota counters SHALL persist to the quota state file defined in §10.1. Counter state SHALL be durably written to disk such that quota enforcement survives server restarts. Counters reset on schedule (daily at midnight UTC, monthly at month boundary). _Check:_ G1.
+Daily and monthly quota counters SHALL persist to the quota state file defined in §10.1. Counter state SHALL be durably written to disk under an adjacent cross-process lock, such that concurrent processes cannot exceed a cap and quota enforcement survives restarts. An attempt SHALL be reserved atomically before dispatch and SHALL count even when it fails or returns empty. Counters reset on schedule (daily at midnight UTC, monthly at month boundary). _Check:_ G1.
 
 **REQ-034 — Quota Warning Threshold**
-At 80% of quota usage, the `inspect_providers` health action SHALL report status `degraded` with a `quota_warning` field. At 100%, status becomes `exhausted` and the provider is skipped by fallback chains until reset. _Check:_ G1.
+At 80% of quota usage, the `inspect_providers` health action SHALL report status `degraded` with a `quota_warning` field. At 100%, status becomes `exhausted`, a refused reservation SHALL report `quota_exhausted`, and the provider is skipped by fallback chains until reset. _Check:_ G1.
 
 **REQ-035 — Request Timeout**
 Each outbound provider call SHALL be bounded by a configurable timeout. A call
@@ -512,7 +512,7 @@ interruption. _Check:_ G1.
 A rate-limit or anti-bot challenge response SHALL place the provider in a configurable cooldown. After a configurable connectivity or server-error streak, the server SHALL also place it in cooldown. WHILE a provider is in cooldown, the server SHALL skip it during fallback selection without a new outbound call, even as chain primary. Cooldown SHALL progress open to half-open to closed without consuming quota and SHALL be reported through `inspect_providers`. Concurrent failures while open SHALL coalesce into the in-flight bench. A rate-limited response SHALL report `retry_after_ms`, and every provider-attributable error's `remediation` SHALL name the provider-status surface. A 403 uses the rate-limit ladder and 401 auth; other numeric 4xx responses are non-benching client errors. _Check:_ G1.
 
 **REQ-038a — Circuit states, escalation, and panic dispatch**
-Provider circuits SHALL have open, half-open, and closed states. A failure SHALL be benched on an escalating ladder by class: rate limit, authentication, CAPTCHA (its own shorter ladder), timeout or server error after a configurable streak, and parse failure after a configurable streak. A bench SHALL carry bounded jitter. A half-open circuit MAY be probed once; a success SHALL close it. WHEN every provider is open the server SHALL proceed with one panic provider chosen by recent success rate and tail latency. The response SHALL name each attempt's provider, outcome, and elapsed time when the serving provider is not the chain's first choice. A non-benching client class SHALL NOT open a circuit. _Check:_ G1.
+Provider circuits SHALL have open, half-open, and closed states, with cooldown, failure-streak, and half-open lease state shared across server processes. A failure SHALL be benched on an escalating ladder by class: rate limit, authentication, CAPTCHA (its own shorter ladder), timeout or server error after a configurable streak, and parse failure after a configurable streak. A bench SHALL carry bounded jitter. A half-open circuit MAY be probed once; a success SHALL close it. WHEN every provider is open the server SHALL proceed with one panic provider chosen by recent success rate and tail latency. The response SHALL name each attempt's provider, outcome, and elapsed time when the serving provider is not the chain's first choice. A non-benching client class SHALL NOT open a circuit. _Check:_ G1.
 
 ### 4.5 State and Configuration
 
@@ -1664,6 +1664,7 @@ config.local.json                              # Legacy sibling layer beside the
 ~/.local/share/infobroker/knowledge-base/      # Vector store: vector-store.sqlite (+ -wal/-shm),
                                                #   legacy vector-store.json (migrated on first open), .migrated-* backups
 $TMPDIR/infobroker/quota.json                  # Persistent quota counters (REQ-033)
+$STATE_DIR/provider-state.sqlite              # Shared provider runtime state (REQ-038a)
 $TMPDIR/infobroker/trunc-*.txt                 # Full content of truncated responses
 ~/.local/share/infobroker/call-log.jsonl       # Operational call records (REQ-111a; file sink only)
 ```

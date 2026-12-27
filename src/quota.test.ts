@@ -1,9 +1,10 @@
 // @implements REQ-033 REQ-034 REQ-100
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { writeFileSync, mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { writeFileSync, mkdtempSync, rmSync, readFileSync, statSync, utimesSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { loadQuotaState, getOrCreateCounter, checkQuota } from "./quota.js";
+import { loadQuotaState, getOrCreateCounter, checkQuota, consumeQuota } from "./quota.js";
 import { startStubProvider, writeHermeticConfig } from "./lib/stub-provider.js";
 import { startMcpServer } from "./lib/mcp-stdio.js";
 
@@ -201,5 +202,67 @@ describe.each(["SIGTERM", "SIGINT"] as const)("quota flush on %s (REQ-033)", (si
       await stub.close();
       rmSync(cfg.root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("atomic quota consumption (REQ-033, REQ-034)", () => {
+  it("refuses once the cap is reached without incrementing past it", () => {
+    const quotaPath = join(stateDir, "consume-cap.json");
+    process.env["INFOBROKER_QUOTA_STATE"] = quotaPath;
+    const results = [1, 2, 3, 4].map(() => consumeQuota("cap", { per_day: 3, per_month: 10 }));
+    expect(results.map((r) => r.allowed)).toEqual([true, true, true, false]);
+    expect(results[2]?.daily.used).toBe(3);
+    expect(results[3]?.daily.used).toBe(3);
+    expect(results[3]?.exhausted).toBe(true);
+    expect(statSync(quotaPath).mode & 0o777).toBe(0o600);
+    process.env["INFOBROKER_QUOTA_STATE"] = quotaFile;
+    loadQuotaState();
+  });
+
+  it("recovers a stale lock before consuming", () => {
+    const quotaPath = join(stateDir, "stale-lock.json");
+    process.env["INFOBROKER_QUOTA_STATE"] = quotaPath;
+    writeFileSync(`${quotaPath}.lock`, "999999\n0\n");
+    const past = new Date(Date.now() - 60_000);
+    utimesSync(`${quotaPath}.lock`, past, past);
+    const result = consumeQuota("stale", { per_day: 2 });
+    expect(result.allowed).toBe(true);
+    expect(result.daily.used).toBe(1);
+    process.env["INFOBROKER_QUOTA_STATE"] = quotaFile;
+    loadQuotaState();
+  });
+
+  it("bounds concurrent multi-process consumption at the cap", async () => {
+    const raceQuota = join(stateDir, "race-quota.json");
+    const worker = join(stateDir, "race-worker.ts");
+    writeFileSync(
+      worker,
+      `import { consumeQuota } from ${JSON.stringify(join(import.meta.dirname, "quota.ts"))};\n` +
+        `let allowed = 0;\n` +
+        `for (let i = 0; i < 8; i++) { if (consumeQuota("race", { per_day: 5, per_month: 100 }).allowed) allowed++; }\n` +
+        `process.stdout.write(String(allowed));\n`,
+    );
+    const tsx = join(import.meta.dirname, "..", "node_modules", ".bin", "tsx");
+    const run = () =>
+      new Promise<number>((resolve, reject) => {
+        const child = spawn(tsx, [worker], {
+          env: { ...process.env, INFOBROKER_QUOTA_STATE: raceQuota },
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        let out = "";
+        let err = "";
+        child.stdout.on("data", (d) => (out += d));
+        child.stderr.on("data", (d) => (err += d));
+        child.on("close", (code) => {
+          if (code !== 0) reject(new Error(err));
+          else resolve(Number(out.trim()));
+        });
+      });
+    const counts = await Promise.all([run(), run(), run(), run()]);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(5);
+    const persisted = JSON.parse(readFileSync(raceQuota, "utf-8")) as {
+      providers: { race: { daily: { count: number } } };
+    };
+    expect(persisted.providers.race.daily.count).toBe(5);
   });
 });

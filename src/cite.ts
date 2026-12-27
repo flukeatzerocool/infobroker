@@ -11,7 +11,7 @@ import { getConfig, getDispatchChain } from "./config.js";
 import { citationFor } from "./bibtex.js";
 import { resolveProvider } from "./providers/index.js";
 import { retryWithBackoff } from "./retry.js";
-import { checkQuota, increment } from "./quota.js";
+import { checkQuota, consumeQuota } from "./quota.js";
 import { inCooldown } from "./cooldown.js";
 import { throttle } from "./rate-limiter.js";
 import { providerOperational } from "./corroborate.js";
@@ -252,13 +252,18 @@ export async function searchCitations(
       const attemptStarted = Date.now();
       try {
         const providerConfig = config.providers[slug];
+        const quota = consumeQuota(slug, providerConfig?.rate_limit);
+        if (!quota.allowed) {
+          statuses[index] = { slug, status: "skipped", references: 0, reason: "quota_exhausted" };
+          entries[index] = skipEntry(slug, "quota_exhausted");
+          continue;
+        }
         // REQ-030: each attempt is throttled, retries included.
         const attemptSearch = async () => {
           await throttle(slug);
           return timedSearch(searcher, query, { max_results: limit }, providerConfig?.timeout)();
         };
         const results = await retryWithBackoff(attemptSearch, providerConfig);
-        increment(slug, providerConfig?.rate_limit);
         const elapsed = Date.now() - attemptStarted;
         recordProviderSuccess(slug, Date.now(), elapsed);
         markCircuitSuccess(slug);

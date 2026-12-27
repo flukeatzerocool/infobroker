@@ -1,7 +1,7 @@
 // @implements REQ-004 REQ-021 REQ-021a REQ-021b REQ-021c REQ-021d REQ-021e REQ-021f REQ-021g REQ-021h REQ-021j REQ-021k
 import { getConfig, getDispatchChain } from "./config.js";
 import { throttle } from "./rate-limiter.js";
-import { increment, checkQuota } from "./quota.js";
+import { consumeQuota } from "./quota.js";
 import { resolveProvider } from "./providers/index.js";
 import { retryWithBackoff, BotChallengeError } from "./retry.js";
 import { inCooldown, markCircuitSuccess } from "./cooldown.js";
@@ -882,7 +882,8 @@ async function runFetchAttempts(
       return null;
     }
     // REQ-033: the fetch path honours the same per-provider quota as search.
-    if (checkQuota(slug, config.providers[slug]?.rate_limit).exhausted) {
+    const quota = consumeQuota(slug, config.providers[slug]?.rate_limit);
+    if (!quota.allowed) {
       sessionStats.recordAttempt(slug, "quota");
       recordAttempt(slug, "quota");
       recordProviderError(slug, "quota exhausted");
@@ -948,7 +949,6 @@ async function runFetchAttempts(
       const content = cleanHtml && slug === "native_fetch" ? htmlToText(raw) : raw;
 
       const elapsed = Date.now() - start;
-      increment(slug, config.providers[slug]?.rate_limit);
       latency.track(slug, elapsed);
       recordProviderSuccess(slug);
       markCircuitSuccess(slug);
