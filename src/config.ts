@@ -159,12 +159,14 @@ function mergeLayer<T>(base: T, overlay: unknown, options: MergeOptions = {}): T
       // Arrays are replaced wholesale (per REQ-010/DECISIONS.md). Warn when a
       // user overlay replaces a non-empty shipped array so the takeover is not
       // silent — an update to the shipped array will not reach this key.
-      if (out[key].length > 0 && !sameArray(out[key], value)) {
-        console.warn(
-          `[infobroker] config overlay replaces shipped array "${fullPath}" wholesale (shipped ${out[key].length} → user ${value.length}). Updates to the shipped default for this key will not apply.`
-        );
+      if (!sameArray(out[key], value)) {
+        if (out[key].length > 0) {
+          console.warn(
+            `[infobroker] config overlay replaces shipped array "${fullPath}" wholesale (shipped ${out[key].length} → user ${value.length}). Updates to the shipped default for this key will not apply.`
+          );
+        }
+        options.onArrayReplace?.(fullPath);
       }
-      options.onArrayReplace?.(fullPath);
       out[key] = value;
     } else {
       out[key] = value;

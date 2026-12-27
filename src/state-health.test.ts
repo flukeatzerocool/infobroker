@@ -406,7 +406,7 @@ describe("array replacement notice and effective override counts (REQ-142a)", ()
     writeFileSync(join(dir, "config.json"), JSON.stringify(base));
     writeFileSync(
       join(dir, "config.local.json"),
-      JSON.stringify({ dispatch: { general_web: ["duckduckgo"] }, output: { max_chars: 40000 } })
+      JSON.stringify({ dispatch: { general_web: [] }, output: { max_chars: 40000 } })
     );
     process.env["INFOBROKER_CONFIG"] = join(dir, "config.json");
     process.env["INFOBROKER_CONFIG_LOCAL"] = join(dir, "config.local.json");
@@ -541,5 +541,76 @@ describe("backup inventory in state health (REQ-148)", () => {
     expect(state.backups.config.total_bytes).toBeGreaterThan(0);
     expect(state.backups.kb.count).toBe(1);
     expect(readdirSync(dir).some((name) => name.includes(".bak-"))).toBe(true);
+  });
+});
+
+describe("array override notice accuracy (CR-16)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "ib-array-override-"));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    delete process.env["INFOBROKER_CONFIG"];
+    delete process.env["INFOBROKER_CONFIG_LOCAL"];
+    vi.resetModules();
+  });
+
+  const arrayBase = (): Config => ({
+    ...structuredClone(BASE),
+    providers: {
+      ...structuredClone(BASE.providers),
+      wikipedia: {
+        tier: "free_http",
+        capabilities: ["web_search", "encyclopedia"],
+        rate_limit: {},
+        enabled: true,
+        priority: 20,
+      },
+    },
+    dispatch: { general_web: ["duckduckgo", "wikipedia"] },
+    reserve: ["wikipedia"],
+    corroboration: {
+      ...structuredClone(BASE.corroboration),
+      modality_markers: { reported: ["said"], speculative: ["may"] },
+    },
+  });
+
+  async function noticesFor(layer: unknown): Promise<Array<{ code: string; severity: string }>> {
+    writeFileSync(join(dir, "config.json"), JSON.stringify(arrayBase()));
+    writeFileSync(join(dir, "config.local.json"), JSON.stringify(layer));
+    process.env["INFOBROKER_CONFIG"] = join(dir, "config.json");
+    process.env["INFOBROKER_CONFIG_LOCAL"] = join(dir, "config.local.json");
+    vi.resetModules();
+    const config = await import("./config.js");
+    config.loadConfig();
+    const health = await import("./state-health.js");
+    return health.collectNotices().map((n) => ({ code: n.code, severity: n.severity }));
+  }
+
+  it("marks a replaced dispatch chain or reserve array action_required", async () => {
+    for (const layer of [
+      { dispatch: { general_web: ["wikipedia", "duckduckgo"] } },
+      { reserve: [] },
+    ]) {
+      const notice = (await noticesFor(layer)).find((n) => n.code === "config_override_array");
+      expect(notice?.severity, JSON.stringify(layer)).toBe("action_required");
+    }
+  });
+
+  it("keeps a benign array replacement informational", async () => {
+    const notice = (await noticesFor({
+      corroboration: { modality_markers: { reported: ["stated"], speculative: ["may"] } },
+    })).find((n) => n.code === "config_override_array");
+    expect(notice?.severity).toBe("info");
+  });
+
+  it("emits no array notice when the user layer repeats the shipped array", async () => {
+    const notices = await noticesFor({
+      dispatch: { general_web: ["duckduckgo", "wikipedia"] },
+      reserve: ["wikipedia"],
+      corroboration: { modality_markers: { reported: ["said"], speculative: ["may"] } },
+    });
+    expect(notices.map((n) => n.code)).not.toContain("config_override_array");
   });
 });
