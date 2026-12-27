@@ -24,3 +24,6 @@ results suffice, use them; otherwise external providers are the fallback.
 Registered tool names use the infobroker_ prefix. If your client displays a server-qualified variant, use the name shown in its tool list.
 
 Archive finished reports with `infobroker_manage_kb (action: ingest, source_type: report)`; cite source URLs with every claim.
+
+
+For an article, feature, essay, newsletter, or editorial explainer, load the `infobroker` skill and route to the Article / Editorial shape: draft with `editorial-writing`, validate with `scripts/validate-article.ts`, run the independent `editorial-review` skill, fact/quote audit, then archive the article manifest receipt.

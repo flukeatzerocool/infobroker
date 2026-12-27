@@ -158,3 +158,8 @@ wholesale; `dispatch_append` adds slugs to the end of one.
   `max_iterations`; keep `hedge_enabled` on.
 - More recall: raise `first_pass_max_providers`, `first_pass_max_results`,
   `max_http_calls`; lower `confidence_threshold`.
+
+
+## Article workflow
+
+Article targets, tolerance (default 15%), and brief-claim blocking live in the article manifest, not server config; tune `fetch.passage_size` and `output.max_chars` for long-form research reads.

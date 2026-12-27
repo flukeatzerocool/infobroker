@@ -127,3 +127,8 @@ Record the total and the checked inputs in the report's methodology.
 | KB is locked (encryption) | `manage_kb (action: encryption, operation: status)` → `manage_kb (action: encryption, operation: verify)` candidate key → `manage_kb (action: encryption, operation: rekey)`; see `journeys.md` |
 | No sources found for a finding | Report it as a gap; broaden query angles (see `workflows.md` Monitoring/Delta for baseline reuse) |
 | Sources disagree | Report both sides with reliability grades; do not pick the loudest (see `corroboration.md`) |
+
+
+## Article / Editorial
+
+Route a publication-ready article, feature, essay, newsletter, or editorial explainer to **Article / Editorial** (`references/article-template.md`), not the report skeleton. Use `editorial-writing` for the draft and `editorial-review` for independent review, then validate with `scripts/validate-article.ts`.

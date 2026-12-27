@@ -88,7 +88,7 @@ for (let match = reqPattern.exec(specText); match !== null; match = reqPattern.e
 
 // Client- and distribution-artifact REQs verified by file presence (skills,
 // docs, server.json, build wiring), not by src/ source citations.
-const artifactReqs = new Set(["REQ-050", "REQ-051", "REQ-052", "REQ-053", "REQ-054", "REQ-088", "REQ-091", "REQ-101", "REQ-114", "REQ-115", "REQ-116", "REQ-117", "REQ-118", "REQ-119", "REQ-120"]);
+const artifactReqs = new Set(["REQ-050", "REQ-051", "REQ-052", "REQ-053", "REQ-054", "REQ-088", "REQ-091", "REQ-101", "REQ-114", "REQ-115", "REQ-116", "REQ-117", "REQ-118", "REQ-119", "REQ-120", "REQ-149"]);
 
 // Meta-REQs that describe the spec process itself
 const metaReqs = new Set(["REQ-055", "REQ-077", "REQ-078", "REQ-080", "REQ-096"]);
@@ -823,6 +823,7 @@ function checkArtifactContent(): void {
         const title = section.split("\n", 1)[0]!.trim();
         const pipeline = section.match(/\*\*Pipeline:\*\*([\s\S]*?)(?:\n\n|\n\*\*)/);
         if (!pipeline) continue; // Gated Analysis routes out; shared primitives have no pipeline
+        if (title.startsWith("Article / Editorial")) continue; // REQ-149 article order checked separately
         for (const phase of REPORT_TAIL) {
           if (!pipeline[1]!.includes(phase)) {
             error(`skills/infobroker/references/workflows.md: ${title} pipeline is missing ${phase} (REQ-120)`);
@@ -930,6 +931,78 @@ function checkArtifactContent(): void {
     if (!/references\/workflows\.md/.test(content)) {
       error("skills/infobroker/SKILL.md: missing references/workflows.md reference (REQ-052)");
     }
+  }
+
+  // REQ-149: article/editorial workflow skills and templates.
+  const writingSkill = join(ROOT, "skills", "editorial-writing", "SKILL.md");
+  const reviewSkill = join(ROOT, "skills", "editorial-review", "SKILL.md");
+  const articleTemplate = join(ROOT, "skills", "infobroker", "references", "article-template.md");
+  if (!existsSync(writingSkill)) {
+    error("skills/editorial-writing/SKILL.md: missing (REQ-149)");
+  } else {
+    const content = readFileSync(writingSkill, "utf-8");
+    if (!/End your reply with[\s\S]{0,160}editorial-writing complete\./.test(content)) {
+      error("skills/editorial-writing/SKILL.md: completion token is not stated as an imperative emit instruction (REQ-149)");
+    }
+    for (const token of ["claims ledger", "reader context", "anti-slop", "article-manifest"]) {
+      if (!content.toLowerCase().includes(token.toLowerCase())) {
+        error(`skills/editorial-writing/SKILL.md: missing '${token}' obligation (REQ-149)`);
+      }
+    }
+  }
+  if (!existsSync(reviewSkill)) {
+    error("skills/editorial-review/SKILL.md: missing (REQ-149)");
+  } else {
+    const content = readFileSync(reviewSkill, "utf-8");
+    if (!/End your reply with[\s\S]{0,160}editorial-review complete\./.test(content)) {
+      error("skills/editorial-review/SKILL.md: completion token is not stated as an imperative emit instruction (REQ-149)");
+    }
+    for (const token of ["casual reader", "fact and quote audit", "anti-slop", "internal contradictions", "rerun"]) {
+      if (!content.toLowerCase().includes(token.toLowerCase())) {
+        error(`skills/editorial-review/SKILL.md: missing '${token}' obligation (REQ-149)`);
+      }
+    }
+  }
+  if (!existsSync(articleTemplate)) {
+    error("skills/infobroker/references/article-template.md: missing (REQ-149)");
+  } else {
+    const template = readFileSync(articleTemplate, "utf-8");
+    if (!/```article-manifest/.test(template)) {
+      error("skills/infobroker/references/article-template.md: missing article-manifest block (REQ-149)");
+    }
+    for (const field of ["title", "dek", "audience", "voice", "target_length", "tolerance", "language", "as_of", "brief_claims", "quotes", "sources"]) {
+      if (!template.includes(`"${field}"`)) {
+        error(`skills/infobroker/references/article-template.md: missing manifest field '${field}' (REQ-149)`);
+      }
+    }
+  }
+  if (existsSync(skillPath)) {
+    const content = readFileSync(skillPath, "utf-8");
+    if (!content.includes("Article / Editorial")) {
+      error("skills/infobroker/SKILL.md: missing Article / Editorial routing marker (REQ-149)");
+    }
+    if (!content.includes("skills/editorial-writing/SKILL.md") || !content.includes("skills/editorial-review/SKILL.md")) {
+      error("skills/infobroker/SKILL.md: missing editorial skill references (REQ-149)");
+    }
+    const articleOrder = ["BRIEF", "RESEARCH", "DRAFT", "LINT", "INDEPENDENT EDITORIAL REVIEW", "FACT/QUOTE AUDIT", "RENDER CHECK", "ARCHIVE"];
+    let cursor = content.indexOf("## Pipeline: Article / Editorial");
+    if (cursor === -1) {
+      error("skills/infobroker/SKILL.md: missing Article / Editorial pipeline (REQ-149)");
+    } else {
+      let pos = cursor;
+      for (const phase of articleOrder) {
+        const at = content.indexOf(phase, pos);
+        if (at === -1) {
+          error(`skills/infobroker/SKILL.md: Article pipeline missing or out of order at ${phase} (REQ-149)`);
+          break;
+        }
+        pos = at + phase.length;
+      }
+    }
+  }
+  for (const fixture of ["editorial-writing.json", "editorial-review.json"]) {
+    const fixturePath = join(ROOT, "test-fixtures", "skills", fixture);
+    if (!existsSync(fixturePath)) error(`test-fixtures/skills/${fixture}: missing (REQ-149)`);
   }
 
   // REQ-053: required reference files present; pipeline-map carries a Mermaid diagram.

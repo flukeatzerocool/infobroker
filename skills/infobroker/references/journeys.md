@@ -79,3 +79,8 @@ when no shape is named (`decision-tree.md` §1.0).
 The `manage_kb (action: encryption)` action remains reachable while the
 store is locked; a lost key is unrecoverable by design (back up the key on
 enable).
+
+
+## Article journey
+
+An article request routes to Article / Editorial: Brief → Research → Draft → Lint (`validate-article`) → Independent Editorial Review → Fact/Quote Audit → Render Check → Archive. The review reruns after substantive edits and the completion token is `editorial complete.`.

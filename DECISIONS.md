@@ -4166,3 +4166,13 @@ Social/UGC content-farm domains carry low overrides and trusted outlets high
 ones, verification defaults tighten to three iterations and fifteen HTTP calls
 with `preservation.archive` off (snapshots stay enabled), and compact output
 caps source snippets while dropping optional snapshot/provenance arrays.
+
+### D-155: Separate Article Workflow and Editorial Skills (2026-12-27)
+
+Articles have a different structure, citation, and voice contract than the
+report skeleton, so the Article / Editorial shape is separate: Brief →
+Research → Draft → Lint → Independent Editorial Review → Fact/Quote Audit →
+Render Check → Archive. `editorial-writing` owns voice calibration, the
+claims ledger, reader-context rules, and anti-slop drafting;
+`editorial-review` runs a fresh three-pass review and must rerun after
+substantive edits. Both state completion tokens imperatively (REQ-149).

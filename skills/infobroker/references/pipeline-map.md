@@ -107,3 +107,9 @@ infobroker skill provides the pipeline orchestration and workflow routing.
 `search-preferences.md` maps user intent to Infobroker tools.
 It is loaded as an OpenCode instruction file and must appear
 before any conflicting instruction files in the config.
+
+
+```mermaid
+flowchart LR
+  A_ARTICLE["Article: Brief → Research → Draft → Lint → Independent Editorial Review → Fact/Quote Audit → Render Check"] --> TAIL
+```

@@ -280,3 +280,8 @@ descriptive; it is not an access-control mechanism. Record a DOI, ISBN, or
 archival permalink in the `DOI` column when the source provides one.
 
 Always end the reply with the shape's completion token from `workflows.md`.
+
+
+## Articles are a separate shape
+
+Articles do not use this report skeleton. Use `references/article-template.md` and `scripts/validate-article.ts` for the Article / Editorial shape.

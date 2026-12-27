@@ -462,10 +462,7 @@ Infobroker produces finished work. Want to see the engine?
 > "Show server health."
 > "Hot-reload my config without restarting."
 
-Your search server should not be a black box. Quota counters persist on disk under a cross-process lock and reserve attempts before dispatch. Cooldowns and failure streaks share SQLite state with a memory fallback. Rate limits are per-provider with shared per-minute and concurrency caps. A 429 advances; cooldown honors bounded `Retry-After`. Configuration is hot-reloadable
-via `reload_config` — change providers, adjust chains, or tweak
-thresholds without dropping connections, or pass a `patch` to merge a
-change into your user layer with a backup.
+Your search server should not be a black box. Quota counters persist on disk under a cross-process lock and reserve attempts before dispatch. Cooldowns and failure streaks share SQLite state with a memory fallback. Rate limits are per-provider with shared per-minute and concurrency caps. A 429 advances; cooldown honors bounded `Retry-After`. Configuration is hot-reloadable via `reload_config` — change providers, chains, or thresholds without dropping connections, or pass a `patch` to merge into your user layer with a backup.
 
 Keep your user configuration layer small. Prefer `dispatch_append` over replacing shipped arrays or dispatch chains, because an override can mask a changed default. After an update, review state-health notices and masked overrides, and edit the layer with the generated `config.schema.json` in your editor. Preview migrations or patches with `reload_config` using `migrate` and `dry_run` before applying them; an applied update takes one backup first. Deprecated and removed keys report in state health until you migrate.
 
@@ -475,8 +472,8 @@ health, request stats, and local state health — configuration drift,
 pending migrations, backend capabilities, storage format and lock state, and
 update status. Its `pool` action
 reports each provider's circuit state, cooldown remaining, recent success rate,
-p95 latency, and masked key rows; `probe` runs a live, quota-consuming check;
-and `reset` clears a circuit; rate-limit, authentication, CAPTCHA, server, and parse classes bench on separate ladders, and concurrent failures while open coalesce into one. Health probes parse results rather than trusting HTTP 200, and cooling providers report cooldown instead of probing. When something
+p95 latency, masked key rows; `probe` runs a live, quota-consuming check;
+and `reset` clears a circuit; rate-limit, authentication, CAPTCHA, server, and parse classes bench on separate ladders, and concurrent failures while open coalesce into one. Health probes parse results, and cooling providers report cooldown instead of probing. When something
 needs your attention — configuration drift, a pending migration, a locked
 knowledge-base store, or a provider cooling down — successful tool responses carry a bounded `notices`
 array with the condition and, where one exists, the fix, so a stale user
@@ -489,7 +486,7 @@ doing and how much capacity remains.
 ## Skills
 
 The MCP server is one half of the product. The bundled skills are the
-other. Six client skills ship in the repository and turn raw research into
+other. Eight client skills ship in the repository and turn raw research into
 finished work.
 
 The orchestrator skill (`infobroker`) opens with a classify gate that
@@ -502,9 +499,10 @@ completion token. Every report carries a
 machine-readable manifest and a graded Source Register; a validation gate
 checks its sections, citations, and manifest values before delivery, and a
 shared reference fixes one confidence, likelihood, and source-grade scale.
-Four writing sub-skills execute the writing phases: `summarization`
-condenses findings before writing, `technical-writing` drafts reports,
-`proofreading` polishes language, and `translation` localizes.
+Six writing sub-skills execute the writing phases: `summarization`
+condenses findings, `technical-writing` drafts reports, `proofreading`
+polishes language, `translation` localizes, and `editorial-writing` /
+`editorial-review` draft and independently review articles.
 
 The writing pipeline requires a client that loads bundled skills; without
 skill loading, Infobroker provides tool-level research, not a finished report.

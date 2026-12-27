@@ -109,3 +109,8 @@ This skill is the polish step of the Infobroker Research & Write pipeline.
 It polishes output from `technical-writing`.
 All factual content was verified upstream by the workflow's verify phase —
 this phase handles only language quality.
+
+
+## Scope and editorial review
+
+Proofreading is copyediting: grammar, spelling, punctuation, style, clarity, and tone on any text. It is not the independent editorial review for articles; route articles through the `editorial-review` skill for the three-pass reader, fact/quote, and anti-slop audit before final proofreading.

@@ -53,7 +53,8 @@ parameter.
 
 | Intent marker | Workflow shape |
 |---------------|----------------|
-| "research/write a report/article", general | Research & Write |
+| "research/write a report", general | Research & Write |
+| "article/feature/essay/newsletter/editorial" | Article / Editorial |
 | "fact-check / verify / is it true" | Fact-Check |
 | "deep dive / comprehensive / thesis" | Deep-Dive |
 | "compare / evaluate / which is best / X vs Y" | Competitive Evaluation |
@@ -93,8 +94,9 @@ the route, never the pipeline you happened to run:
 - `Monitoring / Delta` → `monitor complete. <N> new | <M> changed | <K> removed since <date>`
 - `Adversarial / Red-Team` → `red-team complete. <N> assumptions | <M> weaknesses | <K> unbroken`
 - `Vetting / Due-Diligence` → `vetting complete. <N> items | <V> verified | <R> red flags`
+- `Article / Editorial` → `editorial complete. <N> words | <V> verified claims | <Q> quotes`
 
-A non-default shape that defines a block in `references/report-template.md`
+A non-default shape that defines a block in `references/report-template.md` or `references/article-template.md`
 writes that block — open it before drafting. Gated Analysis defines none there
 and follows `analysis-loop`'s report contract.
 
@@ -296,3 +298,39 @@ refinement rounds. This skill runs the lighter research-and-write path;
 - Fall back to built-in `websearch`/`webfetch` only when Infobroker tools error
 - Check `inspect_providers (action: health)` if searches return empty or slow — a provider may be exhausted
 - When a tool errors or the server will not start, follow the symptom → cause → fix entries in `references/troubleshooting.md`
+
+
+## Pipeline: Article / Editorial
+
+Use for articles, features, essays, newsletters, and editorial explainers.
+Load `skills/editorial-writing/SKILL.md` for drafting and
+`skills/editorial-review/SKILL.md` for the mandatory independent review.
+
+**Caller hygiene:** Inspect `meta.kb_recall`, `meta.collection`,
+`meta.attempts`, `notices`, and `error.code/message/remediation`; print them
+from code-mode scripts.
+
+```
+BRIEF        capture manifest fields and house-style voice in
+             `references/article-template.md`
+RESEARCH     Infobroker `search_web` KB-first (automatic), `fetch_page`, and
+             `verify_claims` for contested claims; `manage_kb (action: search)`
+             only for stored-content-only answers
+DRAFT        `editorial-writing` skill: claims ledger and reader-context rules
+LINT         `scripts/validate-article.ts --article <file>` with the fenced
+             `article-manifest` block; fix every error before review
+INDEPENDENT EDITORIAL REVIEW  `editorial-review` skill, fresh reader with no
+             source access, then fact/quote audit and style audit
+FACT/QUOTE AUDIT  verify every quoted span against its source; run
+             `verify_claims (claims: [...])` for contested claims
+RENDER CHECK check Markdown links, manifest fields, word budget, and quotes
+ARCHIVE      `manage_kb (action: ingest, source_type: "report")` with the
+             article manifest receipt and sources; check `meta.report_id`;
+             run `verify_report` before reuse; when storage is unavailable
+             append `archive unavailable: <reason>`
+```
+
+The canonical Article order is Brief → Research → Draft → Lint → Independent
+Editorial Review → Fact/Quote Audit → Render Check → Archive. End your reply
+with the Article / Editorial shape's completion token from the Phase 0 list,
+verbatim, as the final line — never this pipeline's own token.

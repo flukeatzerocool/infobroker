@@ -249,3 +249,17 @@ reliability and each claim's credibility separately.
 grades, and a red-flag register. Unverifiable items are stated, not assumed.
 
 **Token:** `vetting complete. <N> items | <V> verified | <R> red flags`.
+
+
+## Article / Editorial
+
+**Trigger:** a publication-ready article, feature, essay, newsletter, or
+editorial explainer, not a structured research report.
+
+**Pipeline:** BRIEF → RESEARCH → DRAFT → LINT → INDEPENDENT EDITORIAL REVIEW →
+FACT/QUOTE AUDIT → RENDER CHECK → ARCHIVE.
+
+**Technique:** claims-ledger review with source-span audit and independent
+editorial review; rerun review after substantive edits.
+
+**Token:** `editorial complete. <N> words | <V> verified claims | <Q> quotes`

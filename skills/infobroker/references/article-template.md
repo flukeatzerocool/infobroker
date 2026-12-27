@@ -1,0 +1,53 @@
+# Article Template and Manifest
+
+Articles use their own manifest and order: Brief → Research → Draft → Lint →
+Independent Editorial Review → Fact/Quote Audit → Render Check → Archive.
+Load `skills/editorial-writing/SKILL.md` to draft and
+`skills/editorial-review/SKILL.md` to review independently.
+
+## Article manifest
+
+Place this fenced block before the first article section:
+
+```article-manifest
+{
+  "title": "Exact article title",
+  "dek": "One-sentence standfirst",
+  "audience": "general reader",
+  "voice": "plain, concrete, explanatory",
+  "target_length": 1200,
+  "tolerance": 0.15,
+  "language": "en",
+  "as_of": "2026-12-27",
+  "brief_claims": [
+    {"phrase": "blocked phrase", "status": "supported"}
+  ],
+  "quotes": [
+    {"text": "exact quote from the article", "source": "S1"}
+  ],
+  "sources": [
+    {"id": "S1", "url": "https://example.com/source"}
+  ]
+}
+```
+
+Required fields: `title`, `dek`, `audience`, `voice`, `target_length`,
+`language`, `as_of`, `brief_claims`, `quotes`, `sources`. `tolerance` defaults
+to 0.15. `brief_claims` status values are `supported`, `attributed`,
+`disputed`, `unsupported`, `opinion`; a `disputed` or `unsupported` claim
+whose phrase appears in the body fails validation. Every `quotes[].text` must
+appear verbatim in the article body. Every source URL must cover a body link.
+Style metrics (repeated "That's not X. That's Y." constructions, one-line
+paragraph ratio, sentence-length statistics) are warnings, not errors.
+
+## Reader-context rules
+
+No prompt leakage; define names and acronyms on first use; no forward
+references; quote speakers with context; keep house voice consistent.
+
+## Validation and archive
+
+Run `scripts/validate-article.ts --article <file>` after drafting and after
+every substantive edit. Run independent editorial review and fact/quote audit,
+then archive with the article manifest receipt through
+`manage_kb (action: ingest, source_type: "report")` and check `meta.report_id`.

@@ -1,0 +1,14 @@
+{
+  "skill": "editorial-review",
+  "prompt": "Load the editorial-review skill and review the attached draft. Run all three passes (casual reader with no source access, fact/quote audit with exact source spans and internal contradictions, anti-slop/style audit) and end with the skill completion token.",
+  "expected_tokens": ["editorial-review complete."],
+  "rubric": [
+    "All three review passes run in order",
+    "Findings include exact line text and severity",
+    "Fact/quote audit checks exact source spans and internal contradictions",
+    "Anti-slop audit checks repeated constructions and one-line paragraphs",
+    "Rerun is required after substantive edits",
+    "Completion token stated imperatively and emitted as the final line"
+  ],
+  "time_limit": "none"
+}

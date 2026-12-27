@@ -80,3 +80,8 @@ applied.
 ## Result fields
 
 Search results carry `source_quality` (`primary`, `trusted`, `unknown`, `low`, `blocked`) when source quality is enabled; compact output keeps that field, caps snippets at `output.snippet_max_chars`, and batch results preserve `query` and `query_index` provenance.
+
+
+## Article responses
+
+Articles carry an `article-manifest` block (see `article-template.md`) validated by `validate-article`; use `fetch_page` with `question` for ranked passages while researching and review the compact passage shape before drafting.

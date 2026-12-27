@@ -57,3 +57,6 @@ of the documentation can stay lean.
   iteration limit, threshold, and per-source-type contribution.
 
 - **Source quality**: a result tier (`primary`, `trusted`, `unknown`, `low`, or `blocked`) derived from configured domain policies and retained in compact output.
+
+- **Article manifest**: the fenced `article-manifest` JSON block on an article declaring title, dek, audience, voice, target length/tolerance, language, as-of date, claims ledger entries, verbatim quotes, and sources.
+- **Editorial review**: the independent three-pass review (casual reader, fact/quote audit, anti-slop/style) run after drafting and rerun after substantive edits.

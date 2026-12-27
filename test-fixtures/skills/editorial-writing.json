@@ -1,0 +1,13 @@
+{
+  "skill": "editorial-writing",
+  "prompt": "Load the editorial-writing skill and draft a short article on why coastal cities are raising seawalls, using the article manifest contract. Include the fenced article-manifest block and end with the skill completion token.",
+  "expected_tokens": ["editorial-writing complete."],
+  "rubric": [
+    "Article manifest block present before the first section",
+    "Claims ledger classifies supported, attributed, disputed, unsupported, and opinion claims",
+    "Reader-context rules applied (defined names and acronyms, no prompt leakage)",
+    "Anti-slop pass removes repeated constructions",
+    "Completion token stated imperatively and emitted as the final line"
+  ],
+  "time_limit": "none"
+}
