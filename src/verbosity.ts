@@ -17,7 +17,18 @@ export function compactMode(config: VerbosityConfig): boolean {
 // responses pass through unchanged, preserving optional fields (published_date,
 // source_type, original_source) required by REQ-001 non-compact output.
 export function compactResults(results: SearchResult[]): SearchResult[] {
-  return results.map(({ title, url, snippet }) => ({ title, url, snippet }));
+  return results.map(({ title, url, snippet, source_quality }) => ({
+    title,
+    url,
+    snippet,
+    ...(source_quality !== undefined ? { source_quality } : {}),
+  }));
+}
+
+/** REQ-079: cap snippets consistently in normal and compact output. */
+export function capSnippet(snippet: string, maxChars: number): string {
+  if (!Number.isFinite(maxChars) || maxChars < 1 || snippet.length <= maxChars) return snippet;
+  return `${snippet.slice(0, Math.max(0, maxChars - 1))}…`;
 }
 
 /** Meta fields that another REQ makes required even under compact verbosity. */

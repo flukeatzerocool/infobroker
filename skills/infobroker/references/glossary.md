@@ -55,3 +55,5 @@ of the documentation can stay lean.
   (ephemeral / recent / stable / evergreen / report).
 - **Provenance record.** The `verify_claims` block naming server version,
   iteration limit, threshold, and per-source-type contribution.
+
+- **Source quality**: a result tier (`primary`, `trusted`, `unknown`, `low`, or `blocked`) derived from configured domain policies and retained in compact output.

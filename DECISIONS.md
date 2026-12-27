@@ -4131,3 +4131,15 @@ silently returning empty, while DuckDuckGo uses browser-like headers, detects
 challenge markers, and falls back to its Lite surface. SearXNG is placed first
 in the shipped general-web and news chains while remaining disabled by default;
 the shipped settings template enables Bing/Yahoo and documents the manual rollout.
+
+### D-152: Source-Quality Tiers, Query Provenance, and Measured Reranker (2026-12-27)
+
+Search ordering was semantic-only while the configured source-quality lists
+were empty and batch merges lost which query produced each result. The shipped
+quality weight rises to 0.35 with populated trusted and low-quality lists, each
+result carries a `source_quality` tier retained in compact output, snippets are
+bounded at 600 characters, and batch results keep `query`/`query_index` and
+sort by relevance to their own query plus quality. The lexical reranker was
+benchmarked on the fusion fixtures: nDCG@10 0.5516 → 0.9342 (+0.3825),
+precision@5 0.2889 → 0.3111 (+0.0222), p95 0.435 ms; with no nDCG regression
+`search.rerank.enabled` is now true.

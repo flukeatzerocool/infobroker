@@ -933,3 +933,17 @@ describe("batch no-results metadata (REQ-031)", () => {
     expect(merged.meta.no_results_reason).toBeUndefined();
   });
 });
+
+describe("batch query provenance and provenance-aware ordering (REQ-020i)", () => {
+  it("labels each result with its query/index and sorts by its own query relevance", () => {
+    const env = (title: string) =>
+      `[OK] ${JSON.stringify({ status: "ok", provider: "duckduckgo", results: [{ title, url: `https://example.com/${encodeURIComponent(title)}`, snippet: "s", source_quality: "unknown" }] })}`;
+    const merged = mergeItems([
+      { query: "quantum computing", envelope: env("Cooking recipes") },
+      { query: "gardening tips", envelope: env("Gardening tips for spring") },
+    ]) as unknown as { results: Array<{ title: string; query: string; query_index: number }> };
+    expect(merged.results[0]?.query).toBe("gardening tips");
+    expect(merged.results[0]?.query_index).toBe(1);
+    expect(merged.results[0]?.title).toBe("Gardening tips for spring");
+  });
+});

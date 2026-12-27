@@ -14,7 +14,7 @@ import { inCooldown, circuitState, markCircuitSuccess, panicPick } from "./coold
 import { recordProviderFailure } from "./provider-resilience.js";
 import { recordAttempt } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
-import { filterBlocked, isBlocked, qualityScore } from "./source-quality.js";
+import { qualityTier, filterBlocked, isBlocked, qualityScore } from "./source-quality.js";
 import { SsrRefusalError } from "./lib/url-guard.js";
 import { getKbStoreStatus, isKbConfigured, kbSearchAsync, autoIndex, resolveCollectionScope } from "./kb.js";
 import { partitionBySufficiency, sufficiencyThresholds } from "./kb-sufficiency.js";
@@ -416,7 +416,10 @@ export async function doWebSearch(
       meta.ignored_params = args.ignoredParamsOverride;
       meta.ignored_operators = [];
     }
-    return `[OK] ${json(ok(args.slug, args.results, meta))}`;
+    const annotated = args.results.map((result) =>
+      result.source_quality ? result : { ...result, source_quality: qualityTier(result.url, config.source_quality) },
+    );
+    return `[OK] ${json(ok(args.slug, annotated, meta))}`;
   };
 
   if (suggest) {

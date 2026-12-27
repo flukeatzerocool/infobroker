@@ -70,6 +70,12 @@ export interface SearchResult {
   attribution?: string;
   /** REQ-003: licence or terms label for the result's data. */
   license?: string;
+  /** REQ-020h: source-quality tier assigned after ordering. */
+  source_quality?: "primary" | "trusted" | "unknown" | "low" | "blocked";
+  /** REQ-020i: batch query that produced this result. */
+  query?: string;
+  /** REQ-020i: zero-based batch input index that produced this result. */
+  query_index?: number;
   /** REQ-003: URL of the licence or terms. */
   license_url?: string;
 }
@@ -227,6 +233,8 @@ export interface Config {
     max_chars: number;
     /** REQ-004: bound on any single tool response, in characters. */
     response_max_chars?: number;
+    /** REQ-079: maximum snippet characters applied to search/result snippets. */
+    snippet_max_chars?: number;
     /** REQ-137: wall-clock ceiling for a fan-out tool call, in milliseconds. */
     request_budget_ms?: number;
     latency_window_size: number;

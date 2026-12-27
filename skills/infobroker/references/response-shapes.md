@@ -76,3 +76,7 @@ a later request cannot be served the failure as the resource (REQ-021g).
 `meta.ignored_params`, beside the provider-level entries for parameters the
 serving provider does not support (REQ-020d). A key appearing there was not
 applied.
+
+## Result fields
+
+Search results carry `source_quality` (`primary`, `trusted`, `unknown`, `low`, `blocked`) when source quality is enabled; compact output keeps that field, caps snippets at `output.snippet_max_chars`, and batch results preserve `query` and `query_index` provenance.

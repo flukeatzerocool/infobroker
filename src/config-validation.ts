@@ -497,6 +497,15 @@ export function validateOutput(config: Config, errors: string[]): void {
   ) {
     errors.push("output.response_max_chars must be a positive integer");
   }
+  if (
+    config.output.snippet_max_chars !== undefined &&
+    (!isFiniteNumber(config.output.snippet_max_chars) ||
+      !Number.isInteger(config.output.snippet_max_chars) ||
+      config.output.snippet_max_chars < 1 ||
+      config.output.snippet_max_chars > 100000)
+  ) {
+    errors.push("output.snippet_max_chars must be an integer between 1 and 100000");
+  }
   if (!isFiniteNumber(config.output.latency_window_size) || !Number.isInteger(config.output.latency_window_size) || config.output.latency_window_size < 1) {
     errors.push("output.latency_window_size must be a positive integer");
   }

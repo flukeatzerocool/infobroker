@@ -26,6 +26,13 @@ describe("compactResults (REQ-079)", () => {
     expect(compactResults(full)).toEqual([{ title: "t", url: "u", snippet: "s" }]);
   });
 
+  it("retains source_quality when present", () => {
+    const out = compactResults([
+      { title: "t", url: "u", snippet: "s", source_quality: "trusted", published_date: "2026-01-01" },
+    ]);
+    expect(out).toEqual([{ title: "t", url: "u", snippet: "s", source_quality: "trusted" }]);
+  });
+
   it("keeps every required field of the REQ-001 result shape", () => {
     const [result] = compactResults([{ title: "t", url: "u", snippet: "s" }]);
     expect(Object.keys(result).sort()).toEqual(["snippet", "title", "url"]);

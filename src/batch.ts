@@ -2,6 +2,7 @@
 import { canonicalAttemptSequence } from "./diagnostic-contract.js";
 import { matchQuality, type MatchQuality } from "./rerank.js";
 import { canonicalUrl } from "./source-family.js";
+import { lexicalRelevance } from "./dedup.js";
 import type { ResearchGroup } from "./research.js";
 import type { SearchRelevance } from "./search-relevance.js";
 import type { AttemptEntry, NoResultsReason, SearchResult } from "./types.js";
@@ -250,10 +251,10 @@ function dedupeByUrl(results: Array<{ url?: string; [k: string]: unknown }>): Ar
 // input order and URL-deduplicated; per-input provenance is recorded in meta.
 export function mergeItems(items: BatchItem[]): Envelope {
   const perQuery: PerInputMeta[] = [];
-  const okItems: Array<{ query: string; env: EnvelopeOk }> = [];
+  const okItems: Array<{ query: string; index: number; env: EnvelopeOk }> = [];
   let firstError: EnvelopeError | undefined;
 
-  for (const item of items) {
+  for (const [itemIndex, item] of items.entries()) {
     let env: Envelope;
     try {
       env = parseEnvelope(item.envelope);
@@ -261,7 +262,7 @@ export function mergeItems(items: BatchItem[]): Envelope {
       env = { status: "error", provider: "system", error: { code: "internal_error", message: "batch item failed to parse", remediation: "retry the query individually to isolate the failing provider" } };
     }
     if (env.status === "ok") {
-      okItems.push({ query: item.query, env });
+      okItems.push({ query: item.query, index: itemIndex, env });
       // REQ-020i: a research element has no top-level `results`; its grouped
       // payload is carried in per-input metadata and must not crash the merge.
       const envResults = env.results ?? [];
@@ -361,10 +362,12 @@ export function mergeItems(items: BatchItem[]): Envelope {
   // REQ-021: every merged result names the renderer that served it, and keeps
   // the item's own question-mode extraction fields. An existing per-result
   // provider (search_web) is preserved.
-  const results = dedupeByUrl(
+  const mergedRows = dedupeByUrl(
     okItems.flatMap((o) =>
       (o.env.results ?? []).map((r) => ({
         ...r,
+        query: o.query,
+        query_index: o.index,
         provider: r.provider ?? o.env.provider,
         ...(o.env.snippets ? { snippets: o.env.snippets } : {}),
         ...(typeof o.env.top_score === "number" ? { top_score: o.env.top_score } : {}),
@@ -373,6 +376,22 @@ export function mergeItems(items: BatchItem[]): Envelope {
       }))
     )
   );
+  const tierValue = (tier: unknown): number => {
+    if (tier === "primary") return 1;
+    if (tier === "trusted") return 0.6;
+    if (tier === "low" || tier === "blocked") return -1;
+    return 0;
+  };
+  const scored = mergedRows.map((row, order) => {
+    const title = typeof row.title === "string" ? row.title : "";
+    const snippet = typeof row.snippet === "string" ? row.snippet : "";
+    const query = typeof row.query === "string" ? row.query : "";
+    const relevance = lexicalRelevance(query, `${title} ${snippet}`);
+    return { row, order, score: relevance + 0.35 * tierValue(row.source_quality) };
+  });
+  const results = scored
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .map((entry) => entry.row);
   // REQ-021b: a question is a batch-level input; lift it only when every item
   // agrees on it. Extraction mode and note stay per result because they differ
   // per page.

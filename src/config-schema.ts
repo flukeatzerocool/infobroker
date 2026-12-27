@@ -218,6 +218,7 @@ const CIRCUIT_SCHEMA = object({
 const OUTPUT_SCHEMA = object({
   max_chars: leaf("integer", undefined, { minimum: 1 }),
   response_max_chars: leaf("integer", undefined, { minimum: 1 }),
+  snippet_max_chars: leaf("integer", "Maximum snippet length in characters", { minimum: 1, maximum: 100000 }),
   request_budget_ms: leaf("number", undefined, { minimum: 1, maximum: MAX_TIMER_MS }),
   latency_window_size: leaf("integer", undefined, { minimum: 1 }),
   latency_window_strategy: enumOf(["count", "time", "both"]),

@@ -534,7 +534,7 @@
       }
     },
     "rerank": {
-      "enabled": false,
+      "enabled": true,
       "top_n": 10,
       "mode": "lexical"
     }
@@ -664,19 +664,52 @@
       "parse_after_failures": 2,
       "parse_bench_ms": 900000,
       "jitter_ratio": 0.2
-    }
+    },
+    "snippet_max_chars": 600
   },
   "source_quality": {
     "enabled": true,
-    "weight": 0.15,
+    "weight": 0.35,
     "primary_source_suffixes": [
       ".gov",
       ".mil",
       ".edu",
       ".int"
     ],
-    "trusted_domains": [],
-    "low_quality_domains": [],
+    "trusted_domains": [
+      "reuters.com",
+      "apnews.com",
+      "bbc.com",
+      "nytimes.com",
+      "theguardian.com",
+      "wsj.com",
+      "ft.com",
+      "washingtonpost.com",
+      "npr.org",
+      "nature.com",
+      "science.org",
+      "arxiv.org",
+      "wikipedia.org",
+      "who.int",
+      "un.org",
+      "europa.eu"
+    ],
+    "low_quality_domains": [
+      "reddit.com",
+      "quora.com",
+      "medium.com",
+      "facebook.com",
+      "instagram.com",
+      "tiktok.com",
+      "pinterest.com",
+      "buzzfeed.com",
+      "ranker.com",
+      "upworthy.com",
+      "answers.com",
+      "ehow.com",
+      "wikihow.com",
+      "pinterest.co.uk"
+    ],
     "blocklist": []
   },
   "content_policy": {

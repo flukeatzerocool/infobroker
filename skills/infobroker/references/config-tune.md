@@ -118,9 +118,9 @@ apply.
 | Key | Default | Effect |
 |-----|---------|--------|
 | `enabled` | true | Apply quality ordering and the blocklist. |
-| `weight` | 0.15 | Relevance weight of a quality score. `0` preserves pure semantic order. |
+| `weight` | 0.35 | Relevance weight of a quality score. `0` preserves pure semantic order. |
 | `primary_source_suffixes` | `.gov`, `.mil`, `.edu`, `.int` | Hosts ending in one of these score as primary sources. |
-| `trusted_domains` / `low_quality_domains` | empty | Raise or lower matching hosts (subdomains included). |
+| `trusted_domains` / `low_quality_domains` | populated defaults | Raise or lower matching hosts (subdomains included). |
 | `blocklist` | empty | Remove matching hosts; `*.domain` matches subdomains only. |
 
 ## Knowledge base (`kb`)

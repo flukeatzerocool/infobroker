@@ -8,6 +8,7 @@ import {
   matchesDomain,
   matchesPolicy,
   qualityScore,
+  qualityTier,
   type SourceQualityConfig,
 } from "./source-quality.js";
 
@@ -74,6 +75,14 @@ describe("source-quality ordering (REQ-020h)", () => {
     expect(qualityScore("https://www.nature.com/article", BASE)).toBe(0.6);
     expect(qualityScore("https://contentfarm.example/x", BASE)).toBe(-1);
     expect(qualityScore("https://news.example/x", BASE)).toBe(0);
+  });
+
+  it("classifies quality tiers for annotation", () => {
+    expect(qualityTier("https://agency.gov/report", BASE)).toBe("primary");
+    expect(qualityTier("https://www.nature.com/article", BASE)).toBe("trusted");
+    expect(qualityTier("https://contentfarm.example/x", BASE)).toBe("low");
+    expect(qualityTier("https://news.example/x", BASE)).toBe("unknown");
+    expect(qualityTier("https://blocked.example/x", BASE)).toBe("blocked");
   });
 
   it("returns zero when disabled or the URL is invalid", () => {

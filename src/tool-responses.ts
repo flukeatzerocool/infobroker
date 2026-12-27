@@ -1,7 +1,7 @@
 // @implements REQ-001 REQ-036 REQ-079
 import { getConfig } from "./config.js";
 import { createLatencyTracker } from "./latency.js";
-import { compactMode, compactResults, pickRequiredMeta } from "./verbosity.js";
+import { capSnippet, compactMode, compactResults, pickRequiredMeta } from "./verbosity.js";
 import { medianOfWindow } from "./tool-footprint.js";
 import type { SearchResult, ToolOkResponse } from "./types.js";
 
@@ -14,11 +14,19 @@ const responseBytes: number[] = [];
 const RESPONSE_WINDOW = 100;
 
 export function ok(provider: string, results: SearchResult[], meta: Record<string, unknown> = {}): ToolOkResponse {
-  const compact = compactMode(getConfig());
+  const config = getConfig();
+  const compact = compactMode(config);
+  const configuredSnippetMax = config.output.snippet_max_chars;
+  const snippetMax = typeof configuredSnippetMax === "number" ? configuredSnippetMax : 600;
+  const capped = results.map((result) =>
+    typeof result.snippet === "string"
+      ? { ...result, snippet: capSnippet(result.snippet, snippetMax) }
+      : result,
+  );
   const base: ToolOkResponse = {
     status: "ok",
     provider,
-    results: compact ? compactResults(results) : results,
+    results: compact ? compactResults(capped) : capped,
   };
   if (!compact) {
     base.meta = {

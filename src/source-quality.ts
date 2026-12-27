@@ -47,6 +47,19 @@ export function isBlocked(url: string | undefined, config?: SourceQualityConfig)
   return blocklist.some((pattern) => matchesDomain(host, pattern));
 }
 
+export type QualityTier = "primary" | "trusted" | "unknown" | "low" | "blocked";
+
+export function qualityTier(url: string | undefined, config?: SourceQualityConfig): QualityTier {
+  if (!config || config.enabled === false) return "unknown";
+  if (isBlocked(url, config)) return "blocked";
+  const host = hostOf(url);
+  if (!host) return "unknown";
+  if ((config.trusted_domains ?? []).some((pattern) => matchesDomain(host, pattern))) return "trusted";
+  if ((config.low_quality_domains ?? []).some((pattern) => matchesDomain(host, pattern))) return "low";
+  if ((config.primary_source_suffixes ?? []).some((suffix) => host.endsWith(suffix.toLowerCase()))) return "primary";
+  return "unknown";
+}
+
 /** +1 primary source, +0.6 trusted, -1 low quality, 0 otherwise. */
 export function qualityScore(url: string | undefined, config?: SourceQualityConfig): number {
   if (!config || config.enabled === false) return 0;

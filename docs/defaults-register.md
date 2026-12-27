@@ -39,7 +39,7 @@ the decision are recorded in `DECISIONS.md` (D-154).
 
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
-| `search.rerank.enabled` | `false` | Operator | Turn on to reorder the fused top results; the measured fusion-fixture delta is recorded in DECISIONS.md. |
+| `search.rerank.enabled` | `true` | Operator | Reorders fused top results; enabled after the 2026-12-27 benchmark measured nDCG@10 0.5516 → 0.9342 with precision 0.2889 → 0.3111. |
 | `search.rerank.top_n` | `10` | Operator | How many fused results the stage reorders; the tail keeps its fused order. |
 | `search.rerank.mode` | `lexical` | Operator | `lexical` measured the higher nDCG@10; `embedding` is the semantic alternative. |
 
@@ -116,6 +116,7 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
 | `output.max_chars` | `50000` | Reader | The response truncation cap; raise only with a client that can use it. |
+| `output.snippet_max_chars` | `600` | Operator | Maximum snippet length in normal and compact responses. |
 | `output.request_budget_ms` | `60000` | Operator | Wall-clock ceiling for search, fetch, and verification; lower it to bound spend. Provider timeouts default to 6–10 seconds for interactive search and 20 seconds for native fetch, with retries disabled on DuckDuckGo/GDELT/Semantic Scholar. |
 | `output.response_max_chars` | `50000` | Reader | The shared finalizer cap; keep aligned with `max_chars`. |
 | `output.latency_window_size` | `100` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
@@ -150,10 +151,10 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
 | `source_quality.enabled` | `true` | Researcher | Disable only when every source is already vetted. |
-| `source_quality.weight` | `0.15` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
+| `source_quality.weight` | `0.35` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `source_quality.primary_source_suffixes` | `[4 entries]` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
-| `source_quality.trusted_domains` | `[]` | Researcher | Add a domain to raise its authority; keep the list short. |
-| `source_quality.low_quality_domains` | `[]` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
+| `source_quality.trusted_domains` | `[16 major outlets and research domains]` | Researcher | Add a domain to raise its authority; keep the list short. |
+| `source_quality.low_quality_domains` | `[social, UGC, and content-farm domains]` | Operator | Advanced tuning; leave at the shipped value unless a run shows a need. |
 | `source_quality.blocklist` | `[]` | Researcher | Add a domain to refuse it from results. |
 
 ## Content policy
