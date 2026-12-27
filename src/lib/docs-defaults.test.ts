@@ -15,6 +15,7 @@ const config = JSON.parse(read("config.json")) as {
   dispatch: { news: string[] };
   source_quality: { weight: number };
   search: { rerank: { enabled: boolean } };
+  fetch: { default_max_chars: number };
 };
 
 const spec = read("infobroker.md");
@@ -76,5 +77,13 @@ describe("docs/defaults alignment", () => {
 
   test("preservation archive wording is conditional on required archive copies", () => {
     expect(register).toContain("set `true` only when archive copies are required");
+  });
+
+  test("fetch default cap prose matches config.fetch.default_max_chars", () => {
+    expect(config.fetch.default_max_chars).toBe(20000);
+    expect(reqBody("REQ-021")).not.toContain("(default 50000)");
+    expect(reqBody("REQ-021")).toContain("Omitted `max_length` SHALL use the configured fetch limit");
+    expect(readme).toContain("truncated to 20,000 characters by default");
+    expect(readme).not.toContain("truncated to 50,000 characters by default");
   });
 });

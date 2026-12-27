@@ -23,8 +23,11 @@ export interface ConfigLimitPair {
   configPath: string;
   tool: string;
   param: string;
-  /** Which schema field the config value must equal. */
-  field: "default" | "maximum";
+  /**
+   * Which schema field the config value must equal, or `omitted-default` when
+   * the schema intentionally advertises no default and config supplies it.
+   */
+  field: "default" | "maximum" | "omitted-default";
 }
 
 export interface SchemaParam {
@@ -67,12 +70,6 @@ export const DECLARED_DEFAULTS: DeclaredDefault[] = [
     declaration: /\(each default ([a-z]+)\)/g,
   },
   {
-    req: "REQ-021",
-    tool: "fetch_page",
-    params: ["max_length"],
-    declaration: /`max_length`\s*\(default (\d+)\)/g,
-  },
-  {
     req: "REQ-026",
     tool: "verify_claims",
     params: ["max_iterations"],
@@ -104,7 +101,7 @@ export const DECLARED_DEFAULTS: DeclaredDefault[] = [
  * it to an unrelated `max_*` key by name would pair the wrong limits.
  */
 export const CONFIG_LIMIT_PAIRS: ConfigLimitPair[] = [
-  { configPath: "output.max_chars", tool: "fetch_page", param: "max_length", field: "default" },
+  { configPath: "fetch.default_max_chars", tool: "fetch_page", param: "max_length", field: "omitted-default" },
   { configPath: "kb.max_results", tool: "manage_kb", param: "max_results", field: "maximum" },
   { configPath: "corroboration.max_iterations", tool: "verify_claims", param: "max_iterations", field: "default" },
   {
@@ -319,6 +316,18 @@ export function reconcile({ spec, schemaSource, config }: ReconcileInput): strin
   for (const pair of CONFIG_LIMIT_PAIRS) {
     const configured = dotted(config, pair.configPath);
     const schema = schemaParam(schemaSource, pair.tool, pair.param);
+    if (pair.field === "omitted-default") {
+      if (typeof configured !== "number") {
+        problems.push(
+          `REQ-080: config ${pair.configPath} (${String(configured)}) is not a number for ${pair.tool}.${pair.param}`,
+        );
+      } else if (schema?.default !== undefined) {
+        problems.push(
+          `REQ-080: ${pair.tool}.${pair.param} advertises a fixed default ${String(schema.default)} but config ${pair.configPath} supplies it`,
+        );
+      }
+      continue;
+    }
     const applied = pair.field === "default" ? schema?.default : schema?.maximum;
     if (typeof configured !== "number" || typeof applied !== "number") {
       problems.push(

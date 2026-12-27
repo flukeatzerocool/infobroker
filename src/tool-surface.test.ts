@@ -332,7 +332,7 @@ test("fetch_page advertises the REQ-021 parameter contract, defaults, and array 
 
   const props = (tool!.inputSchema?.properties ?? {}) as Record<
     string,
-    { default?: unknown; enum?: unknown[]; anyOf?: Array<Record<string, unknown>>; oneOf?: Array<Record<string, unknown>> }
+    { default?: unknown; description?: string; enum?: unknown[]; anyOf?: Array<Record<string, unknown>>; oneOf?: Array<Record<string, unknown>> }
   >;
 
   // REQ-021: `url` is required and accepts one value or an array of up to five.
@@ -353,8 +353,11 @@ test("fetch_page advertises the REQ-021 parameter contract, defaults, and array 
   ]);
 
   // REQ-021: parameters whose declared default is part of the contract.
+  // max_length carries no schema default: omission follows fetch.default_max_chars.
+  expect(props.max_length?.default, "max_length must not advertise a fixed default").toBeUndefined();
+  expect(props.max_length?.description ?? "").toContain("fetch.default_max_chars");
+  expect(props.max_length?.description ?? "").toContain("20000");
   const declaredDefaults: Record<string, unknown> = {
-    max_length: 50000,
     crawl: false,
     extract: false,
     raw: false,

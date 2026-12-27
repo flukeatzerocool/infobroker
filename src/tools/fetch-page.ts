@@ -11,7 +11,7 @@ import type { ToolContext } from "../tool-registration.js";
 const FETCH_PAGE_INPUT = z.object({
       url: z.union([z.string().describe("URL to fetch"), z.array(z.string()).max(5).describe("Multiple URLs to fetch in parallel (max 5)")]).describe("URL to fetch: a single URL, or up to five URLs fetched in parallel"),
       renderer: z.enum(["jina", "native_fetch", "wikipedia", "internet_archive", "arxiv", "stack_exchange"]).optional().describe("Renderer: omit to run the configured content-fetch chain (`jina` primary, then native HTTP), or pin one of jina, native_fetch, wikipedia, internet_archive, arxiv, or stack_exchange"),
-      max_length: z.number().optional().default(50000).describe("Maximum characters to return (default 50000)"),
+      max_length: z.number().optional().describe("Maximum characters to return (default from `fetch.default_max_chars`, shipped 20000)"),
       question: z.string().optional().describe("Question to extract ranked passages for, instead of returning the whole page"),
       passage_size: z.number().optional().describe("Target words per passage (default from config)"),
       max_passages: z.number().optional().describe("Number of passages to return (default from config)"),

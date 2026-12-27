@@ -326,7 +326,7 @@ Fetch several URLs at once and each result keeps its own renderer, ranked
 passages, and top score. Pass `raw: true` for page text without the JSON
 wrapper. Pass `extract: true` for structured metadata —
 JSON-LD, OpenGraph, and microdata — alongside the content. Long pages are
-truncated to 50,000 characters by default; set `max_length` to change the cap.
+truncated to 20,000 characters by default; set `max_length` to change the cap.
 Set `crawl` to walk same-origin links from a page: a crawl is bounded by
 configurable page-count and depth caps, and the page-count cap counts outbound
 attempts as `page_attempts`, so a page full of dead links cannot multiply

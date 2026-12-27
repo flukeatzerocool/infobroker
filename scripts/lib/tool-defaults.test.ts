@@ -20,9 +20,6 @@ const SPEC = `## §4 Requirements
 **REQ-020 — \`search_web\`**
 Parameters: \`max_results\` (default 8, max 30), \`page\` (default 1), \`safe_search\` (default on), \`content_type\` (default all), and the flags \`suggest\`, \`expand\`, \`research\`, \`fresh\`, \`deep\`, and \`analyze\` (each default false).
 
-**REQ-021 — \`fetch_page\`**
-Parameters: \`max_length\` (default 50000).
-
 **REQ-026 — \`verify_claims\`**
 Parameters: \`max_iterations\` (default 5, max 10), \`confidence_threshold\` (default 0.8).
 
@@ -51,7 +48,7 @@ const SCHEMA = `  server.registerTool("infobroker_search_web", {
   });
   server.registerTool("infobroker_fetch_page", {
     inputSchema: {
-      max_length: z.number().optional().default(50000),
+      max_length: z.number().optional(),
     },
   });
   server.registerTool("infobroker_verify_claims", {
@@ -74,6 +71,7 @@ const SCHEMA = `  server.registerTool("infobroker_search_web", {
 
 const CONFIG = {
   output: { max_chars: 50000 },
+  fetch: { default_max_chars: 20000 },
   kb: { max_results: 50 },
   corroboration: { max_iterations: 5, confidence_threshold: 0.8 },
 };
@@ -82,7 +80,7 @@ describe("REQ-080 tool defaults", () => {
   it("reads each parameter's default, minimum, and maximum", () => {
     expect(schemaParam(SCHEMA, "search_web", "max_results")).toEqual({ default: 8, minimum: 1, maximum: 30 });
     expect(schemaParam(SCHEMA, "search_web", "safe_search")).toEqual({ default: "on" });
-    expect(schemaParam(SCHEMA, "fetch_page", "max_length")).toEqual({ default: 50000 });
+    expect(schemaParam(SCHEMA, "fetch_page", "max_length")).toEqual({});
   });
 
   it("reconciles a matching spec, schema, and config", () => {
@@ -133,6 +131,15 @@ describe("REQ-080 tool defaults", () => {
     expect(problems.join("\n")).toContain("search_web.page applies no schema default");
   });
 
+  it("fails when a config-supplied default is advertised as a fixed schema default", () => {
+    const schema = SCHEMA.replace(
+      "max_length: z.number().optional(),",
+      "max_length: z.number().optional().default(50000),",
+    );
+    const problems = reconcile({ spec: SPEC, schemaSource: schema, config: CONFIG });
+    expect(problems.join("\n")).toContain("fetch_page.max_length advertises a fixed default 50000");
+  });
+
   it("reads a schema registered through a named passthrough object", () => {
     const schema = `const SEARCH_WEB_INPUT = z.object({\n      page: z.number().optional().default(2),\n}).passthrough();\n\ninstrumentTool(\n  "infobroker_search_web",\n  {\n    inputSchema: SEARCH_WEB_INPUT,\n  },\n  async () => {}\n);`;
     expect(schemaParam(schema, "search_web", "page")).toEqual({ default: 2 });
@@ -181,6 +188,6 @@ instrumentTool(
     expect(reconcile({ spec, schemaSource, config })).toEqual([]);
     // One entry per declaration in the shipped spec: a new declaration without
     // an entry fails the suite above, and this keeps the count honest.
-    expect(DECLARED_DEFAULTS).toHaveLength(10);
+    expect(DECLARED_DEFAULTS).toHaveLength(9);
   });
 });
