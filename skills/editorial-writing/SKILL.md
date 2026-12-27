@@ -33,6 +33,15 @@ plain copyediting (use `proofreading`).
 6. **Handoff.** Draft is ready for `scripts/validate-article.ts` and the
    independent `editorial-review` skill. Re-run after every substantive edit.
 
+## Editorial standards
+
+- Fallback voice: plain, concrete, explanatory; active voice; short-to-medium sentences; no first-person opinion unless the piece is labelled opinion.
+- Terminology consistency: use one term per concept, define each acronym on first use, and flag synonyms for the same entity.
+- Label every piece news/analysis/opinion.
+- Plain-language readability: match the audience reading level, prefer active voice and concrete nouns, and remove unexplained jargon.
+- Check each quote in context and prefer a primary source over a secondary one; record dates against as_of.
+- Manifest completeness: every required field is present and every source id resolves.
+
 ## Output contract
 
 End your reply with the completion token, verbatim, as the final line:

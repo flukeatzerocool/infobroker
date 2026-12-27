@@ -36,6 +36,16 @@ draft's premises; check them.
 - If you lack source access, say so explicitly and classify the claim as
   unverified rather than guessing.
 
+## Editorial standards
+
+- Check each quote in context and prefer a primary source; verify dates against as_of.
+- Label every piece news/analysis/opinion and check plain-language readability.
+- Link-liveness: fetch each manifest source URL once; classify live (2xx/3xx), blocked (401/403/429 or CAPTCHA/paywall notice), dead (404/410 or other 4xx), error (5xx, timeout, network failure, redirect loop), or unverified (no network access or tool unavailable); report live, blocked, dead, error, or unverified; dead and blocked are findings, error and unverified are notes.
+- Use a findings table with header | review_pass | severity | line text | evidence | disposition |; review_pass is 1/2/3, severity is blocker/major/minor, disposition is open/fixed/accepted/deferred, line text is the exact quoted line, and evidence is the supporting URL or reference; emit the header row even with no findings.
+- Correction note: when a finding corrects a factual error, include "Correction note: <corrected fact> — <source>"; a factual-error finding without it fails review.
+- A substantive edit is any change to claims, quotes, structure, or manifest brief_claims/quotes/sources; rerun after substantive edits applies to both this review and validate-article.
+- Ownership: this skill's fact and quote audit owns the source-span audit; Fact/Quote Audit runs verify_claims for contested claims; both skills rerun with validate-article.
+
 ## Output contract
 
 End your reply with the completion token, verbatim, as the final line:

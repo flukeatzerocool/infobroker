@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Expand the editorial writing and review skill standards with fallback voice, terminology, news/analysis/opinion labelling, plain-language readability, quote context, primary source and date checks, link-liveness, findings table, correction note, and audit ownership.
 - Broaden article style warnings to negative parallelism, filler phrases, vague intensifiers, and em-dash density, and document the heuristic metrics in the article template.
 - Harden the article manifest contract: add the general audience value across the shared audience list, report template, and search direction, and reject off-list audiences, malformed fields, invalid dates or claim statuses, and invalid or duplicate source ids.
 - Closeout surfaces `provider_state_path` in health/spec, marks dangerous user array replacements (empty reserve or dropped dispatch chains) as action-required, and adds per-source `unverifiable_reason` plus aggregate counts to KB receipt verification while preserving state semantics; documentation and roadmap closeout finish the performance plan.

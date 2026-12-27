@@ -4201,3 +4201,7 @@ provider-state path, and the scheduling roadmap section is removed at closeout.
 ### D-158: Shared Audience Vocabulary and Article Manifest Validation (2026-12-27)
 
 The shared audience list gains a `general` value across the report template, the search direction description, and the article manifest, with one test reconciling all three surfaces. The article validator rejects off-list audiences, malformed field types, invalid dates or claim statuses, unresolved quote sources, and invalid or duplicate source ids, and the template documents the same rules.
+
+### D-159: Editorial Skill Standards and Review Contract (2026-12-27)
+
+The editorial writing and review skills gain fallback voice, terminology, news/analysis/opinion, plain-language, quote-in-context, primary-source, date, link-liveness, findings-table, correction-note, and ownership obligations, asserted verbatim by validate-spec. The review skill checks quotes in context and reports link-liveness; the review owns the source-span audit while the pipeline step adds verify_claims for contested claims.

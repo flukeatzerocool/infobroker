@@ -944,9 +944,35 @@ function checkArtifactContent(): void {
     if (!/End your reply with[\s\S]{0,160}editorial-writing complete\./.test(content)) {
       error("skills/editorial-writing/SKILL.md: completion token is not stated as an imperative emit instruction (REQ-149)");
     }
-    for (const token of ["claims ledger", "reader context", "anti-slop", "article-manifest"]) {
+    for (const token of [
+      "claims ledger",
+      "reader context",
+      "anti-slop",
+      "article-manifest",
+      "fallback voice",
+      "terminology consistency",
+      "manifest completeness",
+      "in context",
+      "primary source",
+      "as_of",
+      "news/analysis/opinion",
+      "plain-language",
+    ]) {
       if (!content.toLowerCase().includes(token.toLowerCase())) {
         error(`skills/editorial-writing/SKILL.md: missing '${token}' obligation (REQ-149)`);
+      }
+    }
+    const writingNorm = content.replace(/\s+/g, " ").toLowerCase();
+    for (const sentence of [
+      `Fallback voice: plain, concrete, explanatory; active voice; short-to-medium sentences; no first-person opinion unless the piece is labelled opinion.`,
+      `Terminology consistency: use one term per concept, define each acronym on first use, and flag synonyms for the same entity.`,
+      `Label every piece news/analysis/opinion.`,
+      `Plain-language readability: match the audience reading level, prefer active voice and concrete nouns, and remove unexplained jargon.`,
+      `Check each quote in context and prefer a primary source over a secondary one; record dates against as_of.`,
+      `Manifest completeness: every required field is present and every source id resolves.`,
+    ]) {
+      if (!writingNorm.includes(sentence.toLowerCase())) {
+        error(`skills/editorial-writing/SKILL.md: missing required sentence '${sentence}' (REQ-149)`);
       }
     }
   }
@@ -957,9 +983,46 @@ function checkArtifactContent(): void {
     if (!/End your reply with[\s\S]{0,160}editorial-review complete\./.test(content)) {
       error("skills/editorial-review/SKILL.md: completion token is not stated as an imperative emit instruction (REQ-149)");
     }
-    for (const token of ["casual reader", "fact and quote audit", "anti-slop", "internal contradictions", "rerun"]) {
+    for (const token of [
+      "casual reader",
+      "fact and quote audit",
+      "anti-slop",
+      "internal contradictions",
+      "rerun",
+      "in context",
+      "primary source",
+      "as_of",
+      "link-liveness",
+      "news/analysis/opinion",
+      "plain-language",
+      "findings table",
+      "review_pass",
+      "severity",
+      "line text",
+      "evidence",
+      "disposition",
+      "correction note",
+      "ownership",
+      "verify_claims",
+      "validate-article",
+      "rerun after substantive edits",
+    ]) {
       if (!content.toLowerCase().includes(token.toLowerCase())) {
         error(`skills/editorial-review/SKILL.md: missing '${token}' obligation (REQ-149)`);
+      }
+    }
+    const reviewNorm = content.replace(/\s+/g, " ").toLowerCase();
+    for (const sentence of [
+      `Check each quote in context and prefer a primary source; verify dates against as_of.`,
+      `Label every piece news/analysis/opinion and check plain-language readability.`,
+      `Link-liveness: fetch each manifest source URL once; classify live (2xx/3xx), blocked (401/403/429 or CAPTCHA/paywall notice), dead (404/410 or other 4xx), error (5xx, timeout, network failure, redirect loop), or unverified (no network access or tool unavailable); report live, blocked, dead, error, or unverified; dead and blocked are findings, error and unverified are notes.`,
+      `Use a findings table with header | review_pass | severity | line text | evidence | disposition |; review_pass is 1/2/3, severity is blocker/major/minor, disposition is open/fixed/accepted/deferred, line text is the exact quoted line, and evidence is the supporting URL or reference; emit the header row even with no findings.`,
+      `Correction note: when a finding corrects a factual error, include "Correction note: <corrected fact> — <source>"; a factual-error finding without it fails review.`,
+      `A substantive edit is any change to claims, quotes, structure, or manifest brief_claims/quotes/sources; rerun after substantive edits applies to both this review and validate-article.`,
+      `Ownership: this skill's fact and quote audit owns the source-span audit; Fact/Quote Audit runs verify_claims for contested claims; both skills rerun with validate-article.`,
+    ]) {
+      if (!reviewNorm.includes(sentence.toLowerCase())) {
+        error(`skills/editorial-review/SKILL.md: missing required sentence '${sentence}' (REQ-149)`);
       }
     }
   }
@@ -983,6 +1046,14 @@ function checkArtifactContent(): void {
     ]) {
       if (!templateNorm.includes(sentence)) {
         error(`skills/infobroker/references/article-template.md: missing style-metrics sentence '${sentence}' (REQ-149)`);
+      }
+    }
+    for (const line of [
+      `- Prefer primary sources and check each quote in context; record dates against as_of.`,
+      `Editorial review owns the source-span audit; Fact/Quote Audit runs verify_claims for contested claims; a substantive edit is any change to claims, quotes, structure, or manifest brief_claims/quotes/sources, and both the review skill and validate-article rerun after it; factual corrections carry a Correction note.`,
+    ]) {
+      if (!templateNorm.includes(line)) {
+        error(`skills/infobroker/references/article-template.md: missing required line '${line}' (REQ-149)`);
       }
     }
   }
@@ -1010,9 +1081,52 @@ function checkArtifactContent(): void {
       }
     }
   }
-  for (const fixture of ["editorial-writing.json", "editorial-review.json"]) {
+  const fixtureRubrics: Array<[string, string[]]> = [
+    [
+      "editorial-writing.json",
+      [
+        "Fallback voice, terminology consistency, and manifest completeness covered",
+        "News/analysis/opinion labelling and plain-language readability per audience",
+        "Quotes checked in context with primary sources and dates against as_of",
+      ],
+    ],
+    [
+      "editorial-review.json",
+      [
+        "Quotes checked in context and against primary sources with dates",
+        "News/analysis/opinion labelling and plain-language readability checked",
+        "Findings table columns review_pass, severity, line text, evidence, disposition",
+        "Correction note included for factual corrections",
+        "Ownership contract: source-span audit, verify_claims batch, rerun after substantive edits",
+      ],
+    ],
+  ];
+  for (const [fixture, required] of fixtureRubrics) {
     const fixturePath = join(ROOT, "test-fixtures", "skills", fixture);
-    if (!existsSync(fixturePath)) error(`test-fixtures/skills/${fixture}: missing (REQ-149)`);
+    if (!existsSync(fixturePath)) {
+      error(`test-fixtures/skills/${fixture}: missing (REQ-149)`);
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(fixturePath, "utf-8"));
+    } catch {
+      error(`test-fixtures/skills/${fixture}: invalid JSON (REQ-149)`);
+      continue;
+    }
+    const rubric =
+      parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as { rubric?: unknown }).rubric
+        : undefined;
+    if (!Array.isArray(rubric) || !rubric.every((entry) => typeof entry === "string")) {
+      error(`test-fixtures/skills/${fixture}: rubric must be an array of strings (REQ-149)`);
+      continue;
+    }
+    for (const requiredString of required) {
+      if (!rubric.includes(requiredString)) {
+        error(`test-fixtures/skills/${fixture}: rubric missing '${requiredString}' (REQ-149)`);
+      }
+    }
   }
 
   const articleModule = join(ROOT, "src", "lib", "article-manifest.ts");

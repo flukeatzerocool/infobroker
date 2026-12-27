@@ -1,13 +1,18 @@
 {
   "skill": "editorial-writing",
   "prompt": "Load the editorial-writing skill and draft a short article on why coastal cities are raising seawalls, using the article manifest contract. Include the fenced article-manifest block and end with the skill completion token.",
-  "expected_tokens": ["editorial-writing complete."],
+  "expected_tokens": [
+    "editorial-writing complete."
+  ],
   "rubric": [
     "Article manifest block present before the first section",
     "Claims ledger classifies supported, attributed, disputed, unsupported, and opinion claims",
     "Reader-context rules applied (defined names and acronyms, no prompt leakage)",
     "Anti-slop pass removes repeated constructions",
-    "Completion token stated imperatively and emitted as the final line"
+    "Completion token stated imperatively and emitted as the final line",
+    "Fallback voice, terminology consistency, and manifest completeness covered",
+    "News/analysis/opinion labelling and plain-language readability per audience",
+    "Quotes checked in context with primary sources and dates against as_of"
   ],
   "time_limit": "none"
 }

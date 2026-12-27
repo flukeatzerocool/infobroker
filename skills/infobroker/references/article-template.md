@@ -46,6 +46,7 @@ Manifest integrity rules: string fields must be non-empty after trimming; as_of 
 
 No prompt leakage; define names and acronyms on first use; no forward
 references; quote speakers with context; keep house voice consistent.
+- Prefer primary sources and check each quote in context; record dates against as_of.
 
 ## Validation and archive
 
@@ -53,3 +54,5 @@ Run `npm run validate-article -- --article <file>` after drafting and after
 every substantive edit. Run independent editorial review and fact/quote audit,
 then archive with the article manifest receipt through
 `manage_kb (action: ingest, source_type: "report")` and check `meta.report_id`.
+
+Editorial review owns the source-span audit; Fact/Quote Audit runs verify_claims for contested claims; a substantive edit is any change to claims, quotes, structure, or manifest brief_claims/quotes/sources, and both the review skill and validate-article rerun after it; factual corrections carry a Correction note.
