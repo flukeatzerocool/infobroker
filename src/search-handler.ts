@@ -14,7 +14,7 @@ import { inCooldown, circuitState, markCircuitSuccess, panicPick } from "./coold
 import { recordProviderFailure } from "./provider-resilience.js";
 import { recordAttempt } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
-import { qualityTier, filterBlocked, isBlocked, qualityScore } from "./source-quality.js";
+import { qualityTier, filterBlocked, isBlocked, qualityScore, DEFAULT_SOURCE_QUALITY_WEIGHT } from "./source-quality.js";
 import { SsrRefusalError } from "./lib/url-guard.js";
 import { getKbStoreStatus, isKbConfigured, kbSearchAsync, autoIndex, resolveCollectionScope } from "./kb.js";
 import { partitionBySufficiency, sufficiencyThresholds } from "./kb-sufficiency.js";
@@ -200,7 +200,15 @@ export async function doWebSearch(
       (_q, e) =>
         `[ERROR] ${json(err("none", "internal_error", sanitizeErrorMessage(e instanceof Error ? e.message : String(e)), providerRemediation("Retry the query individually to isolate the failure")))}`,
     );
-    const merged = mergeItems(queries.map((q, i) => ({ query: q, envelope: envelopes[i] })));
+    const batchSourceQuality = getConfig().source_quality;
+    const merged = mergeItems(queries.map((q, i) => ({ query: q, envelope: envelopes[i] })), {
+      order: "query-relevance",
+      qualityWeight:
+        batchSourceQuality?.enabled === false
+          ? 0
+          : batchSourceQuality?.weight ?? DEFAULT_SOURCE_QUALITY_WEIGHT,
+      qualityScore: (row) => qualityScore(row.url, batchSourceQuality),
+    });
     // REQ-127: analysis describes the merged result set, not the first query.
     if (analyze && merged.status === "ok" && (merged.results?.length ?? 0) > 0) {
       merged.meta = { ...(merged.meta ?? {}), analysis: analyzeResults(merged.results as unknown as SearchResult[], getConfig().analysis) };
@@ -299,7 +307,7 @@ export async function doWebSearch(
       // quality. The quality path passes reorder:false to keep RRF order.
       const beforeReconcile = filtered.length;
       filtered = reconcileResults(filtered, query, undefined, {
-        qualityWeight: sourceQuality?.enabled === false ? 0 : (sourceQuality?.weight ?? 0.15),
+        qualityWeight: sourceQuality?.enabled === false ? 0 : (sourceQuality?.weight ?? DEFAULT_SOURCE_QUALITY_WEIGHT),
         qualityScore: (result) =>
           qualityScore(result.url, sourceQuality) +
           (domainPolicy?.mode === "prefer" && matchesPolicy(result.url, domainPolicy) ? 0.5 : 0),
@@ -316,7 +324,7 @@ export async function doWebSearch(
       // maximum is applied, and the blend is ordered without collapsing across
       // tiers. REQ-020h: the quality weights apply to cached rows too.
       const ordered = orderByRelevance(blended.results, query, {
-        qualityWeight: sourceQuality?.enabled === false ? 0 : (sourceQuality?.weight ?? 0.15),
+        qualityWeight: sourceQuality?.enabled === false ? 0 : (sourceQuality?.weight ?? DEFAULT_SOURCE_QUALITY_WEIGHT),
         qualityScore: (result) => qualityScore(result.url, sourceQuality),
         // REQ-130: news ordering carries a bounded recency weight, computed
         // over the exact array being ordered so a collapse cannot misalign it.

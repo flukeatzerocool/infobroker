@@ -203,7 +203,9 @@ export async function doFetchPage(
     });
     await raceWithDeadline(Promise.all(tasks), innerBudgetMs, () => batchController.abort());
     const finalEnvelopes = urls.map((u, i) => envelopes[i] ?? timeoutEnvelope(u));
-    const merged = mergeItems(urls.map((u, i) => ({ query: u, envelope: finalEnvelopes[i] })));
+    const merged = mergeItems(urls.map((u, i) => ({ query: u, envelope: finalEnvelopes[i] })), {
+      order: "input",
+    });
     if (merged.meta && Array.isArray(merged.meta.per_query)) {
       const errors = (merged.meta.per_query as Array<{ query?: unknown; status?: unknown; error?: unknown }>)
         .filter((row) => row.status === "error")

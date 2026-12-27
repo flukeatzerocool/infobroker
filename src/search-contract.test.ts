@@ -326,3 +326,40 @@ describe("empty-result explanations (REQ-031)", () => {
     });
   });
 });
+
+// @implements REQ-020i REQ-020h
+describe("search batch quality weighting (REQ-020i/REQ-020h)", () => {
+  test("a configured source_quality.weight changes batch order and keeps query provenance", async () => {
+    const a = await stub({
+      mode: "ok",
+      urls: ["https://reddit.com/r/x", "https://reuters.com/article"],
+      contents: ["alpha beta gamma delta", "epsilon zeta eta theta"],
+    });
+    const run = async (weight: number) => {
+      const cfg = configWith([provider("stub_a", a.url)], {
+        output: { hedge_enabled: false },
+        source_quality: {
+          enabled: true,
+          weight,
+          trusted_domains: ["reuters.com"],
+          low_quality_domains: ["reddit.com"],
+        },
+      });
+      return withServer({ env: cfg.env }, async (call) => {
+        const payload = await search(call, { query: ["batch weight probe", "batch second probe"] });
+        expect(payload.status).toBe("ok");
+        const rows = payload.results as Array<{ url?: string; query?: string; query_index?: number }>;
+        expect(rows.length).toBeGreaterThanOrEqual(2);
+        for (const row of rows) {
+          expect(typeof row.query).toBe("string");
+          expect(typeof row.query_index).toBe("number");
+        }
+        return rows.map((row) => row.url);
+      });
+    };
+    const zero = await run(0);
+    const weighted = await run(0.35);
+    expect(zero[0]).toBe("https://reddit.com/r/x");
+    expect(weighted[0]).toBe("https://reuters.com/article");
+  }, 30_000);
+});

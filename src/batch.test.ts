@@ -947,3 +947,47 @@ describe("batch query provenance and provenance-aware ordering (REQ-020i)", () =
     expect(merged.results[0]?.title).toBe("Gardening tips for spring");
   });
 });
+
+describe("mergeItems ordering options (REQ-020h/REQ-020i/REQ-021)", () => {
+  const envFor = (url: string, title: string, snippet = "") =>
+    `[OK] ${JSON.stringify({ status: "ok", provider: "p", results: [{ title, url, snippet }] })}`;
+
+  it("preserves input order for fetch_page batches", () => {
+    const merged = mergeItems([
+      { query: "https://b.example/2", envelope: envFor("https://b.example/2", "zeta") },
+      { query: "https://a.example/1", envelope: envFor("https://a.example/1", "alpha") },
+    ], { order: "input" }) as { results: Array<{ url: string }> };
+    expect(merged.results.map((r) => r.url)).toEqual(["https://b.example/2", "https://a.example/1"]);
+  });
+
+  it("uses the caller's quality weight and quality score", () => {
+    const items = [
+      { query: "q", envelope: envFor("https://reddit.com/low", "alpha") },
+      { query: "q", envelope: envFor("https://reuters.com/high", "beta") },
+    ];
+    const qualityScore = (row: { url?: string }) => (row.url?.includes("reddit") ? -1 : 0);
+    const zero = mergeItems(items, { order: "query-relevance", qualityWeight: 0, qualityScore }) as { results: Array<{ url: string }> };
+    expect(zero.results.map((r) => r.url)).toEqual(["https://reddit.com/low", "https://reuters.com/high"]);
+    const weighted = mergeItems(items, { order: "query-relevance", qualityWeight: 0.35, qualityScore }) as { results: Array<{ url: string }> };
+    expect(weighted.results.map((r) => r.url)).toEqual(["https://reuters.com/high", "https://reddit.com/low"]);
+  });
+
+  it("scores each query group with its own relevance and sorts globally", () => {
+    const items = [
+      { query: "first query", envelope: envFor("https://a.example/1", "alpha") },
+      { query: "second query", envelope: envFor("https://b.example/2", "beta") },
+    ];
+    const seen: Array<{ query: string; texts: string[] }> = [];
+    const relevanceScores = (query: string, texts: string[]) => {
+      seen.push({ query, texts });
+      return query === "first query" ? [0.1] : [0.9];
+    };
+    const merged = mergeItems(items, { order: "query-relevance", qualityWeight: 0, relevanceScores }) as {
+      results: Array<{ url: string; query?: string; query_index?: number }>;
+    };
+    expect(seen.map((entry) => entry.query).sort()).toEqual(["first query", "second query"]);
+    expect(merged.results.map((r) => r.url)).toEqual(["https://b.example/2", "https://a.example/1"]);
+    expect(merged.results.map((r) => r.query)).toEqual(["second query", "first query"]);
+    expect(merged.results.map((r) => r.query_index)).toEqual([1, 0]);
+  });
+});

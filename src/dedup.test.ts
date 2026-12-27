@@ -1,6 +1,6 @@
 // @implements REQ-020g
 import { describe, it, expect } from "vitest";
-import { reconcileResults, orderByRelevance, DEFAULT_DEDUP_THRESHOLD } from "./dedup.js";
+import { reconcileResults, orderByRelevance, DEFAULT_DEDUP_THRESHOLD, semanticRelevanceScores } from "./dedup.js";
 import type { SearchResult } from "./types.js";
 
 function r(title: string, url: string, snippet: string): SearchResult {
@@ -228,5 +228,24 @@ describe("origin grouping (REQ-020k)", () => {
       withOrigin("Two", "https://b.com/2", "second article body text here", "not a url"),
     ];
     expect(reconcileResults(results, "article body")).toHaveLength(2);
+  });
+});
+
+describe("semanticRelevanceScores (REQ-020g)", () => {
+  it("scores the relevant document above an off-topic one and matches orderByRelevance", () => {
+    const query = "tokio async runtime rust";
+    const texts = [
+      "gardening tomatoes and spring soil",
+      "tokio async runtime for rust with a task scheduler",
+    ];
+    const scores = semanticRelevanceScores(query, texts);
+    expect(scores[1]).toBeGreaterThan(scores[0]);
+    const results = texts.map((text, index) => ({ title: text, url: `https://e.test/${index}`, snippet: text }));
+    const ordered = orderByRelevance(results, query).map((r) => r.url);
+    const scoredOrder = results
+      .map((r, index) => ({ url: r.url, score: scores[index]!, index }))
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map((entry) => entry.url);
+    expect(scoredOrder).toEqual(ordered);
   });
 });

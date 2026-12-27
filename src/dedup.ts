@@ -75,6 +75,19 @@ export function lexicalRelevance(query: string, text: string): number {
   return overlap / wanted.size;
 }
 
+/** REQ-020g: semantic relevance per document; lexical fallback when LSA is unavailable. */
+export function semanticRelevanceScores(query: string, texts: string[]): number[] {
+  try {
+    const ranked = rankDocs(query, texts, "lsa");
+    const scores = new Array<number>(texts.length).fill(0);
+    for (const row of ranked) scores[row.index] = row.score;
+    return scores;
+  } catch {
+    // REQ-020g: without embeddings the non-semantic ranking still applies.
+    return texts.map((text) => lexicalRelevance(query, text));
+  }
+}
+
 function orderedIndexes(
   results: SearchResult[],
   query: string,
@@ -83,15 +96,7 @@ function orderedIndexes(
   recencyMultipliers?: number[],
 ): number[] {
   const texts = results.map(resultText);
-  let scores: number[];
-  try {
-    const ranked = rankDocs(query, texts, "lsa");
-    scores = new Array<number>(results.length).fill(0);
-    for (const row of ranked) scores[row.index] = row.score;
-  } catch {
-    // REQ-020g: without embeddings the non-semantic ranking still applies.
-    scores = texts.map((text) => lexicalRelevance(query, text));
-  }
+  const scores = semanticRelevanceScores(query, texts);
   return results
     .map((result, index) => ({
       index,

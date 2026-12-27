@@ -2,7 +2,8 @@
 import { canonicalAttemptSequence } from "./diagnostic-contract.js";
 import { matchQuality, type MatchQuality } from "./rerank.js";
 import { canonicalUrl } from "./source-family.js";
-import { lexicalRelevance } from "./dedup.js";
+import { semanticRelevanceScores } from "./dedup.js";
+import { DEFAULT_SOURCE_QUALITY_WEIGHT } from "./source-quality.js";
 import type { ResearchGroup } from "./research.js";
 import type { SearchRelevance } from "./search-relevance.js";
 import type { AttemptEntry, NoResultsReason, SearchResult } from "./types.js";
@@ -247,9 +248,17 @@ function dedupeByUrl(results: Array<{ url?: string; [k: string]: unknown }>): Ar
   return out;
 }
 
+export interface MergeOptions {
+  /** Search batches order by own-query relevance; fetch batches keep input order. */
+  order?: "query-relevance" | "input";
+  qualityWeight?: number;
+  qualityScore?: (row: { url?: string; [k: string]: unknown }) => number;
+  relevanceScores?: (query: string, texts: string[]) => number[];
+}
+
 // Merge per-input envelopes into a single envelope. Results are flattened in
 // input order and URL-deduplicated; per-input provenance is recorded in meta.
-export function mergeItems(items: BatchItem[]): Envelope {
+export function mergeItems(items: BatchItem[], options: MergeOptions = {}): Envelope {
   const perQuery: PerInputMeta[] = [];
   const okItems: Array<{ query: string; index: number; env: EnvelopeOk }> = [];
   let firstError: EnvelopeError | undefined;
@@ -376,22 +385,38 @@ export function mergeItems(items: BatchItem[]): Envelope {
       }))
     )
   );
-  const tierValue = (tier: unknown): number => {
-    if (tier === "primary") return 1;
-    if (tier === "trusted") return 0.6;
-    if (tier === "low" || tier === "blocked") return -1;
-    return 0;
-  };
-  const scored = mergedRows.map((row, order) => {
-    const title = typeof row.title === "string" ? row.title : "";
-    const snippet = typeof row.snippet === "string" ? row.snippet : "";
-    const query = typeof row.query === "string" ? row.query : "";
-    const relevance = lexicalRelevance(query, `${title} ${snippet}`);
-    return { row, order, score: relevance + 0.35 * tierValue(row.source_quality) };
-  });
-  const results = scored
-    .sort((a, b) => b.score - a.score || a.order - b.order)
-    .map((entry) => entry.row);
+  let results: typeof mergedRows;
+  if (options.order === "input") {
+    results = mergedRows;
+  } else {
+    const qualityWeight = options.qualityWeight ?? DEFAULT_SOURCE_QUALITY_WEIGHT;
+    const qualityOf = options.qualityScore ?? (() => 0);
+    const relevanceOf = options.relevanceScores ?? semanticRelevanceScores;
+    const textsFor = (row: Record<string, unknown>): string =>
+      `${typeof row.title === "string" ? row.title : ""} ${typeof row.snippet === "string" ? row.snippet : ""}`;
+    const groups = new Map<string, number[]>();
+    mergedRows.forEach((row, index) => {
+      const query = typeof row.query === "string" ? row.query : "";
+      const bucket = groups.get(query);
+      if (bucket) bucket.push(index);
+      else groups.set(query, [index]);
+    });
+    const relevance = new Array<number>(mergedRows.length).fill(0);
+    for (const [query, indexes] of groups) {
+      const scores = relevanceOf(query, indexes.map((index) => textsFor(mergedRows[index]!)));
+      indexes.forEach((index, position) => {
+        relevance[index] = scores[position] ?? 0;
+      });
+    }
+    const scored = mergedRows.map((row, order) => ({
+      row,
+      order,
+      score: relevance[order]! + qualityWeight * qualityOf(row),
+    }));
+    results = scored
+      .sort((a, b) => b.score - a.score || a.order - b.order)
+      .map((entry) => entry.row);
+  }
   // REQ-021b: a question is a batch-level input; lift it only when every item
   // agrees on it. Extraction mode and note stay per result because they differ
   // per page.
