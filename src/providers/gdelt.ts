@@ -54,8 +54,15 @@ async function health(): Promise<{ status: string; avgLatencyMs: number }> {
       providerSlug: "gdelt",
     });
     const elapsed = Date.now() - start;
-    if (resp.ok) return { status: "active", avgLatencyMs: elapsed };
-    return { status: "degraded", avgLatencyMs: elapsed };
+    if (!resp.ok) return { status: "degraded", avgLatencyMs: elapsed };
+    try {
+      const data = (await resp.json()) as { articles?: unknown };
+      return Array.isArray(data.articles)
+        ? { status: "active", avgLatencyMs: elapsed }
+        : { status: "degraded", avgLatencyMs: elapsed };
+    } catch {
+      return { status: "degraded", avgLatencyMs: elapsed };
+    }
   } catch {
     return { status: "inactive", avgLatencyMs: Date.now() - start };
   }

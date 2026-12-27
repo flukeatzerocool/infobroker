@@ -4120,3 +4120,14 @@ unavailable providers (cooling, quota-exhausted, unusable) are removed before
 chain selection so the first-pass budget is spent on providers that can answer;
 an all-open chain still keeps one panic probe. Shorter interactive timeouts and
 a smaller request budget bound latency without forcing a keyed provider.
+
+### D-151: Result-Aware Health and SearXNG First in Search Chains (2026-12-27)
+
+A 200 response from a scrape-based or meta-search provider can be a challenge,
+an error body, or JSON with every engine suspended. Health probes now parse the
+payload and only report active on a real result or an explicit no-results
+marker; SearXNG surfaces unresponsive-engine diagnostics and fails instead of
+silently returning empty, while DuckDuckGo uses browser-like headers, detects
+challenge markers, and falls back to its Lite surface. SearXNG is placed first
+in the shipped general-web and news chains while remaining disabled by default;
+the shipped settings template enables Bing/Yahoo and documents the manual rollout.

@@ -1,15 +1,16 @@
-// @implements REQ-020 REQ-011 REQ-128
-import type { SearchResult, Provider, SearchOptions } from "../types.js";
+// @implements REQ-020 REQ-011 REQ-128 REQ-141
+import type { SearchResult, Provider, SearchOptions, ProviderDiagnostics } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
-import { retryAfterFromResponse } from "../lib/retry-after.js";
 import { getSearxngUrls } from "../config.js";
 import { probeInstances } from "../endpoint-instances.js";
 import { infobrokerFetch } from "../http.js";
 import { normalizeLanguageTag } from "../language.js";
+import { retryAfterFromResponse } from "../lib/retry-after.js";
 
 interface SearxngPayload {
   results?: Array<{ title: string; url: string; content?: string; publishedDate?: string }>;
+  unresponsive_engines?: unknown;
 }
 
 function queryUrl(baseUrl: string, query: string, language?: string): string {
@@ -19,11 +20,22 @@ function queryUrl(baseUrl: string, query: string, language?: string): string {
   return `${baseUrl}/search?${params.toString()}`;
 }
 
-/**
- * REQ-011: try each configured instance in order and serve the first success.
- * A failing instance is skipped without failing the search; the last failure
- * is reported when every instance is down.
- */
+function unresponsiveEngines(payload: SearxngPayload): string[] {
+  const raw = payload.unresponsive_engines;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((entry) => (Array.isArray(entry) ? entry.map(String).join(": ") : String(entry)));
+}
+
+function diagnosticsFor(payload: SearxngPayload, results: number): ProviderDiagnostics {
+  const unresponsive = unresponsiveEngines(payload);
+  return {
+    provider: "searxng",
+    result_count: results,
+    unresponsive_engines: unresponsive,
+    unresponsive_count: unresponsive.length,
+  };
+}
+
 async function search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
   const instances = getSearxngUrls();
   if (instances.length === 0) throw new Error("INFOBROKER_SEARXNG_URL not set");
@@ -35,9 +47,20 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
         providerSlug: "searxng",
         signal: options?.signal,
       });
-      if (!resp.ok) throw new RetryableError(`SearXNG returned HTTP ${resp.status}`, resp.status, retryAfterFromResponse(resp));
+      if (!resp.ok) {
+        throw new RetryableError(`SearXNG returned HTTP ${resp.status}`, resp.status, retryAfterFromResponse(resp));
+      }
       const data = (await resp.json()) as SearxngPayload;
-      const raw = (data.results || []).slice(0, 10).map((item) => ({
+      const unresponsive = unresponsiveEngines(data);
+      const resultRows = Array.isArray(data.results) ? data.results : [];
+      options?.onDiagnostics?.(diagnosticsFor(data, resultRows.length));
+      if (resultRows.length === 0 && unresponsive.length > 0) {
+        throw new RetryableError(
+          `SearXNG returned no results: unresponsive engines (${unresponsive.join(", ")})`,
+          503,
+        );
+      }
+      const raw = resultRows.slice(0, 10).map((item) => ({
         title: item.title,
         url: item.url,
         snippet: item.content || "",
@@ -56,7 +79,16 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
 async function health(): Promise<{ status: string; avgLatencyMs: number }> {
   return probeInstances(getSearxngUrls(), async (baseUrl) => {
     const resp = await infobrokerFetch(`${baseUrl}/search?q=test&format=json`, { providerSlug: "searxng" });
-    return resp.ok;
+    if (!resp.ok) return false;
+    try {
+      const data = (await resp.json()) as SearxngPayload;
+      const results = Array.isArray(data.results) ? data.results.length : 0;
+      const unresponsive = unresponsiveEngines(data);
+      if (results === 0 && unresponsive.length > 0) return false;
+      return true;
+    } catch {
+      return false;
+    }
   });
 }
 

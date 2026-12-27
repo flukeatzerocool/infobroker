@@ -1,0 +1,33 @@
+# SearXNG settings.yml template for Infobroker (REQ-011, REQ-141).
+# Copy over the local instance's settings.yml after backing it up, then
+# restart the container. Keep these keys aligned with the SearXNG schema.
+use_default_settings: true
+
+general:
+  # Replace with a real contact address before exposing the instance.
+  contact_url: "mailto:maintainer@example.com"
+
+search:
+  formats:
+    - html
+    - json
+  suspended_times:
+    SearxEngineCaptcha: 3600
+    SearxEngineTooManyRequests: 600
+    SearxEngineAccessDenied: 1800
+
+outgoing:
+  request_timeout: 3.0
+
+engines:
+  # Probe !bing and !yahoo before enabling additional engines.
+  - name: bing
+    disabled: false
+    weight: 1.0
+  - name: yahoo
+    disabled: false
+    weight: 0.8
+  - name: duckduckgo
+    disabled: true
+  - name: google cse
+    disabled: true

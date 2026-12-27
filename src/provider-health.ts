@@ -10,6 +10,7 @@
 import type { HealthReport } from "./types.js";
 import type { ProviderAssessment } from "./provider-status.js";
 import type { ProviderHistoryEntry } from "./provider-history.js";
+import type { ProviderDiagnostics } from "./types.js";
 
 export interface HealthReportInput {
   slug: string;
@@ -27,6 +28,7 @@ export interface HealthReportInput {
   authOk: boolean;
   history?: ProviderHistoryEntry;
   cooldownRemainingMs?: number;
+  diagnostics?: ProviderDiagnostics;
 }
 
 export function assembleHealthReport(input: HealthReportInput): HealthReport {
@@ -62,6 +64,9 @@ export function assembleHealthReport(input: HealthReportInput): HealthReport {
   }
   if (input.cooldownRemainingMs !== undefined) {
     report.cooldown_remaining_ms = input.cooldownRemainingMs;
+  }
+  if (input.diagnostics) {
+    report.provider_diagnostics = input.diagnostics;
   }
 
   return report;

@@ -22,6 +22,16 @@ re-hammering it. If it persists, the provider's own quota is exhausted:
 raise its cap in config or add an API key (for keyed providers) to raise the
 provider-tier limit.
 
+## SearXNG returns empty or degraded
+
+If SearXNG returns no results and reports unresponsive engines, the failure
+names the engine diagnostics and health reports degraded. Compare the local
+`settings.yml` with `docs/searxng-settings.example.yml` (Bing/Yahoo enabled,
+DuckDuckGo/Google CSE disabled, `search.formats` includes `json`, short
+outgoing timeout), probe `!bing` and `!yahoo` on `/search?q=...&format=json`,
+check `/stats/errors`, then restart the SearXNG container. Apply this rollout
+only with operator approval; back up the existing settings first.
+
 ## Shared provider state
 
 Cooldowns, failure streaks, and half-open probes live in

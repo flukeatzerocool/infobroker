@@ -462,7 +462,7 @@ Infobroker produces finished work. Want to see the engine?
 > "Show server health."
 > "Hot-reload my config without restarting."
 
-Your search server should not be a black box. Quota counters persist to disk, update atomically under a cross-process lock, and reserve an attempt before dispatch so concurrent server processes share one cap. Provider cooldowns, failure streaks, and half-open leases share a local SQLite provider-state store, falling back to memory with an audit notice when it cannot open. Rate limits are enforced per-provider, not globally, with shared per-minute budgets and concurrency caps where configured. A 429 is not retried immediately: the chain advances and cooldown honors a bounded `Retry-After` header. Configuration is hot-reloadable
+Your search server should not be a black box. Quota counters persist on disk under a cross-process lock and reserve attempts before dispatch. Cooldowns and failure streaks share SQLite state with a memory fallback. Rate limits are per-provider with shared per-minute and concurrency caps. A 429 advances; cooldown honors bounded `Retry-After`. Configuration is hot-reloadable
 via `reload_config` — change providers, adjust chains, or tweak
 thresholds without dropping connections, or pass a `patch` to merge a
 change into your user layer with a backup.
@@ -476,7 +476,7 @@ pending migrations, backend capabilities, storage format and lock state, and
 update status. Its `pool` action
 reports each provider's circuit state, cooldown remaining, recent success rate,
 p95 latency, and masked key rows; `probe` runs a live, quota-consuming check;
-and `reset` clears a circuit; rate-limit, authentication, CAPTCHA, server, and parse classes bench on separate ladders, and concurrent failures while open coalesce into one. When something
+and `reset` clears a circuit; rate-limit, authentication, CAPTCHA, server, and parse classes bench on separate ladders, and concurrent failures while open coalesce into one. Health probes parse results rather than trusting HTTP 200, and cooling providers report cooldown instead of probing. When something
 needs your attention — configuration drift, a pending migration, a locked
 knowledge-base store, or a provider cooling down — successful tool responses carry a bounded `notices`
 array with the condition and, where one exists, the fix, so a stale user

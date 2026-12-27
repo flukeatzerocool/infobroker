@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- DuckDuckGo uses browser-like headers, detects challenge bodies, falls back to the Lite surface, and treats empty 200s honestly; SearXNG parses engine diagnostics, reports all-unresponsive failures, and health probes for DuckDuckGo, SearXNG, Wiby, and GDELT are result-aware while cooling providers are reported rather than live-probed. SearXNG joins the shipped `general_web` and `news` chains behind its disabled default, with a documented settings template.
 - Rate-limit responses no longer retry immediately: the chain advances, cooldown honors a bounded `Retry-After`, cooling or quota-exhausted providers are filtered before first-pass selection, and interactive timeouts/request budgets are lower with retries off on scrape-sensitive providers.
 - Per-provider throttling now supports shared per-minute budgets and concurrency caps across processes, with provider-specific limits for DuckDuckGo, SearXNG, and GDELT and slots released on completion or failure.
 - Provider cooldowns, failure streaks, and half-open probe leases now share a local SQLite runtime store across server processes with an in-memory fallback, and quota consumption is atomically reserved under an adjacent cross-process lock before dispatch so failed and empty attempts count and concurrent processes cannot exceed a cap.

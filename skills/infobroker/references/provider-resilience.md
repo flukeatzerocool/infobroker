@@ -45,6 +45,14 @@ selection so they do not consume a first-pass slot. Each bench carries bounded j
 coalesce into the in-flight bench without advancing the ladder. A half-open
 provider is probed once; a success closes the circuit.
 
+## Health probes
+
+Health is result-aware: a 200 is not healthy by itself. DuckDuckGo checks for
+an actual result or explicit no-results marker and never treats a 202 challenge
+as active; SearXNG parses the JSON response and reports degraded when every
+engine is unresponsive; Wiby and GDELT parse their JSON bodies. A provider in
+open cooldown is reported with its cooldown instead of being live-probed.
+
 ## SearXNG (self-hosted)
 
 Set one or more instances, comma-separated; the provider tries them in order
@@ -75,5 +83,8 @@ services:
 ```
 
 Enable JSON output in both instances' `settings.yml` (`search.formats:
-[html, json]`) so the provider can read results. Put both URLs in
+[html, json]`) so the provider can read results. Copy
+`docs/searxng-settings.example.yml` as a template (Bing and Yahoo enabled,
+DuckDuckGo and Google CSE disabled inside SearXNG), probe each engine with
+`!bing` / `!yahoo`, then restart the container. Put the URLs in
 `INFOBROKER_SEARXNG_URL`; the second instance serves when the first fails.

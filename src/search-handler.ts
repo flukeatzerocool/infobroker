@@ -749,6 +749,7 @@ export async function doWebSearch(
 
   const opts: SearchOptions = { max_results: maxResults, safe_search: safeSearch, time_range: timeRange as SearchOptions["time_range"], page, region, content_type: contentType, language };
   let lastError: ToolErrorResponse | null = null;
+  let providerDiagnostics: Record<string, unknown> | undefined;
   // REQ-002: any rate-limit-attributable failure in the chain makes the final
   // error `rate_limited` in preference to a generic provider-unavailable code.
   let rateLimited = false;
@@ -903,6 +904,9 @@ export async function doWebSearch(
         signal,
         constraints: compiled.constraints,
         task_type: taskType,
+        onDiagnostics: (diagnostics) => {
+          providerDiagnostics = diagnostics;
+        },
       };
       const doCall = async (): Promise<SearchResult[]> => withProviderSlot(slug, () => provider.search(providerQuery, providerOpts));
 
@@ -1235,7 +1239,11 @@ export async function doWebSearch(
         processing: processingForUrls(deepMeta.results.map((result) => result.url), finalized.collapsedCount),
         rescued,
         noResultsAttempts: attemptTrail,
-        extraMeta: { deep: true, pages_read: deepMeta.pages_read },
+        extraMeta: {
+          deep: true,
+          pages_read: deepMeta.pages_read,
+          ...(providerDiagnostics ? { provider_diagnostics: providerDiagnostics } : {}),
+        },
       });
     }
 
@@ -1248,6 +1256,7 @@ export async function doWebSearch(
       languageChain: chain,
       rescued,
       noResultsAttempts: attemptTrail,
+      ...(providerDiagnostics ? { extraMeta: { provider_diagnostics: providerDiagnostics } } : {}),
     });
   };
 

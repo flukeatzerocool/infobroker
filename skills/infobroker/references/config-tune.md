@@ -85,6 +85,15 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 | `retry_count` / `retry_backoff_ms` | Per-provider retries for 5xx errors only; 429 advances to fallback and cooldown honors `Retry-After`. Default interactive timeouts are 6–10 s and native fetch 20 s. |
 | `max_concurrency` | Maximum concurrent in-flight calls; a slot is released on completion, failure, or a short lease expiry. |
 
+## Search providers
+
+The shipped `general_web` chain is `searxng` (when configured), `duckduckgo`,
+then `wiby`; `news` starts with `searxng` before `duckduckgo`, `gdelt`, and
+`hacker_news`. SearXNG stays disabled in the shipped default until an operator
+sets `INFOBROKER_SEARXNG_URL` and enables it in `config.local.json`; the
+documented `docs/searxng-settings.example.yml` template enables Bing/Yahoo and
+disables DuckDuckGo/Google CSE inside SearXNG.
+
 ## Shared runtime state
 
 Provider cooldowns, failure streaks, and half-open probe leases are stored in

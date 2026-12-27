@@ -392,6 +392,7 @@
   },
   "dispatch": {
     "general_web": [
+      "searxng",
       "duckduckgo",
       "wiby"
     ],
@@ -448,6 +449,7 @@
       "duckduckgo"
     ],
     "news": [
+      "searxng",
       "duckduckgo",
       "gdelt",
       "hacker_news"

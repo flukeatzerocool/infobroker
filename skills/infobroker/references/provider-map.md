@@ -8,7 +8,7 @@ dispatch chain, falling back in order.
 
 | Task type | Primary | Fallback 1 | Fallback 2 |
 |-----------|---------|-----------|-----------|
-| General web search | DuckDuckGo | Wiby | — |
+| General web search | SearXNG (if configured) | DuckDuckGo | Wiby |
 | Small web / blogs / non-commercial | Wiby | DuckDuckGo | — |
 | Encyclopedia article | Wikipedia | DuckDuckGo | — |
 | Word definition / etymology | Wiktionary | DuckDuckGo | — |
@@ -20,7 +20,7 @@ dispatch chain, falling back in order.
 | Quotation search | Wikiquote | DuckDuckGo | — |
 | Primary-text search | Wikisource | DuckDuckGo | — |
 | Code / technical Q&A | Stack Exchange | GitHub | DuckDuckGo |
-| Recent news | DuckDuckGo | GDELT | Hacker News |
+| Recent news | SearXNG (if configured) | DuckDuckGo | GDELT, Hacker News |
 | Financial filings / economic data | SEC EDGAR | World Bank | DuckDuckGo |
 | Historical web page | Internet Archive | DuckDuckGo | — |
 | Semantic / "find things like X" | DuckDuckGo | — | — |

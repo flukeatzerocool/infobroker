@@ -90,10 +90,17 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
 async function health(): Promise<{ status: string; avgLatencyMs: number }> {
   const start = Date.now();
   try {
-    const resp = await infobrokerFetch(`${WIBY_URL}?q=test`, { providerSlug: "wiby" });
+    const resp = await infobrokerFetch(`${WIBY_JSON_URL}?q=test`, { providerSlug: "wiby" });
     const elapsed = Date.now() - start;
-    if (resp.ok) return { status: "active", avgLatencyMs: elapsed };
-    return { status: "degraded", avgLatencyMs: elapsed };
+    if (!resp.ok) return { status: "degraded", avgLatencyMs: elapsed };
+    try {
+      const rows = (await resp.json()) as unknown;
+      return Array.isArray(rows) && rows.length > 0
+        ? { status: "active", avgLatencyMs: elapsed }
+        : { status: "degraded", avgLatencyMs: elapsed };
+    } catch {
+      return { status: "degraded", avgLatencyMs: elapsed };
+    }
   } catch {
     return { status: "inactive", avgLatencyMs: Date.now() - start };
   }

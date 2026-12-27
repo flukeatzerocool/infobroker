@@ -181,11 +181,14 @@ export async function doProviderHealth(providerSlug: string): Promise<string> {
 
   let probeStatus: "active" | "degraded" | "inactive" | undefined;
   let probeLatencyMs: number | undefined;
-  if (probeEligible && registeredProvider) {
+  let probeDiagnostics: Record<string, unknown> | undefined;
+  const cooling = inCooldown(providerSlug);
+  if (probeEligible && registeredProvider && !cooling) {
     try {
       const h = await registeredProvider.health();
       probeStatus = h.status as "active" | "degraded" | "inactive";
       probeLatencyMs = h.avgLatencyMs;
+      probeDiagnostics = h.diagnostics;
       // REQ-024b: the live probe must not overwrite the recorded last-success
       // timestamp — last_success reflects operational history, not this probe.
     } catch (e) {
@@ -216,7 +219,8 @@ export async function doProviderHealth(providerSlug: string): Promise<string> {
     avgLatencyMs,
     authOk: providerUsable(providerSlug, config),
     history: providerHistory(providerSlug),
-    cooldownRemainingMs: inCooldown(providerSlug) ? cooldownRemainingMs(providerSlug) : undefined,
+    cooldownRemainingMs: cooling ? cooldownRemainingMs(providerSlug) : undefined,
+    diagnostics: probeDiagnostics,
   });
 
   return `[OK] ${json({

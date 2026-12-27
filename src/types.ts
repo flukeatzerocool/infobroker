@@ -351,6 +351,7 @@ export interface HealthReport {
     | "exhausted"
     | "cooling_down";
   cooldown_remaining_ms?: number;
+  provider_diagnostics?: ProviderDiagnostics;
 }
 
 export interface ToolMeta {
@@ -715,11 +716,13 @@ export interface DoiRecord {
   oa_status?: string;
 }
 
+export type ProviderDiagnostics = Record<string, unknown>;
+
 export interface Provider {
   slug: string;
   tier: "builtin" | "free_http" | "self_hosted_http" | "keyed_http" | "generic_http";
   capabilities: string[];
-  health(): Promise<{ status: string; avgLatencyMs: number }>;
+  health(): Promise<{ status: string; avgLatencyMs: number; diagnostics?: ProviderDiagnostics }>;
   search(query: string, options?: SearchOptions): Promise<SearchResult[]>;
   fetchPage?(url: string, signal?: AbortSignal): Promise<string>;
   suggest?(query: string): Promise<string[]>;
@@ -744,6 +747,8 @@ export interface SearchOptions {
   constraints?: import("./query-dialects.js").QueryConstraints;
   /** REQ-020a: the resolved task type, so a provider can adapt (e.g. synonyms). */
   task_type?: string;
+  /** REQ-141: optional provider diagnostic callback surfaced as meta.provider_diagnostics. */
+  onDiagnostics?: (diagnostics: ProviderDiagnostics) => void;
 }
 
 export interface AnalysisConfig {

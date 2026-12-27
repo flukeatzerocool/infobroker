@@ -54,6 +54,44 @@ describe("multi-instance SearXNG (REQ-011)", () => {
     expect(h.fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("throws with engine diagnostics when every engine is unresponsive", async () => {
+    h.fetch.mockImplementation(async () =>
+      reply(200, {
+        results: [],
+        unresponsive_engines: [["bing", "CAPTCHA"], ["yahoo", "timeout"]],
+      }),
+    );
+    const diagnostics: Array<Record<string, unknown>> = [];
+    await expect(
+      provider.search!("empty", { onDiagnostics: (d) => diagnostics.push(d) }),
+    ).rejects.toThrow(/unresponsive engines.*bing.*yahoo/i);
+    expect(diagnostics.at(-1)).toMatchObject({
+      provider: "searxng",
+      result_count: 0,
+      unresponsive_engines: ["bing: CAPTCHA", "yahoo: timeout"],
+      unresponsive_count: 2,
+    });
+  });
+
+  it("treats JSON with all engines unresponsive as degraded health", async () => {
+    h.fetch.mockImplementation(async () =>
+      reply(200, { results: [], unresponsive_engines: [["bing", "CAPTCHA"]] }),
+    );
+    const report = await provider.health!();
+    expect(report.status).toBe("degraded");
+  });
+
+  it("reports diagnostics for a normal result set", async () => {
+    h.fetch.mockImplementation(async (url: string) =>
+      url.startsWith("http://searx-a.example")
+        ? reply(200, { results: [{ title: "ok", url: "https://example.com/1", content: "s" }], unresponsive_engines: [] })
+        : reply(503),
+    );
+    const diagnostics: Array<Record<string, unknown>> = [];
+    await provider.search!("diag", { onDiagnostics: (d) => diagnostics.push(d) });
+    expect(diagnostics[0]).toMatchObject({ provider: "searxng", result_count: 1, unresponsive_count: 0 });
+  });
+
   it("health probes the next instance when the first fails", async () => {
     h.fetch.mockImplementation(async (url: string) =>
       url.startsWith("http://searx-a.example") ? reply(503) : reply(200, { results: [] })
