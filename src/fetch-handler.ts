@@ -4,7 +4,7 @@ import { throttle, withProviderSlot } from "./rate-limiter.js";
 import { consumeQuota } from "./quota.js";
 import { resolveProvider } from "./providers/index.js";
 import { retryWithBackoff, BotChallengeError } from "./retry.js";
-import { inCooldown, markCircuitSuccess } from "./cooldown.js";
+import { markCircuitSuccess, claimProbe, releaseProbe } from "./cooldown.js";
 import { recordProviderFailure } from "./provider-resilience.js";
 import { recordAttempt } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
@@ -948,15 +948,19 @@ async function runFetchAttempts(
       return null;
     }
     // REQ-038: a throttled renderer in cooldown is skipped without a new call.
-    if (inCooldown(slug)) {
+    // A half-open circuit admits one probe lease; concurrent attempts are refused.
+    const probe = claimProbe(slug);
+    if (!probe.allowed) {
       sessionStats.recordAttempt(slug, "cooldown");
       recordAttempt(slug, "cooldown");
       record?.(skipAttempt(slug, "cooldown"));
       return null;
     }
+    const probeLeased = probe.leased;
     // REQ-033: the fetch path honours the same per-provider quota as search.
     const quota = consumeQuota(slug, config.providers[slug]?.rate_limit);
     if (!quota.allowed) {
+      if (probeLeased) releaseProbe(slug);
       sessionStats.recordAttempt(slug, "quota");
       recordAttempt(slug, "quota");
       recordProviderError(slug, "quota exhausted");
@@ -1066,6 +1070,8 @@ async function runFetchAttempts(
       sessionStats.recordAttempt(slug, "error", failure.kind);
       recordAttempt(slug, "error", start > 0 ? Date.now() - start : 0, failure.kind);
       return null;
+    } finally {
+      if (probeLeased) releaseProbe(slug);
     }
   };
 

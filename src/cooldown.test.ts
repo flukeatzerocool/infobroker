@@ -14,6 +14,8 @@ import {
   activeCooldowns,
   configureCircuit,
   resetCircuit,
+  claimProbe,
+  releaseProbe,
 } from "./cooldown.js";
 import { decideCircuit } from "./circuit-policy.js";
 
@@ -144,5 +146,53 @@ describe("circuit states (REQ-038a)", () => {
     markCircuitSuccess("searxng");
     expect(circuitState("searxng")).toBe("closed");
     expect(circuitOpenCount("searxng")).toBe(0);
+  });
+});
+
+// @implements REQ-038a half-open
+describe("half-open probe lease (REQ-038a)", () => {
+  afterEach(() => {
+    resetCircuit();
+    configureCircuit({ jitter_ratio: 0 });
+  });
+
+  it("allows a closed circuit without a lease and refuses an open one", () => {
+    const now = 31_000_000;
+    expect(claimProbe("probe-closed", now)).toEqual({ allowed: true, leased: false });
+    markCooldown("probe-open", 1_000, now);
+    expect(claimProbe("probe-open", now + 500)).toEqual({ allowed: false, leased: false });
+  });
+
+  it("admits one half-open probe at a time and releases on completion", () => {
+    const now = 32_000_000;
+    configureCircuit({ jitter_ratio: 0 });
+    markCooldown("probe-half", 1_000, now);
+    const half = now + 1_000;
+    expect(claimProbe("probe-half", half)).toEqual({ allowed: true, leased: true });
+    expect(claimProbe("probe-half", half + 1)).toEqual({ allowed: false, leased: false });
+    releaseProbe("probe-half");
+    expect(claimProbe("probe-half", half + 2)).toEqual({ allowed: true, leased: true });
+    releaseProbe("probe-half");
+  });
+
+  it("clears the lease on success, failure, and expired-lease reclaim", () => {
+    const now = 33_000_000;
+    configureCircuit({ jitter_ratio: 0 });
+    markCooldown("probe-success", 1_000, now);
+    expect(claimProbe("probe-success", now + 1_000)).toEqual({ allowed: true, leased: true });
+    markCircuitSuccess("probe-success");
+    expect(circuitState("probe-success", now + 1_000)).toBe("closed");
+
+    markCooldown("probe-failure", 1_000, now);
+    expect(claimProbe("probe-failure", now + 1_000)).toEqual({ allowed: true, leased: true });
+    markCooldown("probe-failure", 300_000, now + 1_001);
+    expect(claimProbe("probe-failure", now + 1_002)).toEqual({ allowed: false, leased: false });
+    expect(claimProbe("probe-failure", now + 1_001 + 300_000)).toEqual({ allowed: true, leased: true });
+    releaseProbe("probe-failure");
+
+    markCooldown("probe-expiry", 1_000, now);
+    expect(claimProbe("probe-expiry", now + 1_000)).toEqual({ allowed: true, leased: true });
+    expect(claimProbe("probe-expiry", now + 1_000 + 30_001)).toEqual({ allowed: true, leased: true });
+    releaseProbe("probe-expiry");
   });
 });

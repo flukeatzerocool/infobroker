@@ -43,7 +43,9 @@ that are cooling, quota-exhausted, or unusable are filtered before chain
 selection so they do not consume a first-pass slot. Each bench carries bounded jitter
 (20% by default) so a fleet does not retry in lockstep. Concurrent failure reports while a circuit is already open
 coalesce into the in-flight bench without advancing the ladder. A half-open
-provider is probed once; a success closes the circuit.
+provider admits one probe across processes through a short lease; concurrent
+attempts skip dispatch without spending quota, and success, failure,
+cancellation, or timeout releases the lease. A success closes the circuit.
 
 ## Health probes
 

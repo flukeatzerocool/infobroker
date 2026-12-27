@@ -72,6 +72,23 @@ describe("shared provider runtime state (REQ-030, REQ-033, REQ-038)", () => {
     expect(claimHalfOpenLease("probe", now + 1_000 + 30_001)).toBe(true);
   });
 
+  it("persists and clears the half-open lease across connections", () => {
+    const now = 2_500_000;
+    expect(openProviderCircuit("probe-shared", now + 1_000, now)).toBe(true);
+    expect(claimHalfOpenLease("probe-shared", now + 1_000)).toBe(true);
+    const other = new DatabaseSync(stateFile);
+    try {
+      const row = other.prepare("SELECT half_open_lease_until_ms FROM provider_runtime WHERE provider = ?").get("probe-shared") as
+        | { half_open_lease_until_ms: number | null }
+        | undefined;
+      expect(row?.half_open_lease_until_ms).not.toBeNull();
+      other.prepare("UPDATE provider_runtime SET half_open_lease_until_ms = NULL WHERE provider = ?").run("probe-shared");
+    } finally {
+      other.close();
+    }
+    expect(claimHalfOpenLease("probe-shared", now + 1_001)).toBe(true);
+  });
+
   it("shares pacing windows and concurrency leases across connections", () => {
     const now = 3_000_000;
     const first = reserveSharedRate("paced", now, { perSecond: 1, perMinute: 2 });

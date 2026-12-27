@@ -19,6 +19,8 @@ import {
   sharedMarkCircuitSuccess,
   sharedResetCircuit,
   openProviderCircuit,
+  claimHalfOpenLease,
+  clearHalfOpenLease,
 } from "./provider-state.js";
 
 export type CircuitState = "closed" | "open" | "half-open";
@@ -93,6 +95,32 @@ export function circuitOpenCount(slug: string): number {
 /** REQ-111b: clear one circuit, or every circuit when no slug is given. */
 export function resetCircuit(slug?: string): void {
   sharedResetCircuit(slug);
+}
+
+export interface ProbeClaim {
+  /** Whether the caller may dispatch to this provider now. */
+  allowed: boolean;
+  /** True when this caller holds the half-open probe lease to release later. */
+  leased: boolean;
+}
+
+/**
+ * REQ-038a: claim the single half-open probe before dispatch. A closed circuit
+ * is allowed without a lease; an open circuit is refused; a half-open circuit
+ * admits one caller and refuses concurrent ones until the probe releases or
+ * the lease expires. Panic dispatch bypasses this claim.
+ */
+export function claimProbe(slug: string, now: number = Date.now()): ProbeClaim {
+  const state = circuitState(slug, now);
+  if (state === "closed") return { allowed: true, leased: false };
+  if (state === "open") return { allowed: false, leased: false };
+  const claimed = claimHalfOpenLease(slug, now);
+  return claimed ? { allowed: true, leased: true } : { allowed: false, leased: false };
+}
+
+/** REQ-038a: release a half-open probe lease; idempotent. */
+export function releaseProbe(slug: string): void {
+  clearHalfOpenLease(slug);
 }
 
 /** A success closes the circuit and clears the escalation. */

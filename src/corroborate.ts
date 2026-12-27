@@ -11,7 +11,7 @@ import {
 import { throttle, withProviderSlot } from "./rate-limiter.js";
 import { checkQuota, consumeQuota } from "./quota.js";
 import { retryWithBackoff } from "./retry.js";
-import { inCooldown, markCircuitSuccess } from "./cooldown.js";
+import { inCooldown, markCircuitSuccess, claimProbe, releaseProbe } from "./cooldown.js";
 import { recordProviderFailure } from "./provider-resilience.js";
 import { recordProviderError, recordProviderSuccess } from "./provider-history.js";
 import { isKbConfigured, kbSearchAsync, resolveCollectionScope } from "./kb.js";
@@ -1134,23 +1134,29 @@ export async function corroborate(
                 if (inCooldown(slug)) {
                   return { slug, results: null, entry: skipAttempt(slug, "cooldown") };
                 }
-                const q = checkQuota(slug, config.providers[slug]?.rate_limit);
-                if (q.exhausted) {
-                  return { slug, results: null, entry: skipAttempt(slug, "quota_exhausted") };
+                const probe = claimProbe(slug);
+                if (!probe.allowed) {
+                  return { slug, results: null, entry: skipAttempt(slug, "cooldown") };
                 }
-                const searcher = resolveSearcher(slug, searchers);
-                if (!searcher) {
-                  return { slug, results: null, entry: skipAttempt(slug, "unusable", "no_search") };
-                }
-                // Reserve before dispatch: the slot is spent even when the
-                // attempt throws, and the reservation is synchronous.
-                if (!tryReserveCall()) return { slug, results: null, entry: null };
-                const quota = consumeQuota(slug, config.providers[slug]?.rate_limit);
-                if (!quota.allowed) {
-                  return { slug, results: null, entry: skipAttempt(slug, "quota_exhausted") };
-                }
-                const attemptStarted = Date.now();
+                const probeLeased = probe.leased;
                 try {
+                  const q = checkQuota(slug, config.providers[slug]?.rate_limit);
+                  if (q.exhausted) {
+                    return { slug, results: null, entry: skipAttempt(slug, "quota_exhausted") };
+                  }
+                  const searcher = resolveSearcher(slug, searchers);
+                  if (!searcher) {
+                    return { slug, results: null, entry: skipAttempt(slug, "unusable", "no_search") };
+                  }
+                  // Reserve before dispatch: the slot is spent even when the
+                  // attempt throws, and the reservation is synchronous.
+                  if (!tryReserveCall()) return { slug, results: null, entry: null };
+                  const quota = consumeQuota(slug, config.providers[slug]?.rate_limit);
+                  if (!quota.allowed) {
+                    return { slug, results: null, entry: skipAttempt(slug, "quota_exhausted") };
+                  }
+                  const attemptStarted = Date.now();
+                  try {
                   // REQ-030: each attempt is throttled, retries included.
                   const attemptSearch = async () => {
                     await throttle(slug);
@@ -1175,14 +1181,17 @@ export async function corroborate(
                       ms: elapsed,
                     },
                   };
-                } catch (e) {
-                  recordProviderError(slug, e instanceof Error ? e.message : String(e));
-                  recordProviderFailure(slug, e, config, { useDefaultPolicy: true });
-                  return {
-                    slug,
-                    results: null,
-                    entry: { ...classifyAttemptError(e, slug), ms: Date.now() - attemptStarted },
-                  };
+                  } catch (e) {
+                    recordProviderError(slug, e instanceof Error ? e.message : String(e));
+                    recordProviderFailure(slug, e, config, { useDefaultPolicy: true });
+                    return {
+                      slug,
+                      results: null,
+                      entry: { ...classifyAttemptError(e, slug), ms: Date.now() - attemptStarted },
+                    };
+                  }
+                } finally {
+                  if (probeLeased) releaseProbe(slug);
                 }
               }),
             );
@@ -1232,18 +1241,25 @@ export async function corroborate(
             attemptSink.record(withScope(skipAttempt(slug, "cooldown"), refinedQuery));
             return null;
           }
-          const searcher = resolveSearcher(slug, searchers);
-          if (!searcher) {
-            attemptSink.record(withScope(skipAttempt(slug, "unusable", "no_search"), refinedQuery));
+          const probe = claimProbe(slug);
+          if (!probe.allowed) {
+            attemptSink.record(withScope(skipAttempt(slug, "cooldown"), refinedQuery));
             return null;
           }
-          const quota = consumeQuota(slug, config.providers[slug]?.rate_limit);
-          if (!quota.allowed) {
-            attemptSink.record(withScope(skipAttempt(slug, "quota_exhausted"), refinedQuery));
-            return null;
-          }
-          const attemptStarted = Date.now();
+          const probeLeased = probe.leased;
           try {
+            const searcher = resolveSearcher(slug, searchers);
+            if (!searcher) {
+              attemptSink.record(withScope(skipAttempt(slug, "unusable", "no_search"), refinedQuery));
+              return null;
+            }
+            const quota = consumeQuota(slug, config.providers[slug]?.rate_limit);
+            if (!quota.allowed) {
+              attemptSink.record(withScope(skipAttempt(slug, "quota_exhausted"), refinedQuery));
+              return null;
+            }
+            const attemptStarted = Date.now();
+            try {
             // REQ-030: each attempt is throttled, retries included.
             const attemptSearch = async () => {
               await throttle(slug);
@@ -1270,16 +1286,19 @@ export async function corroborate(
               ),
             );
             return { slug, results };
-          } catch (e) {
-            recordProviderError(slug, e instanceof Error ? e.message : String(e));
-            recordProviderFailure(slug, e, config, { useDefaultPolicy: true });
-            attemptSink.record(
-              withScope(
-                { ...classifyAttemptError(e, slug), ms: Date.now() - attemptStarted },
-                refinedQuery,
-              ),
-            );
-            return null;
+            } catch (e) {
+              recordProviderError(slug, e instanceof Error ? e.message : String(e));
+              recordProviderFailure(slug, e, config, { useDefaultPolicy: true });
+              attemptSink.record(
+                withScope(
+                  { ...classifyAttemptError(e, slug), ms: Date.now() - attemptStarted },
+                  refinedQuery,
+                ),
+              );
+              return null;
+            }
+          } finally {
+            if (probeLeased) releaseProbe(slug);
           }
         })
       );

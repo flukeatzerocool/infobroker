@@ -4,6 +4,7 @@
 // policy, blocklist, domain policy, auto-index) without reordering its RRF
 // output. Exercised through the spawned server against loopback providers.
 import { afterAll, describe, expect, test } from "vitest";
+import { createServer } from "node:http";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -361,5 +362,79 @@ describe("search batch quality weighting (REQ-020i/REQ-020h)", () => {
     const weighted = await run(0.35);
     expect(zero[0]).toBe("https://reddit.com/r/x");
     expect(weighted[0]).toBe("https://reuters.com/article");
+  }, 30_000);
+});
+
+// @implements REQ-038a half-open
+describe("half-open provider admits one probe (REQ-038a)", () => {
+  test("a second concurrent search skips dispatch while the first probe is in flight", async () => {
+    let requests = 0;
+    let opened = false;
+    const httpServer = createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      const query = url.searchParams.get("q") ?? "";
+      if (!query.startsWith("probe ")) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ results: [{ title: "Probe result", url: "https://probe.example/health", snippet: "health body" }] }));
+        return;
+      }
+      requests++;
+      if (query === "probe open circuit" && !opened) {
+        opened = true;
+        res.writeHead(429, { "content-type": "application/json", "retry-after": "0" });
+        res.end(JSON.stringify({ error: "rate limited" }));
+        return;
+      }
+      const respond = () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ results: [{ title: "Probe result", url: "https://probe.example/1", snippet: "probe body" }] }));
+      };
+      if (query === "probe half open") setTimeout(respond, 180);
+      else respond();
+    });
+    await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+    const address = httpServer.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    try {
+      const cfg = writeHermeticConfig(`http://127.0.0.1:${port}`, {
+        providers: [provider("stub_a", `http://127.0.0.1:${port}`)],
+        chains: { general_web: ["stub_a"] },
+        output: {
+          hedge_enabled: false,
+          circuit: {
+            rate_limit_bench_ms: [400, 5000],
+            auth_bench_ms: [3600000, 21600000, 86400000],
+            captcha_bench_ms: [120000, 600000, 1800000, 7200000],
+            server_after_failures: 3,
+            server_bench_ms: 30000,
+            parse_after_failures: 2,
+            parse_bench_ms: 900000,
+            jitter_ratio: 0,
+          },
+        },
+      });
+      await withServer({ env: cfg.env }, async (call) => {
+        const first = await search(call, { query: "probe open circuit", fresh: true });
+        expect(first.status).toBe("error");
+        expect(requests).toBe(1);
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        const probe = call("tools/call", {
+          name: "infobroker_search_web",
+          arguments: { query: "probe half open", fresh: true },
+        });
+        for (let i = 0; i < 100 && requests < 2; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        expect(requests).toBe(2);
+        const concurrent = await search(call, { query: "probe concurrent", fresh: true });
+        expect(concurrent.status).toBe("error");
+        const probeMessage = await probe;
+        const probeText = (probeMessage.result as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? "";
+        expect(probeText.startsWith("[OK] ")).toBe(true);
+        expect(requests).toBe(2);
+      });
+    } finally {
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    }
   }, 30_000);
 });

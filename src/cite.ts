@@ -12,7 +12,7 @@ import { citationFor } from "./bibtex.js";
 import { resolveProvider } from "./providers/index.js";
 import { retryWithBackoff } from "./retry.js";
 import { checkQuota, consumeQuota } from "./quota.js";
-import { inCooldown } from "./cooldown.js";
+import { inCooldown, claimProbe, releaseProbe } from "./cooldown.js";
 import { throttle, withProviderSlot } from "./rate-limiter.js";
 import { providerOperational } from "./corroborate.js";
 import { recordProviderFailure } from "./provider-resilience.js";
@@ -258,6 +258,13 @@ export async function searchCitations(
     while (nextTask < tasks.length) {
       const task = tasks[nextTask++]!;
       const { index, slug, searcher } = task;
+      const probe = claimProbe(slug);
+      if (!probe.allowed) {
+        statuses[index] = { slug, status: "skipped", references: 0, reason: "cooldown" };
+        entries[index] = skipEntry(slug, "cooldown");
+        continue;
+      }
+      const probeLeased = probe.leased;
       const attemptStarted = Date.now();
       try {
         const providerConfig = config.providers[slug];
@@ -305,6 +312,8 @@ export async function searchCitations(
           reason: message,
         };
         entries[index] = { ...classifyAttemptError(e, slug), ms };
+      } finally {
+        if (probeLeased) releaseProbe(slug);
       }
     }
   };

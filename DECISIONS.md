@@ -2,6 +2,16 @@
 
 ## Active Decisions
 
+### D-226: Half-Open Probe Leases Gate Every Dispatch Path (CR-7; 2026-12-27)
+
+A half-open circuit no longer admits concurrent probes. Every dispatch path —
+search, fetch, citations, and corroboration — claims a probe lease before quota
+or the outbound call: a closed circuit dispatches without a lease, an open one
+is refused as cooling, and a half-open circuit admits one caller while
+refusing concurrent callers without spending quota or issuing a request. The
+lease releases on success, failure, cancellation, and timeout, and panic
+dispatch keeps its deliberate bypass.
+
 ### D-225: One Authority Policy for Ranking and Contradiction (CR-5, CR-11; 2026-12-27)
 
 Source-quality tier and score now share one precedence — blocked, low,

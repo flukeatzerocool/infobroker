@@ -10,7 +10,7 @@ import { ignoredOperators, parseQuery } from "./query.js";
 import { compileQuery } from "./query-dialects.js";
 import { academicFanoutSlugs, mergeAcademicGroups } from "./academic-merge.js";
 import { snowballFromSeed } from "./snowball.js";
-import { inCooldown, circuitState, markCircuitSuccess, panicPick } from "./cooldown.js";
+import { inCooldown, circuitState, markCircuitSuccess, panicPick, claimProbe, releaseProbe } from "./cooldown.js";
 import { recordProviderFailure } from "./provider-resilience.js";
 import { recordAttempt } from "./call-log.js";
 import { sessionStats } from "./session-stats.js";
@@ -860,15 +860,20 @@ export async function doWebSearch(
       return null;
     }
     // REQ-038: a provider in cooldown is skipped without a new outbound call,
-    // even when it is the chain primary. The skip is recorded as a rate-limit
-    // failure so a fully-cooled chain reports exhaustion rather than empty.
-    if (inCooldown(slug) && slug !== panicSlug) {
-      rateLimited = true;
-      lastError = err(slug, "rate_limited", "Provider is cooling down", providerRemediation("Retry after the cooldown window"));
-      sessionStats.recordAttempt(slug, "cooldown");
-      recordAttempt(slug, "cooldown");
-      recordTrailAttempt({ provider: slug, outcome: "cooldown" });
-      return null;
+    // even when it is the chain primary. A half-open circuit admits one probe;
+    // a concurrent attempt is refused the same way. Panic dispatch bypasses.
+    let probeLeased = false;
+    if (slug !== panicSlug) {
+      const probe = claimProbe(slug);
+      if (!probe.allowed) {
+        rateLimited = true;
+        lastError = err(slug, "rate_limited", "Provider is cooling down", providerRemediation("Retry after the cooldown window"));
+        sessionStats.recordAttempt(slug, "cooldown");
+        recordAttempt(slug, "cooldown");
+        recordTrailAttempt({ provider: slug, outcome: "cooldown" });
+        return null;
+      }
+      probeLeased = probe.leased;
     }
     const attemptController = new AbortController();
     const attemptSignal = signal
@@ -1050,6 +1055,8 @@ export async function doWebSearch(
         ...(errorMs !== undefined ? { ms: errorMs } : {}),
       });
       return null;
+    } finally {
+      if (probeLeased) releaseProbe(slug);
     }
   };
 
