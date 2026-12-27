@@ -21,6 +21,16 @@
 
 **Trigger:** the approved plan starts execution in a fresh AIP session; closes when Increments 1–4 land and `npm run check` passes.
 
+## Editorial corrections and revision metadata
+- Add an optional corrections/revision field to `article-manifest` and propagate it through report receipts and verification.
+- Document the update workflow for a published article that has been corrected.
+**Trigger:** an article needs an in-place correction recorded in its archived receipt.
+
+## Automated article link-liveness check
+- Add a deterministic link-liveness check for article manifest source URLs, reporting reachability without gating on transient network failures.
+- Cover live, blocked, dead, error, and unverified states with hermetic fixtures.
+**Trigger:** manual link-liveness review repeatedly misses dead source links in published articles.
+
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`

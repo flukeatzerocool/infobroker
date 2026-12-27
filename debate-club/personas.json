@@ -62,5 +62,16 @@
     "tools": ["infobroker_search_web", "infobroker_fetch_page"],
     "success_criteria": ["workflow token emitted", "claims cited", "audience-appropriate structure"],
     "rubric_lens": "Judge whether the writing skill produced a structured, cited deliverable for its stated audience."
+  },
+  {
+    "id": "editorial-user",
+    "label": "Editorial writer",
+    "audience": "general",
+    "intent": "article-editorial",
+    "stage_span": ["analysis", "dissemination"],
+    "feature_groups": [7],
+    "tools": ["infobroker_search_web", "infobroker_fetch_page"],
+    "success_criteria": ["article manifest present", "claims ledger cited", "reader-context rules applied", "completion token emitted"],
+    "rubric_lens": "Judge the article manifest, claims ledger, reader-context rules, and anti-slop contract."
   }
 ]

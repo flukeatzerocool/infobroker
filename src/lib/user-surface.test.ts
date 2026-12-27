@@ -146,6 +146,26 @@ describe("checkUserSurface", () => {
     expect(codes(base())).toEqual([]);
   });
 
+  it("accepts an editorial persona and article-editorial scenario", () => {
+    expect(DECLARED_SHAPES.includes("article-editorial")).toBe(true);
+    const input = base();
+    const personas = [
+      ...input.personas,
+      {
+        id: "editorial-user",
+        audience: "general",
+        intent: "article-editorial",
+        stage_span: ["analysis", "dissemination"],
+        feature_groups: [7],
+      },
+    ];
+    const labScenarios = [
+      ...input.labScenarios,
+      { id: "L10", persona: "editorial-user", shape: "article-editorial" },
+    ];
+    expect(checkUserSurface({ ...input, personas, labScenarios })).toEqual([]);
+  });
+
   it("flags a persona group that is not in the taxonomy", () => {
     expect(codes(base({ personas: [{ id: "a", feature_groups: [1, 2, 3, 4, 5, 7, 99] }] })))
       .toContain("persona-group-unknown");

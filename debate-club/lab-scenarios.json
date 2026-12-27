@@ -235,5 +235,29 @@
       "The brief is structured for a technical reader",
       "Contested points are flagged rather than smoothed over"
     ]
+  },
+  {
+    "id": "L10",
+    "persona": "editorial-user",
+    "shape": "article-editorial",
+    "mode": "positive",
+    "profile": "fresh",
+    "rubric_lens": "editorial-user",
+    "utterance": "Draft a short news article on why coastal cities are raising seawalls, using the article manifest, and end with the article completion token.",
+    "followups": [],
+    "tokens": ["editorial complete."],
+    "absent": [],
+    "sections": ["manifest", "claims"],
+    "tool_audit": {
+      "verify_claims": false,
+      "uses_infobroker": true
+    },
+    "rubric": [
+      "Article manifest present before the first section",
+      "Claims ledger classifies claims and cites sources",
+      "Reader-context rules applied (defined names, no prompt leakage)",
+      "Anti-slop pass removes repeated constructions",
+      "Completion token emitted as the final line"
+    ]
   }
 ]

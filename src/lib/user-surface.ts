@@ -34,6 +34,7 @@ export const DECLARED_SHAPES = [
   "monitoring-delta",
   "adversarial-red-team",
   "vetting-due-diligence",
+  "article-editorial",
 ] as const;
 
 /** Fixture shape names that name the same declared shape. */

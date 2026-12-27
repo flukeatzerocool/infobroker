@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Add an Article / Editorial persona and harness scenario covering the article workflow and record two follow-up roadmap items (editorial corrections metadata and automated link-liveness).
 - Expand the editorial writing and review skill standards with fallback voice, terminology, news/analysis/opinion labelling, plain-language readability, quote context, primary source and date checks, link-liveness, findings table, correction note, and audit ownership.
 - Broaden article style warnings to negative parallelism, filler phrases, vague intensifiers, and em-dash density, and document the heuristic metrics in the article template.
 - Harden the article manifest contract: add the general audience value across the shared audience list, report template, and search direction, and reject off-list audiences, malformed fields, invalid dates or claim statuses, and invalid or duplicate source ids.
