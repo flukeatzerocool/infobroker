@@ -47,7 +47,7 @@ references; quote speakers with context; keep house voice consistent.
 
 ## Validation and archive
 
-Run `scripts/validate-article.ts --article <file>` after drafting and after
+Run `npm run validate-article -- --article <file>` after drafting and after
 every substantive edit. Run independent editorial review and fact/quote audit,
 then archive with the article manifest receipt through
 `manage_kb (action: ingest, source_type: "report")` and check `meta.report_id`.

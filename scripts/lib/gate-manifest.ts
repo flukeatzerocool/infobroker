@@ -65,7 +65,7 @@ export const GATES: readonly Gate[] = [
   },
   {
     name: "check-report-fixtures",
-    description: "Report contract fixtures: skeleton, manifest, citations, Source Register (REQ-116)",
+    description: "Report and article contract fixtures: skeleton, manifest, citations, Source Register, article manifest (REQ-116, REQ-150)",
     fast: true,
   },
   {

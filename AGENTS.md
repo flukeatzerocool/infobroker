@@ -318,7 +318,7 @@ the table.
 | `npm run validate-readme` | README structure, tool/provider reconciliation, links, comparison table |
 | `npm run check-roadmap` | Roadmap admission rule: one section per item, 1–3 bullets, a `**Trigger:**` line |
 | `npm run check-non-goals` | Scope non-goals: list integrity in `DECISIONS.md` and a pointer from `ROADMAP.md` |
-| `npm run check-report-fixtures` | Report contract fixtures: skeleton, manifest, citations, Source Register (REQ-116) |
+| `npm run check-report-fixtures` | Report and article contract fixtures: skeleton, manifest, citations, Source Register, article manifest (REQ-116, REQ-150) |
 | `npm run check-script-discipline` | Script discipline: shebang + header, exit-code contract, import.meta.dirname, no empty catch; `bash -n` syntax and removed-flag (`--attach`) checks over shell entry points and `scripts/**/*.mjs` |
 | `npm run check-tdqs` | Deterministic TDQS 1.2 structural conformance over the live tool surface (REQ-106) |
 | `npm run check-intent-citations` | Routing citations resolve against the live tool schema; every registered tool and declared operation is cited (REQ-107) |

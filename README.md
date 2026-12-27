@@ -502,7 +502,7 @@ shared reference fixes one confidence, likelihood, and source-grade scale.
 Six writing sub-skills execute the writing phases: `summarization`
 condenses findings, `technical-writing` drafts reports, `proofreading`
 polishes language, `translation` localizes, and `editorial-writing` /
-`editorial-review` draft and independently review articles.
+`editorial-review` draft and independently review articles, validated by `npm run validate-article`.
 
 The writing pipeline requires a client that loads bundled skills; without
 skill loading, Infobroker provides tool-level research, not a finished report.

@@ -4176,3 +4176,14 @@ Render Check → Archive. `editorial-writing` owns voice calibration, the
 claims ledger, reader-context rules, and anti-slop drafting;
 `editorial-review` runs a fresh three-pass review and must rerun after
 substantive edits. Both state completion tokens imperatively (REQ-149).
+
+### D-156: Deterministic Article Quality Gate (2026-12-27)
+
+The final article, not a companion report dossier, is validated: a fenced
+`article-manifest` block must precede the first section and declare the article
+contract; word count, prompt leakage, verbatim quotes, linked sources, and
+blocked brief-claim phrases are errors while repeated contrast constructions,
+one-line paragraph ratio, and sentence-length statistics are warnings. The
+`validate-article` CLI exposes `--article`, `--json`, `--report-only`, and
+`--help`, and `check-report-fixtures` runs both report and article corpora so a
+defect fixture cannot silently pass.

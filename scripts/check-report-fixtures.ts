@@ -11,9 +11,11 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { handleHelp } from "./lib/args.js";
 import { validateReport } from "../src/lib/report-manifest.js";
+import { validateArticle } from "../src/lib/article-manifest.js";
 
 const ROOT = join(import.meta.dirname, "..");
 const FIXTURES = join(ROOT, "test-fixtures", "reports");
+const ARTICLE_FIXTURES = join(ROOT, "test-fixtures", "articles");
 
 const USAGE = `check-report-fixtures — report contract fixture gate (REQ-116)
 
@@ -58,19 +60,37 @@ function main(): void {
     console.error("no report fixtures found");
     process.exit(2);
   }
-  const results: FixtureResult[] = files.map((file) => {
-    const text = readFileSync(join(FIXTURES, file), "utf-8");
-    const validation = validateReport(text);
-    const expected: "pass" | "fail" = expectedToFail(file) ? "fail" : "pass";
-    const actual: "pass" | "fail" = validation.ok ? "pass" : "fail";
-    return {
-      file,
-      expected,
-      actual,
-      ok: expected === actual,
-      errors: validation.findings.filter((finding) => finding.level === "error").map((finding) => finding.code),
-    };
-  });
+  const articleFiles = existsSync(ARTICLE_FIXTURES)
+    ? readdirSync(ARTICLE_FIXTURES).filter((file) => file.endsWith(".md")).sort()
+    : [];
+  const results: FixtureResult[] = [
+    ...files.map((file) => {
+      const text = readFileSync(join(FIXTURES, file), "utf-8");
+      const validation = validateReport(text);
+      const expected: "pass" | "fail" = expectedToFail(file) ? "fail" : "pass";
+      const actual: "pass" | "fail" = validation.ok ? "pass" : "fail";
+      return {
+        file: `reports/${file}`,
+        expected,
+        actual,
+        ok: expected === actual,
+        errors: validation.findings.filter((finding) => finding.level === "error").map((finding) => finding.code),
+      };
+    }),
+    ...articleFiles.map((file) => {
+      const text = readFileSync(join(ARTICLE_FIXTURES, file), "utf-8");
+      const validation = validateArticle(text);
+      const expected: "pass" | "fail" = expectedToFail(file) ? "fail" : "pass";
+      const actual: "pass" | "fail" = validation.ok ? "pass" : "fail";
+      return {
+        file: `articles/${file}`,
+        expected,
+        actual,
+        ok: expected === actual,
+        errors: validation.findings.filter((finding) => finding.level === "error").map((finding) => finding.code),
+      };
+    }),
+  ];
 
   const failed = results.filter((result) => !result.ok);
   if (json) {

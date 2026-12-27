@@ -204,7 +204,7 @@ route to Infobroker first, falling back to built-ins only on error.
 
 ---
 
-REQ IDs use block reservations: 001–004, 073, 079, 133, 141 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026k`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113, 142, `142a`, 143, 144, 145, 146, 147, 148 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134, 149 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
+REQ IDs use block reservations: 001–004, 073, 079, 133, 141 (output/error contracts), 010–011, 013–015, 129, 104 (provider configuration), 020–021, 024, 026–028 and their sub-REQs `020a`–`020n`, `021a`–`021k`, `024a`–`024c`, `026a`–`026k`, `027a`, 121–124, 127–128, 130–132, `130a`, 135–137, 140, `131a`, `031a`, `031b` (core tools), 030–038 and `038a` (rate limiting and resilience), 040, 042–043, 091, 105, 111–113, 142, `142a`, 143, 144, 145, 146, 147, 148 and `111a`–`111b` (state, configuration, and distribution), 050–054, 088, 107, 114–120, 120a, 125–126, 134, 149–150 (client artifacts), 055, 077–078, 080–081, 089–090, 092, 106 (spec integrity and tool-definition quality), 060, 064–067, 072, 074–076, 076a–076b, 082–087, 103, 108–110 and sub-REQs `060a`–`060i` (knowledge base), 070–071, 095 (provider architecture), 096–102, 138, 139 (security and content safety).
 
 **Out of scope.** §4 defines functional requirements and tool contracts. Output format catalogs, file format specifications, and code-level interfaces are defined in `src/types.ts`. Worked examples and tutorials belong in the README.
 
@@ -309,7 +309,7 @@ A research request SHALL derive a query plan from the question: one variant per 
 WHEN the quality intent fuses provider lists and second-stage reranking is enabled, the tool SHALL reorder only the fused top-N results before returning them and SHALL preserve every result outside that window in its existing order. The stage SHALL be opt-in and default off and SHALL NOT run on the default fast path. Its window size and scoring mode SHALL come from configuration, and a mode that is unavailable SHALL leave the fused order unchanged rather than fail the request. The response SHALL report the applied mode and the count of results reordered. _Check:_ G0, G1.
 
 **REQ-021 — `fetch_page`**
-Fetch and extract URL content. Parameters: `url` (one URL or up to five), optional `renderer`, `max_length` (default 50000), `question`, `passage_size`, `max_passages`, `detect_date`, `crawl`, `extract`, and `raw`; an explicit `renderer` SHALL pin it for the fetch and DOI/archive fallback. When `max_length` is omitted the tool SHALL apply the configured fetch limit. A slow, throttled, or failing renderer SHALL fall back, racing another, preferring the primary in a grace window, returning first success and cancelling losers. HTML extraction SHALL keep main article content and omit boilerplate, cookie/ad chrome, and embedded markup. Array inputs SHALL run concurrently under one shared request deadline and merge with provenance, returning per-URL timeout errors and top-level `errors` beside successful results. _Check:_ G0, G1.
+Fetch and extract URL content. Parameters: `url` (one URL or up to five), optional `renderer`, `max_length` (default 50000), `question`, `passage_size`, `max_passages`, `detect_date`, `crawl`, `extract`, and `raw`; an explicit `renderer` SHALL pin it for the fetch and DOI/archive fallback. Omitted `max_length` SHALL use the configured fetch limit. A slow, throttled, or failing renderer SHALL fall back, racing another, preferring the primary in a grace window, returning first success and cancelling losers. HTML extraction SHALL keep main article content and omit boilerplate, cookie/ad chrome, and embedded markup. Array inputs SHALL run concurrently under one shared request deadline and merge with provenance, returning per-URL timeout errors and top-level `errors` beside successful results. _Check:_ G0, G1.
 
 **REQ-021a — `fetch_page` network-target safety**
 WHEN `fetch_page` receives a URL whose host resolves to a loopback, private, link-local, or metadata address, the tool SHALL refuse to fetch it and SHALL return an error per REQ-002 unless the configuration permits private-network targets. The guard SHALL be reapplied after each redirect hop, up to a maximum number of hops that SHALL be configurable in the configuration file. A refused target SHALL be reported with a code that distinguishes the safety refusal from a general fetch failure. A client-supplied configuration patch SHALL NOT alter a provider's network target. _Check:_ G1.
@@ -576,6 +576,9 @@ The build SHALL produce a gated-analysis skill at `skills/analysis-loop/SKILL.md
 
 **REQ-149 — Article workflow shape and editorial skills**
 The build SHALL provide an Article / Editorial workflow shape with a dedicated article template carrying an `article-manifest` block (title, dek, audience, voice, target length, tolerance, language, as-of date, claims, quotes, sources) and SHALL ship `editorial-writing` and `editorial-review` skills. The orchestrator SHALL route article requests to the shape and order the workflow Brief → Research → Draft → Lint → Independent Editorial Review → Fact/Quote Audit → Render Check → Archive. The review skill SHALL run casual-reader, fact/quote, and anti-slop/style passes, require a rerun after substantive edits, and both editorial skills SHALL state their completion tokens as imperative emit instructions. _Check:_ G3.
+
+**REQ-150 — Article manifest validator and gate**
+The build SHALL validate the final article itself through an article-manifest block carrying title, dek, audience, voice, target length, tolerance, language, as-of date, brief claims, quotes, and sources. Validation SHALL reject missing or misplaced manifests, word budgets outside tolerance, prompt leakage, quotes absent verbatim from the body, unlinked source URLs, and unsupported or disputed brief-claim phrases present in the body. It SHALL report repeated contrast constructions, one-line paragraph ratio, and sentence-length statistics as warnings, SHALL provide validate-article with --article, --json, --report-only, and --help, and SHALL gate committed good and defect article fixtures. Tolerance SHALL default to fifteen percent. _Check:_ G1, G3.
 
 **REQ-134 — Report Grade**
 A report receipt SHALL carry a grade whose structural result names each failed check and, when any cited claim is backed by a stored document, a grounding score. The grounding score SHALL be the share of cited claims with at least one stored-document source, and SHALL be absent rather than zero when no claim is so backed. The structural result SHALL report a claim with no source and an empty source URL. The grade SHALL be computed from the stored receipt and SHALL NOT gate the ingest. Ingest and verify_report SHALL return the grade and a summary of verdict claims, ledger matches, and unbacked claims; a match requires normalized claim text and agreement of every supplied verdict and confidence after mapping report-standard verdict labels and confidence bands to claim-ledger values. _Check:_ G1.
@@ -1551,6 +1554,7 @@ verdict is preserved (REQ-026f).
 | REQ-126 | Report artifact export | 4.7 | G3 |
 | REQ-134 | Report Grade | 4.7 | G1 |
 | REQ-149 | Article workflow shape and editorial skills | 4.7 | G3 |
+| REQ-150 | Article manifest validator and gate | 4.7 | G1, G3 |
 | REQ-055 | Spec-Code Traceability | 4.8 | G3 |
 | REQ-077 | REQ Manifest | 4.8 | G3 |
 | REQ-078 | Feature Taxonomy | 4.8 | G3 |
@@ -2117,7 +2121,7 @@ the table.
 | 4 | Knowledge Base | `manage_kb` | REQ-060, REQ-060a, REQ-060b, REQ-060c, REQ-060d, REQ-060e, REQ-060f, REQ-060g, REQ-060h, REQ-060i, REQ-064, REQ-065, REQ-066, REQ-067, REQ-072, REQ-074, REQ-075, REQ-076, REQ-076a, REQ-076b, REQ-082, REQ-083, REQ-084, REQ-085, REQ-086, REQ-087, REQ-103, REQ-108, REQ-109, REQ-110 | G0, G1 |
 | 5 | State, Resilience & Operations | `reload_config` | REQ-030, REQ-031, REQ-031a, REQ-031b, REQ-032, REQ-033, REQ-034, REQ-035, REQ-036, REQ-037, REQ-040, REQ-042, REQ-043, REQ-081, REQ-091, REQ-105, REQ-111, REQ-111a, REQ-112, REQ-113, REQ-142, REQ-142a, REQ-143, REQ-144, REQ-146, REQ-147, REQ-148 | G1, G3 |
 | 6 | Tool Surface & Contracts | (all 7 tools) | REQ-001, REQ-002, REQ-079, REQ-141, REQ-089, REQ-090, REQ-092, REQ-106 | G0, G1, G3 |
-| 7 | Dissemination & Report Contract | (no tools) | REQ-114, REQ-115, REQ-116, REQ-117, REQ-118, REQ-119, REQ-120, REQ-120a, REQ-125, REQ-126, REQ-134 | G1, G3 |
+| 7 | Dissemination & Report Contract | (no tools) | REQ-114, REQ-115, REQ-116, REQ-117, REQ-118, REQ-119, REQ-120, REQ-120a, REQ-125, REQ-126, REQ-134, REQ-150 | G1, G3 |
 | 8 | Spec Governance | (no tools) | REQ-055, REQ-077, REQ-078, REQ-080 | G3 |
 | 9 | Security & Content Safety | (all 7 tools, enforced server-side) | REQ-145, REQ-096, REQ-097, REQ-098, REQ-099, REQ-100, REQ-101, REQ-102, REQ-138 | G0, G1, G3 |
 | 10 | Client Skills | (no tools) | REQ-050, REQ-051, REQ-052, REQ-053, REQ-054, REQ-107, REQ-149 | G3 |
@@ -2129,7 +2133,7 @@ Notes:
   that bind to every tool; the per-tool behavior REQs live in their thematic
   group (1–5). A cross-tool MCP contract suite exercises all seven tools in compact and verbose modes.
 - **Group 7** and **Group 10** are build concerns with no runtime tool surface:
-  Group 7 is the server-side report contract (REQ-114–120a, REQ-125, REQ-126, REQ-134), Group 10 is the
+  Group 7 is the server-side report and article contract (REQ-114–120a, REQ-125, REQ-126, REQ-134, REQ-150), Group 10 is the
   client skills that write the prose (REQ-050–054, REQ-107, REQ-149). Group 7 is verified
   by the report fixtures and the G3 drift detector; Group 10 by file presence.
 - **Group 11** is the processing response contract (REQ-133): it governs fields on

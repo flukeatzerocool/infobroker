@@ -88,7 +88,7 @@ for (let match = reqPattern.exec(specText); match !== null; match = reqPattern.e
 
 // Client- and distribution-artifact REQs verified by file presence (skills,
 // docs, server.json, build wiring), not by src/ source citations.
-const artifactReqs = new Set(["REQ-050", "REQ-051", "REQ-052", "REQ-053", "REQ-054", "REQ-088", "REQ-091", "REQ-101", "REQ-114", "REQ-115", "REQ-116", "REQ-117", "REQ-118", "REQ-119", "REQ-120", "REQ-149"]);
+const artifactReqs = new Set(["REQ-050", "REQ-051", "REQ-052", "REQ-053", "REQ-054", "REQ-088", "REQ-091", "REQ-101", "REQ-114", "REQ-115", "REQ-116", "REQ-117", "REQ-118", "REQ-119", "REQ-120", "REQ-149", "REQ-150"]);
 
 // Meta-REQs that describe the spec process itself
 const metaReqs = new Set(["REQ-055", "REQ-077", "REQ-078", "REQ-080", "REQ-096"]);
@@ -1003,6 +1003,14 @@ function checkArtifactContent(): void {
   for (const fixture of ["editorial-writing.json", "editorial-review.json"]) {
     const fixturePath = join(ROOT, "test-fixtures", "skills", fixture);
     if (!existsSync(fixturePath)) error(`test-fixtures/skills/${fixture}: missing (REQ-149)`);
+  }
+
+  const articleModule = join(ROOT, "src", "lib", "article-manifest.ts");
+  if (!existsSync(articleModule) || !readFileSync(articleModule, "utf-8").includes("@implements REQ-150")) {
+    error("src/lib/article-manifest.ts: missing REQ-150 article-manifest validator");
+  }
+  if (!existsSync(join(ROOT, "scripts", "validate-article.ts"))) {
+    error("scripts/validate-article.ts: missing (REQ-150)");
   }
 
   // REQ-053: required reference files present; pipeline-map carries a Mermaid diagram.
