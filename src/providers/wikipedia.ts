@@ -1,5 +1,5 @@
 // @implements REQ-020 REQ-021 REQ-021i wikipedia-infobox
-import * as cheerio from "cheerio";
+import { loadHtml } from "../lib/html.js";
 import type { SearchResult, SearchOptions, Provider } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
@@ -96,7 +96,7 @@ async function fetchPage(url: string, signal?: AbortSignal): Promise<string> {
   // question ranking can select a fact ("attendance: 20,593") that stripHtml
   // would otherwise bury in prose. The table is removed from the body to avoid
   // returning every value twice.
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   const rows = collectInfoboxRows($);
   $("table.infobox").remove();
   const body = stripHtml($.html() || html);

@@ -1,6 +1,6 @@
 {
   "name": "infobroker",
-  "version": "2026.12.21",
+  "version": "2026.12.27",
   "description": "Infobroker MCP Server — multi-provider research & writing backend",
   "type": "module",
   "main": "dist/index.js",
@@ -115,20 +115,23 @@
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "cheerio": "^1.0.0",
     "tldts": "^7.4.10",
-    "zod": "^4.4.3"
+    "zod": "^4.4.3",
+    "css-select": "^7.0.0",
+    "domhandler": "^6.0.1",
+    "domutils": "4.1.2",
+    "htmlparser2": "^12.0.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@types/node": "^26.1.2",
-    "@vitest/coverage-v8": "4.1.10",
+    "@vitest/coverage-v8": "4.1.12",
     "js-yaml": "^5.2.3",
     "markdownlint-cli": "^0.50.0",
     "marked": "^18.1.2",
     "tsx": "^4.23.5",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.10"
+    "vitest": "4.1.12"
   },
   "engines": {
     "node": ">=24.0.0"
@@ -139,6 +142,11 @@
     },
     "markdownlint-cli": {
       "minimatch": "^11.0.1"
-    }
+    },
+    "hono": "4.13.26",
+    "katex": "0.19.3",
+    "domutils": "4.1.2",
+    "parse5": "8.1.1",
+    "css-what": "8.1.0"
   }
 }

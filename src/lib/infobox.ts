@@ -4,8 +4,7 @@
 // the page to prose (stripHtml) loses the key/value structure a fact query
 // needs. This module keeps that structure and is deliberately bounded so a
 // large article cannot turn into an unbounded fact harvest.
-import * as cheerio from "cheerio";
-import type { CheerioAPI } from "cheerio";
+import { loadHtml, type HtmlApi } from "./html.js";
 
 export interface InfoboxRow {
   key: string;
@@ -38,7 +37,7 @@ function cellsToRow(
   return null;
 }
 
-function rowFromElement($: CheerioAPI, origin: InfoboxRow["origin"], el: unknown): InfoboxRow | null {
+function rowFromElement($: HtmlApi, origin: InfoboxRow["origin"], el: unknown): InfoboxRow | null {
   const node = $(el as never);
   const headers = node
     .find("th")
@@ -58,7 +57,7 @@ function rowFromElement($: CheerioAPI, origin: InfoboxRow["origin"], el: unknown
 // form) or inherit the most recent header row and be zipped with it. The
 // header row itself (no <td> cells) never becomes a key/value row.
 function rowsFromElement(
-  $: CheerioAPI,
+  $: HtmlApi,
   origin: InfoboxRow["origin"],
   el: unknown,
   header: string[] | null,
@@ -90,7 +89,7 @@ function rowsFromElement(
   return rows;
 }
 
-export function collectInfoboxRows($: CheerioAPI): InfoboxRow[] {
+export function collectInfoboxRows($: HtmlApi): InfoboxRow[] {
   const rows: InfoboxRow[] = [];
   $("table.infobox tr").each((_i, el) => {
     if (rows.length >= MAX_INFOBOX_ROWS) return false;
@@ -101,7 +100,7 @@ export function collectInfoboxRows($: CheerioAPI): InfoboxRow[] {
   return rows;
 }
 
-export function collectTableRows($: CheerioAPI): InfoboxRow[] {
+export function collectTableRows($: HtmlApi): InfoboxRow[] {
   const rows: InfoboxRow[] = [];
   const tables = $("table.wikitable").toArray().slice(0, MAX_TABLES);
   for (const table of tables) {
@@ -133,11 +132,11 @@ export function collectTableRows($: CheerioAPI): InfoboxRow[] {
 }
 
 export function parseInfobox(html: string): InfoboxRow[] {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   return collectInfoboxRows($);
 }
 
 export function parseTables(html: string): InfoboxRow[] {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   return collectTableRows($);
 }

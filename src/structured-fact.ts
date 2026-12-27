@@ -5,7 +5,7 @@
 //
 // A fact is returned only when a source supplies it. Ambiguous or missing
 // values are reported as such; nothing is computed from other numbers.
-import * as cheerio from "cheerio";
+import { loadHtml } from "./lib/html.js";
 import type { SearchResult, StructuredFact, StructuredFactKind } from "./types.js";
 import { infobrokerFetch } from "./http.js";
 import { throttle } from "./rate-limiter.js";
@@ -372,7 +372,7 @@ export async function wikipediaFacts(url: string, kind: StructuredFactKind): Pro
   await throttle("wikipedia");
   const html = await fetchParseHtml(url);
   if (!html) return { facts: [], fact_status: "not_found", source: "wikipedia" };
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   const rows = [...collectInfoboxRows($), ...collectTableRows($)];
   return factFromRows(kind, rows, "wikipedia", url);
 }

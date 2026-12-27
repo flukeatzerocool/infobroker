@@ -3,7 +3,7 @@
 // "when was this last updated", a *publication* date does not. Only
 // modification evidence may be reported as `last_updated`; publication
 // evidence is reported separately rather than mislabelled (F-R4-C-2).
-import * as cheerio from "cheerio";
+import { loadHtml, type HtmlApi } from "./lib/html.js";
 
 export type DateEvidence = "header" | "meta" | "jsonld" | "time_tag";
 export type DateKind = "modified" | "published";
@@ -54,7 +54,7 @@ const PUBLISHED_META: Array<[string, string]> = [
   ['meta[name="citation_date"]', "content"],
 ];
 
-function fromMeta($: cheerio.CheerioAPI): DetectedDate[] {
+function fromMeta($: HtmlApi): DetectedDate[] {
   const found: DetectedDate[] = [];
   for (const [sel, attr] of MODIFIED_META) {
     const iso = parseIso($(sel).attr(attr) ?? "");
@@ -73,7 +73,7 @@ function fromMeta($: cheerio.CheerioAPI): DetectedDate[] {
   return found;
 }
 
-function fromJsonLd($: cheerio.CheerioAPI): DetectedDate[] {
+function fromJsonLd($: HtmlApi): DetectedDate[] {
   let modified: DetectedDate | undefined;
   let published: DetectedDate | undefined;
   $('script[type="application/ld+json"]').each((_, el) => {
@@ -106,7 +106,7 @@ function fromJsonLd($: cheerio.CheerioAPI): DetectedDate[] {
   return [modified, published].filter((d): d is DetectedDate => d !== undefined);
 }
 
-function fromTimeTag($: cheerio.CheerioAPI): DetectedDate[] {
+function fromTimeTag($: HtmlApi): DetectedDate[] {
   const val = $("time[datetime]").first().attr("datetime");
   if (!val) return [];
   const iso = parseIso(val);
@@ -126,7 +126,7 @@ export function detectDocumentDate(
 ): DetectedDate | undefined {
   const candidates: DetectedDate[] = [];
   if (headers) candidates.push(...fromHeaders(headers));
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   candidates.push(...fromMeta($), ...fromJsonLd($), ...fromTimeTag($));
   return candidates.find((c) => c.kind === "modified") ?? candidates[0];
 }

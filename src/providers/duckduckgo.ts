@@ -1,10 +1,9 @@
 // @implements REQ-020 REQ-020b
-import * as cheerio from "cheerio";
+import { loadHtml, USER_AGENT } from "../lib/html.js";
 import type { SearchResult, SearchOptions, Provider } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError, BotChallengeError } from "../retry.js";
 import { infobrokerFetch } from "../http.js";
-import { USER_AGENT } from "../lib/html.js";
 
 const DDG_URL = "https://html.duckduckgo.com/html/";
 const SUGGEST_URL = "https://duckduckgo.com/ac/";
@@ -40,7 +39,7 @@ async function search(query: string, options?: SearchOptions): Promise<SearchRes
   }
 
   const html = await resp.text();
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
 
   const rawResults: Array<Record<string, unknown>> = [];
 

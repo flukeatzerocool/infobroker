@@ -1,5 +1,5 @@
 // @implements REQ-021d REQ-021e
-import * as cheerio from "cheerio";
+import { loadHtml } from "./lib/html.js";
 
 export interface StructuredExtraction {
   jsonld: unknown[];
@@ -11,7 +11,7 @@ export interface StructuredExtraction {
 // and microdata. Pure and unit-testable: takes the fetched HTML, returns the
 // discovered structured objects, never mutates or replaces the page content.
 export function extractStructured(html: string): StructuredExtraction {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
 
   const jsonld: unknown[] = [];
   $('script[type="application/ld+json"]').each((_i, el) => {
@@ -59,7 +59,7 @@ export function extractStructured(html: string): StructuredExtraction {
 // REQ-021d: same-origin link discovery for the bounded crawl. Returns
 // absolute http(s) URLs found in the page, resolved against the base.
 export function extractLinks(html: string, base: string): string[] {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   const out = new Set<string>();
   $("a[href]").each((_i, el) => {
     const href = $(el).attr("href");

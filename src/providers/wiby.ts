@@ -1,7 +1,7 @@
 // @implements REQ-020 REQ-024b
 // Wiby exposes a documented JSON surface at /json/; the HTML parser stays as a
 // fallback for the older/degraded markup.
-import * as cheerio from "cheerio";
+import { loadHtml } from "../lib/html.js";
 import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
@@ -52,7 +52,7 @@ async function searchHtml(query: string, signal?: AbortSignal): Promise<SearchRe
   if (!resp.ok) throw new RetryableError(`Wiby returned HTTP ${resp.status}`, resp.status);
 
   const html = await resp.text();
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
 
   // Current markup: each result is a <blockquote> holding `a.tlink` (the
   // title and href), `p.url` (the display URL), and one plain <p> snippet.
