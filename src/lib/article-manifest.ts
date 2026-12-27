@@ -1,6 +1,8 @@
 // @implements REQ-150
 // Article manifest validation for the Article / Editorial workflow. The final
 // article is the artifact; the fenced article-manifest block is its contract.
+import { REPORT_AUDIENCES } from "./direction.js";
+
 export type ArticleFindingLevel = "error" | "warning";
 
 export interface ArticleFinding {
@@ -28,6 +30,10 @@ const REQUIRED_FIELDS = [
   "sources",
 ] as const;
 
+const SCALAR_FIELDS = ["title", "dek", "audience", "voice", "language", "as_of"] as const;
+const CLAIM_STATUSES = new Set(["supported", "attributed", "disputed", "unsupported", "opinion"]);
+const DATE_RE = /^[1-9]\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
 const PROMPT_LEAK_RE = /\bas an ai language model\b|\bsystem prompt\b|\bmy instructions\b|\bignore (?:all )?previous instructions\b/i;
 const SLOP_CONTRAST_RE = /That['’]s not [^.!?\n]+\.\s*That['’]s [^.!?\n]+\./gi;
 
@@ -39,6 +45,30 @@ interface ArticleManifest {
   quotes?: unknown;
   sources?: unknown;
   [key: string]: unknown;
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isValidDate(value: string): boolean {
+  if (!DATE_RE.test(value)) return false;
+  const [y, mo, d] = value.split("-").map(Number);
+  const dt = new Date(Date.UTC(y!, mo! - 1, d!));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo! - 1 && dt.getUTCDate() === d;
+}
+
+function isHttpUrl(u: string): boolean {
+  try {
+    const p = new URL(u);
+    return (p.protocol === "http:" || p.protocol === "https:") && p.hostname.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 function lineOf(text: string, offset: number): number {
@@ -83,18 +113,57 @@ export function validateArticle(text: string): ArticleValidation {
     add("error", "manifest_json", "article-manifest is not valid JSON", lineOf(text, block.start));
     return { ok: false, findings };
   }
+  const manifestLine = lineOf(text, block.start);
 
   for (const field of REQUIRED_FIELDS) {
     if (manifest[field] === undefined || manifest[field] === null) {
-      add("error", "manifest_field", `article-manifest missing required field '${field}'`, lineOf(text, block.start));
+      add("error", "manifest_field", `article-manifest missing required field '${field}'`, manifestLine);
+    }
+  }
+
+  // Scalar string fields: types checked only for present non-null fields.
+  for (const field of SCALAR_FIELDS) {
+    const value = manifest[field];
+    if (value === undefined || value === null) continue;
+    if (!isNonEmptyString(value)) {
+      add("error", "manifest_type", `article-manifest field '${field}' must be a non-empty string`, manifestLine);
+      continue;
+    }
+    if (field === "as_of" && !isValidDate(value)) {
+      add("error", "manifest_date", `article-manifest field 'as_of' is not a valid YYYY-MM-DD date: ${value}`, manifestLine);
+    }
+    if (field === "audience" && !(REPORT_AUDIENCES as readonly string[]).includes(value)) {
+      add("error", "audience_unknown", `article-manifest audience is not in the shared audience list: ${value}`, manifestLine);
+    }
+  }
+
+  // target_length: finite number > 0.
+  let targetLength: number | undefined;
+  if (manifest.target_length !== undefined && manifest.target_length !== null) {
+    if (typeof manifest.target_length === "number" && Number.isFinite(manifest.target_length) && manifest.target_length > 0) {
+      targetLength = manifest.target_length;
+    } else {
+      add("error", "manifest_type", "article-manifest field 'target_length' must be a finite number greater than zero", manifestLine);
+    }
+  }
+
+  // tolerance: absent/null or finite number in [0,1]; invalid falls back to 0.15.
+  let tolerance = 0.15;
+  if (manifest.tolerance !== undefined && manifest.tolerance !== null) {
+    if (
+      typeof manifest.tolerance === "number" &&
+      Number.isFinite(manifest.tolerance) &&
+      manifest.tolerance >= 0 &&
+      manifest.tolerance <= 1
+    ) {
+      tolerance = manifest.tolerance;
+    } else {
+      add("error", "manifest_type", "article-manifest field 'tolerance' must be absent/null or a finite number in [0,1]", manifestLine);
     }
   }
 
   const body = stripManifest(text, block);
   const bodyWords = wordCount(body);
-  const targetLength = typeof manifest.target_length === "number" ? manifest.target_length : undefined;
-  const toleranceRaw = manifest.tolerance;
-  const tolerance = typeof toleranceRaw === "number" && toleranceRaw >= 0 ? toleranceRaw : 0.15;
   if (targetLength !== undefined) {
     const low = targetLength * (1 - tolerance);
     const high = targetLength * (1 + tolerance);
@@ -111,35 +180,90 @@ export function validateArticle(text: string): ArticleValidation {
     add("error", "prompt_leak", "Article body leaks prompt or instruction text");
   }
 
-  const quotes = Array.isArray(manifest.quotes) ? manifest.quotes : [];
-  for (const quote of quotes) {
-    const value = quote && typeof quote === "object" ? (quote as { text?: unknown }).text : undefined;
-    if (typeof value === "string" && value.length > 0 && !body.includes(value)) {
-      add("error", "quote_missing", `Manifest quote is not verbatim in the article body: "${value.slice(0, 60)}"`);
-    }
+  // Collection shape checks.
+  let claims: unknown[] | null = null;
+  if (manifest.brief_claims !== undefined && manifest.brief_claims !== null) {
+    if (Array.isArray(manifest.brief_claims)) claims = manifest.brief_claims;
+    else add("error", "manifest_type", "article-manifest field 'brief_claims' must be an array", manifestLine);
+  }
+  let quotes: unknown[] | null = null;
+  if (manifest.quotes !== undefined && manifest.quotes !== null) {
+    if (Array.isArray(manifest.quotes)) quotes = manifest.quotes;
+    else add("error", "manifest_type", "article-manifest field 'quotes' must be an array", manifestLine);
+  }
+  let sources: unknown[] | null = null;
+  if (manifest.sources !== undefined && manifest.sources !== null) {
+    if (Array.isArray(manifest.sources)) sources = manifest.sources;
+    else add("error", "manifest_type", "article-manifest field 'sources' must be an array", manifestLine);
   }
 
-  const sources = Array.isArray(manifest.sources) ? manifest.sources : [];
+  // Sources: structural validation, then semantic checks only when collection is an array.
+  const validSourceIds = new Set<string>();
   const linkUrls = new Set<string>();
-  for (const match of body.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)) linkUrls.add(match[1]!);
-  for (const source of sources) {
-    const url = source && typeof source === "object" ? (source as { url?: unknown }).url : undefined;
-    if (typeof url === "string" && url.length > 0 && !linkUrls.has(url)) {
-      add("error", "unlinked_source", `Manifest source URL is not linked in the article body: ${url}`);
+  if (sources) {
+    for (const source of sources) {
+      if (isPlainObject(source) && isNonEmptyString(source.id)) validSourceIds.add(source.id);
+    }
+    for (const match of body.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)) linkUrls.add(match[1]!);
+
+    const seenSourceIds = new Set<string>();
+    for (const source of sources) {
+      const validShape = isPlainObject(source) && isNonEmptyString(source.id) && isNonEmptyString(source.url);
+      if (!validShape) {
+        add("error", "manifest_type", "article-manifest source entry must have non-empty string 'id' and 'url'", manifestLine);
+      } else {
+        const row = source as { id: string; url: string };
+        if (!isHttpUrl(row.url)) {
+          add("error", "source_invalid", `Manifest source URL is not absolute http(s): ${row.url}`, manifestLine);
+        }
+        if (seenSourceIds.has(row.id)) {
+          add("error", "source_duplicate", `Duplicate manifest source id: ${row.id}`, manifestLine);
+        }
+        seenSourceIds.add(row.id);
+      }
+      // unlinked_source retains its own rule and may co-emit with structural errors.
+      if (isPlainObject(source) && isNonEmptyString(source.url) && !linkUrls.has(source.url)) {
+        add("error", "unlinked_source", `Manifest source URL is not linked in the article body: ${source.url}`, manifestLine);
+      }
     }
   }
 
-  const claims = Array.isArray(manifest.brief_claims) ? manifest.brief_claims : [];
-  for (const claim of claims) {
-    if (!claim || typeof claim !== "object") continue;
-    const row = claim as { phrase?: unknown; status?: unknown };
-    if (
-      typeof row.phrase === "string" &&
-      row.phrase.length > 0 &&
-      (row.status === "unsupported" || row.status === "disputed") &&
-      body.toLowerCase().includes(row.phrase.toLowerCase())
-    ) {
-      add("error", "blocked_brief_claim", `Body contains a ${String(row.status)} brief claim phrase: "${row.phrase}"`);
+  // Quotes: structural validation, then semantic checks only when sources collection is an array.
+  if (quotes) {
+    for (const quote of quotes) {
+      const row = isPlainObject(quote) ? quote : null;
+      const textValue = row?.text;
+      const sourceValue = row?.source;
+      const validShape = isNonEmptyString(textValue) && isNonEmptyString(sourceValue);
+      if (!validShape) {
+        add("error", "manifest_type", "article-manifest quote entry must have non-empty string 'text' and 'source'", manifestLine);
+      }
+      if (isNonEmptyString(textValue) && !body.includes(textValue)) {
+        add("error", "quote_missing", `Manifest quote is not verbatim in the article body: "${textValue.slice(0, 60)}"`);
+      }
+      if (sources && validShape && !validSourceIds.has(sourceValue)) {
+        add("error", "quote_source", `Manifest quote source does not match a source id: ${sourceValue}`, manifestLine);
+      }
+    }
+  }
+
+  // Brief claims: structural validation, then status and blocked-phrase checks.
+  if (claims) {
+    for (const claim of claims) {
+      const row = isPlainObject(claim) ? claim : null;
+      const phrase = row?.phrase;
+      const status = row?.status;
+      const validShape = isNonEmptyString(phrase) && isNonEmptyString(status);
+      if (!validShape) {
+        add("error", "manifest_type", "article-manifest brief_claim entry must have non-empty string 'phrase' and 'status'", manifestLine);
+        continue;
+      }
+      if (!CLAIM_STATUSES.has(status)) {
+        add("error", "claim_status", `Manifest brief_claim status is not allowed: ${status}`, manifestLine);
+      }
+      if ((status === "unsupported" || status === "disputed") && body.toLowerCase().includes(phrase.toLowerCase())) {
+        add("error", "blocked_brief_claim", `Body contains a ${status} brief claim phrase: "${phrase}"`, manifestLine);
+      }
     }
   }
 

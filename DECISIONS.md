@@ -4197,3 +4197,7 @@ informational. KB receipt verification keeps its state ladder and adds
 per-source `unverifiable_reason` (`snippet_basis`, `not_cached`,
 `report_missing`) with aggregate counts. Health/spec report the shared
 provider-state path, and the scheduling roadmap section is removed at closeout.
+
+### D-158: Shared Audience Vocabulary and Article Manifest Validation (2026-12-27)
+
+The shared audience list gains a `general` value across the report template, the search direction description, and the article manifest, with one test reconciling all three surfaces. The article validator rejects off-list audiences, malformed field types, invalid dates or claim statuses, unresolved quote sources, and invalid or duplicate source ids, and the template documents the same rules.
