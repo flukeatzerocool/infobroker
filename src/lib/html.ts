@@ -138,12 +138,12 @@ export function htmlToText(html: string): string {
   if (!html) return "";
   if (!/<[a-z!/?]/i.test(html)) return html.trim();
   const $ = loadHtml(html);
-  $("script,style,noscript,template,svg,iframe,head").remove();
+  $("script,style,noscript,template,svg,iframe,head,.cookie-banner,.cookie-consent,.advertisement,.advert,.ad-slot").remove();
   $("*")
     .contents()
     .filter((_, node) => node.type === "comment")
     .remove();
-  $("nav,header,footer,aside,form,button,dialog")
+  $("nav,header,footer,aside,form,button,dialog,[role='navigation'],[role='banner'],[role='contentinfo'],[role='complementary']")
     .filter((_, element) => $(element).closest("main, article").length === 0)
     .remove();
   const body = $("body");

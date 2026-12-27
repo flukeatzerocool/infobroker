@@ -32,6 +32,14 @@ outgoing timeout), probe `!bing` and `!yahoo` on `/search?q=...&format=json`,
 check `/stats/errors`, then restart the SearXNG container. Apply this rollout
 only with operator approval; back up the existing settings first.
 
+## Fetch arrays show partial failures
+
+An array fetch returns successful `results` plus a top-level `errors` list for
+URLs that failed or exceeded the shared request budget. Per-URL detail remains
+in `meta.per_query`; retry failed URLs individually or raise
+`output.request_budget_ms`. Archive fallbacks query Wayback availability first;
+a cooling or quota-exhausted archive is skipped and Retry-After is honored.
+
 ## Shared provider state
 
 Cooldowns, failure streaks, and half-open probes live in

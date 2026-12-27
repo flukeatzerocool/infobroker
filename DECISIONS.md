@@ -4143,3 +4143,14 @@ sort by relevance to their own query plus quality. The lexical reranker was
 benchmarked on the fusion fixtures: nDCG@10 0.5516 → 0.9342 (+0.3825),
 precision@5 0.2889 → 0.3111 (+0.0222), p95 0.435 ms; with no nDCG regression
 `search.rerank.enabled` is now true.
+
+### D-153: Lossless Fetch Batches and Shared Fetch Deadlines (2026-12-27)
+
+An array fetch that partly failed produced only per-query metadata, so callers
+could miss which URL failed, and independent per-URL budgets let a batch
+outlive the configured request budget. Failed URLs now appear in a top-level
+`errors` list beside successful `results`, one shared deadline bounds the
+batch with per-URL timeout errors, and `fetch.default_max_chars` (20000) sets
+the omitted-length default. HTML extraction drops cookie/ad chrome alongside
+existing boilerplate, while compact passage responses omit duplicated aliases
+without changing the normal contract.

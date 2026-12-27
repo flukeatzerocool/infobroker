@@ -494,7 +494,8 @@
     "cache": {
       "kb_read": true,
       "kb_max_age_hours": 24
-    }
+    },
+    "default_max_chars": 20000
   },
   "expand": {
     "max_expansions": 5

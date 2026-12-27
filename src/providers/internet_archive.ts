@@ -2,6 +2,7 @@
 import type { SearchResult, Provider, SearchOptions } from "../types.js";
 import { normalize } from "../normalizer.js";
 import { RetryableError } from "../retry.js";
+import { retryAfterFromResponse } from "../lib/retry-after.js";
 import { infobrokerFetch } from "../http.js";
 
 const IA_API = "https://archive.org/wayback/available";
@@ -11,7 +12,7 @@ async function fetchPage(url: string, signal?: AbortSignal): Promise<string> {
   const checkResp = await infobrokerFetch(`${IA_API}?url=${encodeURIComponent(url)}`, { providerSlug: "internet_archive", signal });
 
   if (!checkResp.ok) {
-    throw new RetryableError(`Internet Archive returned HTTP ${checkResp.status}`, checkResp.status);
+    throw new RetryableError(`Internet Archive returned HTTP ${checkResp.status}`, checkResp.status, retryAfterFromResponse(checkResp));
   }
 
   const checkData = (await checkResp.json()) as {
@@ -26,7 +27,7 @@ async function fetchPage(url: string, signal?: AbortSignal): Promise<string> {
   const pageResp = await infobrokerFetch(snapshot.url, { providerSlug: "internet_archive", signal });
 
   if (!pageResp.ok) {
-    throw new RetryableError(`Internet Archive page fetch returned HTTP ${pageResp.status}`, pageResp.status);
+    throw new RetryableError(`Internet Archive page fetch returned HTTP ${pageResp.status}`, pageResp.status, retryAfterFromResponse(pageResp));
   }
 
   return pageResp.text();

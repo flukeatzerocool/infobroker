@@ -743,6 +743,14 @@ export function validateFetch(config: Config, errors: string[]): void {
     if (config.fetch.allow_private_urls !== undefined && typeof config.fetch.allow_private_urls !== "boolean") {
       errors.push("fetch.allow_private_urls must be a boolean");
     }
+    if (
+      config.fetch.default_max_chars !== undefined &&
+      (!isFiniteNumber(config.fetch.default_max_chars) ||
+        !Number.isInteger(config.fetch.default_max_chars) ||
+        config.fetch.default_max_chars < 1)
+    ) {
+      errors.push("fetch.default_max_chars must be a positive integer");
+    }
     if (config.fetch.max_response_bytes !== undefined && (!isFiniteNumber(config.fetch.max_response_bytes) || config.fetch.max_response_bytes < 1)) {
       errors.push("fetch.max_response_bytes must be a positive number");
     }

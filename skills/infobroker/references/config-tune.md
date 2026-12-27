@@ -45,6 +45,7 @@ fewer tokens/shorter runs, "looser" trades the reverse.
 | `max_passages` | 6 | Passages returned per page in question mode. |
 | `crawl_max_pages` / `crawl_max_depth` | 10 / 2 | Bounds for same-origin `crawl`. Lower to cap crawl cost. |
 | `detect_date` | true | Extra date lookup per fetch. Disable for the cheapest path. |
+| `default_max_chars` | 20000 | Content cap when `max_length` is omitted; arrays share `output.request_budget_ms`. |
 | `cache.kb_read` | true | Read a fresh knowledge-base copy before an outbound fetch. |
 | `cache.kb_max_age_hours` | 24 | Maximum KB age for a cache hit; older entries fall through to the network. |
 

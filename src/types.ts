@@ -296,6 +296,7 @@ export interface Config {
   content_policy?: ContentPolicyConfig;
   fetch?: {
     allow_private_urls?: boolean;
+    default_max_chars?: number;
     /** REQ-137: per-response byte ceiling. */
     max_response_bytes?: number;
     passage_size?: number;

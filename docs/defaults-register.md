@@ -48,6 +48,7 @@ the decision are recorded in `DECISIONS.md` (D-154).
 | Path | Default | Audience | Change when / evidence |
 |---|---|---|---|
 | `fetch.allow_private_urls` | `false` | Operator | Keep `false`; set `true` only for an intentional local crawl. |
+| `fetch.default_max_chars` | `20000` | Reader | Default content cap when `max_length` is omitted; lower to shrink fetched payloads. |
 | `fetch.max_response_bytes` | `20971520` | Operator | The per-response byte ceiling; lower it on a constrained host. |
 | `fetch.passage_size` | `250` | Reader | Raise for long documents; it grows the response payload. |
 | `fetch.max_passages` | `6` | Reader | Raise to return more excerpts; bounded by the response cap. |

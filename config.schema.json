@@ -668,6 +668,11 @@
         "allow_private_urls": {
           "type": "boolean"
         },
+        "default_max_chars": {
+          "type": "integer",
+          "description": "Default maximum characters returned by fetch_page",
+          "minimum": 1
+        },
         "max_response_bytes": {
           "type": "number",
           "minimum": 1

@@ -9,7 +9,7 @@ passages and the `fresh` parameter. Cited requirements live in `infobroker.md`.
 the same content:
 
 - `snippets` — the envelope-level list, each `{ text, score, index }`.
-- `passages` — the same list, at the envelope level and on each result, so a
+- `passages` — the same list in normal verbosity, at the envelope level and on each result (compact output keeps the ranked snippet/metadata without duplicate aliases), so a
   caller that reads the deep-search shape sees the ranked text (REQ-021b).
 
 `meta.passages_returned` and `meta.match_quality` describe the ranked set. A

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Fetch batches now carry top-level per-URL `errors` beside successful results, share one request deadline, and default to `fetch.default_max_chars` (20000); extraction strips cookie/ad chrome, compact passage output drops duplicate aliases, and archive fallback checks Wayback availability before fetching with Retry-After support.
 - Search results now rank trusted and primary sources over social/UGC content, annotate a `source_quality` tier retained in compact output, cap snippets at `output.snippet_max_chars` (600), preserve each batch result's originating query and query index with query-local ordering, and enable the measured lexical reranker after a benchmark improvement.
 - DuckDuckGo uses browser-like headers, detects challenge bodies, falls back to the Lite surface, and treats empty 200s honestly; SearXNG parses engine diagnostics, reports all-unresponsive failures, and health probes for DuckDuckGo, SearXNG, Wiby, and GDELT are result-aware while cooling providers are reported rather than live-probed. SearXNG joins the shipped `general_web` and `news` chains behind its disabled default, with a documented settings template.
 - Rate-limit responses no longer retry immediately: the chain advances, cooldown honors a bounded `Retry-After`, cooling or quota-exhausted providers are filtered before first-pass selection, and interactive timeouts/request budgets are lower with retries off on scrape-sensitive providers.

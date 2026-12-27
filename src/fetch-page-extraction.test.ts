@@ -14,6 +14,7 @@ import { createServer } from "node:http";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isBotChallenge } from "./lib/bot-challenge.js";
+import { htmlToText } from "./lib/html.js";
 import {
   startStubProvider,
   writeHermeticConfig,
@@ -1030,5 +1031,18 @@ describe("crawl per-hop refusal (REQ-021d per-hop-guard)", () => {
     } finally {
       await new Promise<void>((resolve) => http.close(() => resolve()));
     }
+  });
+});
+
+describe("noisy article boilerplate stripping (REQ-021)", () => {
+  test("drops nav, cookie banner, ads, and footer while preserving article text", () => {
+    const html = readFileSync(join(import.meta.dirname, "..", "test-fixtures", "fetch", "noisy-article.html"), "utf-8");
+    const text = htmlToText(html);
+    expect(text).toContain("Reactor Core Inspection Findings");
+    expect(text).toContain("secondary coolant loop held pressure");
+    expect(text).not.toContain("Accept all cookies");
+    expect(text).not.toContain("Buy premium widgets");
+    expect(text).not.toContain("Copyright Example News");
+    expect(text).not.toContain("window.tracking");
   });
 });

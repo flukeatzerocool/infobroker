@@ -270,6 +270,7 @@ const CONTENT_POLICY_SCHEMA = object({
 
 const FETCH_SCHEMA = object({
   allow_private_urls: leaf("boolean"),
+  default_max_chars: leaf("integer", "Default maximum characters returned by fetch_page", { minimum: 1 }),
   max_response_bytes: leaf("number", undefined, { minimum: 1 }),
   passage_size: leaf("number", undefined, { minimum: 1 }),
   max_passages: leaf("number", undefined, { minimum: 1, maximum: 20 }),

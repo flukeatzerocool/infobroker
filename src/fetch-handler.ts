@@ -31,6 +31,7 @@ import { extractStructured, extractLinks, isSameOrigin } from "./extract.js";
 import { failureTaxonomy, resolveFetchFallback, isCancellation, classifyFailure, type FetchFailure } from "./fetch-fallback.js";
 import { computeHedgeDelay, raceFirstSuccess } from "./hedge.js";
 import { raceWithDeadline } from "./deadline.js";
+import { compactMode } from "./verbosity.js";
 import { infobrokerFetch } from "./http.js";
 import { AttemptSink, classifyAttemptError, skipAttempt, buildNoResultsMeta, type AttemptEntry } from "./diagnostic-contract.js";
 
@@ -48,17 +49,27 @@ function passageEnvelope(input: {
 }): Record<string, unknown> {
   const dateMeta = input.dateMeta ?? {};
   const top = input.passages[0];
+  const compact = compactMode(getConfig());
+  const passages = input.passages.map((p) => ({ text: p.text, score: p.score, index: p.index }));
   return {
     status: "ok",
     provider: input.provider,
     url: input.url,
     question: input.question,
     extraction_mode: "content",
-    results: [{ title: new URL(input.url).hostname, url: input.url, snippet: top.text, passages: input.passages, ...dateMeta }],
-    snippets: input.passages.map((p) => ({ text: p.text, score: p.score, index: p.index })),
-    // REQ-021b: alias the envelope's passages so a caller that reads `passages`
-    // (the deep-search shape) sees the same ranked text as `snippets`.
-    passages: input.passages.map((p) => ({ text: p.text, score: p.score, index: p.index })),
+    results: [{
+      title: new URL(input.url).hostname,
+      url: input.url,
+      snippet: top.text,
+      ...(compact ? {} : { passages: input.passages }),
+      ...dateMeta,
+    }],
+    ...(compact ? {} : {
+      snippets: passages,
+      // REQ-021b: alias the envelope's passages so a caller that reads `passages`
+      // (the deep-search shape) sees the same ranked text as `snippets`.
+      passages,
+    }),
     top_score: top.score,
     ...dateMeta,
     meta: {
@@ -141,17 +152,32 @@ export async function doFetchPage(
   } else {
     url = coercedUrl.values![0];
   }
+  const config = getConfig();
   if (Array.isArray(url)) {
     const urls = capInputs(url);
+    const budget = config.output.request_budget_ms;
+    const budgetMs = typeof budget === "number" && budget > 0 ? budget : 300_000;
+    const timeoutEnvelope = (u: string) =>
+      `[ERROR] ${json(err("none", "internal_error", `Fetch for ${u} exceeded the shared request budget`, providerRemediation("Retry the URL individually or raise output.request_budget_ms")))}`;
     // REQ-021: one failed or thrown URL is reported per input; it never
-    // discards the sibling results.
-    const envelopes = await settleBatch(
-      urls,
-      (u) => doFetchPage(u, renderer, maxLength, question, passageSize, maxPassages, detectDate, crawl, extract, fresh, suppressAutoIndex),
-      (_u, e) =>
-        `[ERROR] ${json(err("none", "internal_error", sanitizeErrorMessage(e instanceof Error ? e.message : String(e)), providerRemediation("Retry the URL individually to isolate the failure")))}`,
+    // discards the sibling results. A single shared deadline bounds the batch.
+    const settled = await raceWithDeadline(
+      settleBatch(
+        urls,
+        (u) => doFetchPage(u, renderer, maxLength, question, passageSize, maxPassages, detectDate, crawl, extract, fresh, suppressAutoIndex),
+        (_u, e) =>
+          `[ERROR] ${json(err("none", "internal_error", sanitizeErrorMessage(e instanceof Error ? e.message : String(e)), providerRemediation("Retry the URL individually to isolate the failure")))}`,
+      ),
+      budgetMs,
     );
+    const envelopes = settled.settled ? settled.value : urls.map(timeoutEnvelope);
     const merged = mergeItems(urls.map((u, i) => ({ query: u, envelope: envelopes[i] })));
+    if (merged.status === "ok" && merged.meta && Array.isArray(merged.meta.per_query)) {
+      const errors = (merged.meta.per_query as Array<{ query?: unknown; status?: unknown; error?: unknown }>)
+        .filter((row) => row.status === "error")
+        .map((row) => ({ url: row.query, error: row.error }));
+      if (errors.length > 0) (merged as unknown as Record<string, unknown>).errors = errors;
+    }
     return merged.status === "ok" ? `[OK] ${json(merged)}` : `[ERROR] ${json(merged)}`;
   }
 
@@ -167,11 +193,11 @@ export async function doFetchPage(
     throw e;
   }
 
-  const config = getConfig();
   const renderers = renderer ? [renderer] : getDispatchChain("content_fetch");
   const attempts: AttemptEntry[] = [];
   const recordAttemptEntry = (entry: AttemptEntry) => attempts.push(entry);
-  const effectiveMax = maxLength ?? config.output.max_chars;
+  const configuredFetchMax = config.fetch?.default_max_chars;
+  const effectiveMax = maxLength ?? (typeof configuredFetchMax === "number" ? configuredFetchMax : config.output.max_chars);
   const effectivePassageSize = passageSize ?? config.fetch?.passage_size;
   const effectiveMaxPassages = maxPassages ?? config.fetch?.max_passages;
   const effectiveDetectDate = detectDate ?? config.fetch?.detect_date ?? true;
