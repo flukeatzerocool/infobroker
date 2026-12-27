@@ -28,6 +28,7 @@ import type {
   SearchResult,
   ToolErrorResponse,
   SearchOptions,
+  ProviderDiagnostics,
 } from "./types.js";
 import { recordProviderSuccess, recordProviderError, recordSearchYield, providerSuccessRate } from "./provider-history.js";
 import { blendResponseMeta, capInputs, coerceStringArray, mergeItems, mergeKnowledgeBaseResults, type KbRecallState } from "./batch.js";
@@ -760,7 +761,7 @@ export async function doWebSearch(
 
   const opts: SearchOptions = { max_results: maxResults, safe_search: safeSearch, time_range: timeRange as SearchOptions["time_range"], page, region, content_type: contentType, language };
   let lastError: ToolErrorResponse | null = null;
-  let providerDiagnostics: Record<string, unknown> | undefined;
+  const diagnosticsByProvider = new Map<string, ProviderDiagnostics>();
   // REQ-002: any rate-limit-attributable failure in the chain makes the final
   // error `rate_limited` in preference to a generic provider-unavailable code.
   let rateLimited = false;
@@ -925,7 +926,7 @@ export async function doWebSearch(
         constraints: compiled.constraints,
         task_type: taskType,
         onDiagnostics: (diagnostics) => {
-          providerDiagnostics = diagnostics;
+          diagnosticsByProvider.set(slug, diagnostics);
         },
       };
       const doCall = async (): Promise<SearchResult[]> =>
@@ -1144,6 +1145,9 @@ export async function doWebSearch(
               // never reports a met ceiling.
               within_latency: aborted ? false : elapsed <= maxLatency,
             },
+            ...(groups.length === 1 && diagnosticsByProvider.get(groups[0]!.provider)
+              ? { provider_diagnostics: diagnosticsByProvider.get(groups[0]!.provider) }
+              : {}),
             ...(rerankConfig?.enabled
               ? {
                   rerank: {
@@ -1184,6 +1188,7 @@ export async function doWebSearch(
   // "the serving provider was not the chain's first-choice provider" (the
   // hedge raced ahead of the primary), not merely "a provider errored".
   const buildSuccess = async (slug: string, filtered: SearchResult[], elapsed: number, rescued: string[] = []): Promise<string> => {
+    const servingDiagnostics = diagnosticsByProvider.get(slug);
     for (const result of filtered) {
       result.provider = result.provider ?? slug;
     }
@@ -1268,7 +1273,7 @@ export async function doWebSearch(
         extraMeta: {
           deep: true,
           pages_read: deepMeta.pages_read,
-          ...(providerDiagnostics ? { provider_diagnostics: providerDiagnostics } : {}),
+          ...(servingDiagnostics ? { provider_diagnostics: servingDiagnostics } : {}),
         },
       });
     }
@@ -1282,7 +1287,7 @@ export async function doWebSearch(
       languageChain: chain,
       rescued,
       noResultsAttempts: attemptTrail,
-      ...(providerDiagnostics ? { extraMeta: { provider_diagnostics: providerDiagnostics } } : {}),
+      ...(servingDiagnostics ? { extraMeta: { provider_diagnostics: servingDiagnostics } } : {}),
     });
   };
 

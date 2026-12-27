@@ -2,6 +2,18 @@
 
 ## Active Decisions
 
+### D-228: Receipt Reasons and Diagnostics Belong to Their Producer (CR-10, CR-12; 2026-12-27)
+
+`meta.provider_diagnostics` is attributed per provider and only the serving
+provider's diagnostics reach the response (for fused results, only an
+unambiguous single-provider fusion may carry them). Report verification splits
+reason counts: claim-source reasons (`snippet_basis`, `not_cached`) sum to
+`sources.unverifiable`, linked-source reasons live under
+`report_sources.unverifiable_reasons`, and a missing report is reported by
+`report: "unverifiable"` plus `state_reason: "report_unverifiable"` without
+inflating any source tally; `sources.details` entries name their matching
+reason.
+
 ### D-227: Bounded State-File Retry, Memory Fallback, and Truthful Quota Reports (CR-13, CR-14, CR-17, CR-18; 2026-12-27)
 
 Provider-state transactions retry SQLite busy/locked errors up to three total

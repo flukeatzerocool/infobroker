@@ -622,7 +622,7 @@ export interface ReportSourceCheck {
   url: string;
   state: "drift" | "unverifiable";
   hash_basis: "document" | "snippet";
-  unverifiable_reason?: "snippet_basis" | "not_cached" | "report_missing";
+  unverifiable_reason?: "snippet_basis" | "not_cached";
 }
 
 /** Result of the read-only, offline `verify_report` action (REQ-060i). */
@@ -654,7 +654,7 @@ export interface ReportVerificationResult {
     verified: number;
     drift: number;
     unverifiable: number;
-    unverifiable_reasons?: { snippet_basis: number; not_cached: number; report_missing: number };
+    unverifiable_reasons?: { snippet_basis: number; not_cached: number };
     details: ReportSourceCheck[];
   };
   /** Linked report-level sources, separate from per-claim source edges. */
@@ -663,6 +663,7 @@ export interface ReportVerificationResult {
     verified: number;
     drift: number;
     unverifiable: number;
+    unverifiable_reasons?: { snippet_basis: number; not_cached: number };
   };
   /** REQ-134: stored report grade. */
   grade?: import("./kb-receipt.js").ReportGrade;

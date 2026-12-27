@@ -1594,6 +1594,11 @@ describe("receipt verification summary and response meta (REQ-134)", () => {
         results?: Array<{
           grade?: { structural: { pass: boolean } };
           verification?: { verdict_claims: number; ledger_matches: number; unbacked_claims: number };
+          sources?: {
+            unverifiable: number;
+            unverifiable_reasons?: Record<string, number>;
+            details?: Array<{ unverifiable_reason?: string }>;
+          };
         }>;
       };
       expect(verifyBody.results?.[0]?.grade?.structural.pass).toBe(true);
@@ -1602,6 +1607,61 @@ describe("receipt verification summary and response meta (REQ-134)", () => {
         ledger_matches: 0,
         unbacked_claims: 2,
       });
+      const reasons = verifyBody.results?.[0]?.sources?.unverifiable_reasons ?? {};
+      const reasonSum = Object.values(reasons).reduce((sum, count) => sum + count, 0);
+      expect(reasonSum).toBe(verifyBody.results?.[0]?.sources?.unverifiable ?? -1);
+      expect(reasons).not.toHaveProperty("report_missing");
+      for (const detail of verifyBody.results?.[0]?.sources?.details ?? []) {
+        expect(reasons[detail.unverifiable_reason ?? ""]).toBeGreaterThan(0);
+      }
     });
+  });
+});
+
+// @implements REQ-060i reason-split
+describe("receipt reason separation (CR-12)", () => {
+  it("keeps claim-source, linked-source, and missing-report reasons separate", () => {
+    const cached = (url: string) =>
+      url === "https://doc-missing.example/a" || url === "https://report-doc-missing.example/b"
+        ? { text: "cached document text", title: "Cached" }
+        : null;
+    const manifest = buildReceiptManifest({
+      reportId: "report://reason-split",
+      contentSha256: "a".repeat(64),
+      ingestAt: "2026-12-27T00:00:00.000Z",
+      cachedDocument: cached,
+      claims: [
+        {
+          claim: "claim one",
+          sources: [
+            { url: "https://snippet.example/s", snippet: "snippet basis" },
+            { url: "https://doc-missing.example/a", snippet: "doc basis" },
+          ],
+        },
+      ],
+      sources: [
+        { url: "https://report-snippet.example/r", snippet: "report snippet" },
+        { url: "https://report-doc-missing.example/b", snippet: "report doc" },
+      ],
+    });
+    const result = verifyReceipt({
+      manifest,
+      reportText: null,
+      cachedDocument: () => null,
+    });
+    expect(result.report).toBe("unverifiable");
+    expect(result.state_reason).toBe("report_unverifiable");
+    expect(result.sources.unverifiable).toBe(2);
+    expect(result.sources.unverifiable_reasons).toEqual({ snippet_basis: 1, not_cached: 1 });
+    const sourceReasonSum = Object.values(result.sources.unverifiable_reasons ?? {}).reduce((a, b) => a + b, 0);
+    expect(sourceReasonSum).toBe(result.sources.unverifiable);
+    expect(result.sources.details).toHaveLength(2);
+    expect(result.sources.details[0]).toMatchObject({ unverifiable_reason: "snippet_basis" });
+    expect(result.sources.details[1]).toMatchObject({ unverifiable_reason: "not_cached" });
+    expect(result.report_sources?.unverifiable).toBe(4);
+    expect(result.report_sources?.unverifiable_reasons).toEqual({ snippet_basis: 2, not_cached: 2 });
+    const linkedReasonSum = Object.values(result.report_sources?.unverifiable_reasons ?? {}).reduce((a, b) => a + b, 0);
+    expect(linkedReasonSum).toBe(result.report_sources?.unverifiable);
+    expect(result.sources.unverifiable_reasons).not.toHaveProperty("report_missing");
   });
 });

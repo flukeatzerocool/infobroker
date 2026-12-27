@@ -151,4 +151,4 @@ unconfirmed findings as gaps), or the budget is too tight — raise
 
 ## Dangerous array overrides and receipt reasons
 
-A user layer that replaces `reserve` with an empty list or replaces a `dispatch` chain so configured search providers disappear raises an action-required `config_override_array` notice; restore the entries or use `dispatch_append`. Report receipt verification reports per-source `unverifiable_reason` values (`snippet_basis`, `not_cached`, `report_missing`) and aggregate counts without changing `state`.
+A user layer that replaces `reserve` with an empty list or replaces a `dispatch` chain so configured search providers disappear raises an action-required `config_override_array` notice; restore the entries or use `dispatch_append`. Report receipt verification separates claim-source reasons (`snippet_basis`, `not_cached`, summing to `sources.unverifiable`) from linked-source reasons under `report_sources.unverifiable_reasons`; a missing report is reported by `report: "unverifiable"` with `state_reason: "report_unverifiable"` rather than inflating source counts, and each `sources.details` entry carries its matching `unverifiable_reason`.

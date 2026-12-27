@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Search diagnostics are now attributed to the serving provider only, and report receipt verification splits claim-source (`unverifiable_reasons`) from linked-source (`report_sources.unverifiable_reasons`) reasons while reporting a missing report via `report: "unverifiable"`/`report_unverifiable` without inflating source counts.
 - Provider-state transactions retry SQLite busy/locked errors briefly then fall back to memory with an audit record; circuit success preserves in-flight and pacing fields, config reload clears removed rate limits, and quota consumption reports the truthful final-slot exhaustion (dead debounce path removed).
 - Half-open provider circuits now grant one probe lease across processes; concurrent search, fetch, citation, and verification attempts skip dispatch without spending quota, and the lease releases on success, failure, cancellation, or timeout.
 - Batch merges now use the configured source-quality weight and per-query semantic relevance for search while fetch batches preserve input order; source-quality tier and score share one precedence (`who.int` resolves primary), and domain authority overrides align trusted (≥ 0.9) and low-quality (≤ 0.2) lists.

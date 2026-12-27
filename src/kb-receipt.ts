@@ -597,7 +597,7 @@ export function verifyReceipt(args: {
   let sourcesVerified = 0;
   let sourcesUnverifiable = 0;
   let sourcesDrift = 0;
-  const unverifiableReasons = { snippet_basis: 0, not_cached: 0, report_missing: 0 };
+  const unverifiableReasons = { snippet_basis: 0, not_cached: 0 };
   for (const [claimIndex, claim] of manifest.claims.entries()) {
     for (const source of claim.sources) {
       if (source.hash_basis !== "document") {
@@ -631,14 +631,18 @@ export function verifyReceipt(args: {
   let reportSourcesVerified = 0;
   let reportSourcesUnverifiable = 0;
   let reportSourcesDrift = 0;
+  const reportUnverifiableReasons = { snippet_basis: 0, not_cached: 0 };
   for (const source of manifest.sources ?? []) {
     if (source.hash_basis !== "document") {
       reportSourcesUnverifiable++;
+      reportUnverifiableReasons.snippet_basis++;
       continue;
     }
     const current = args.cachedDocument(source.url);
-    if (current === null) reportSourcesUnverifiable++;
-    else if (sha256Hex(current) === source.source_sha256) reportSourcesVerified++;
+    if (current === null) {
+      reportSourcesUnverifiable++;
+      reportUnverifiableReasons.not_cached++;
+    } else if (sha256Hex(current) === source.source_sha256) reportSourcesVerified++;
     else reportSourcesDrift++;
   }
 
@@ -657,8 +661,6 @@ export function verifyReceipt(args: {
   else if (reportState === "unverifiable") stateReason = "report_unverifiable";
   else if (sourcesUnverifiable > 0 || reportSourcesUnverifiable > 0) stateReason = "sources_unverifiable";
   else stateReason = "none";
-
-  if (args.reportText === null) unverifiableReasons.report_missing++;
 
   return {
     state,
@@ -687,6 +689,7 @@ export function verifyReceipt(args: {
             verified: reportSourcesVerified,
             drift: reportSourcesDrift,
             unverifiable: reportSourcesUnverifiable,
+            unverifiable_reasons: reportUnverifiableReasons,
           },
         }
       : {}),
