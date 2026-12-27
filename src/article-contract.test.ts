@@ -6,7 +6,24 @@ import { validateArticle } from "./lib/article-manifest.js";
 
 const DIR = join(import.meta.dirname, "..", "test-fixtures", "articles");
 const read = (name: string) => readFileSync(join(DIR, name), "utf-8");
-const errors = (name: string) => validateArticle(read(name)).findings.filter((f) => f.level === "error").map((f) => f.code);
+const errorCodes = (text: string) =>
+  validateArticle(text)
+    .findings.filter((f) => f.level === "error")
+    .map((f) => f.code)
+    .sort();
+const errors = (name: string) => errorCodes(read(name));
+
+const validGood = read("good-article.md").replace(/"audience": "general reader"/, '"audience": "general"');
+const extractManifest = (text: string): Record<string, unknown> =>
+  JSON.parse(/```article-manifest\s*\n([\s\S]*?)```/.exec(text)![1]!);
+const withManifest = (mutate: (m: Record<string, unknown>) => void) => {
+  const m = extractManifest(validGood);
+  mutate(m);
+  return validGood.replace(
+    /```article-manifest\s*\n[\s\S]*?```/,
+    "```article-manifest\n" + JSON.stringify(m, null, 2) + "\n```",
+  );
+};
 
 describe("article manifest contract (REQ-150 article-manifest)", () => {
   it("accepts the good article fixture", () => {
@@ -25,11 +42,220 @@ describe("article manifest contract (REQ-150 article-manifest)", () => {
     expect(errors(file)).toContain(code);
   });
 
+  it.each([
+    ["bad-audience.md", ["audience_unknown"]],
+    ["bad-manifest-types.md", ["manifest_type"]],
+    ["bad-quote-source.md", ["quote_source"]],
+    ["bad-as-of.md", ["manifest_date"]],
+    ["bad-claim-status.md", ["claim_status"]],
+  ])("reports exact error codes for %s", (file, codes) => {
+    expect(errorCodes(read(file))).toEqual(codes);
+  });
+
   it("rejects a blocked brief-claim phrase in the body", () => {
     const text = read("good-article.md").replace(
       '{"phrase": "Seawalls are always enough", "status": "unsupported"}',
       '{"phrase": "Harbor engineers", "status": "disputed"}',
     );
     expect(validateArticle(text).ok).toBe(false);
+  });
+});
+
+describe("article manifest field validation (REQ-150)", () => {
+  it.each([
+    [
+      "off-list audience",
+      (m: Record<string, unknown>) => {
+        m.audience = "general reader";
+      },
+      ["audience_unknown"],
+    ],
+    [
+      "non-number target_length",
+      (m: Record<string, unknown>) => {
+        m.target_length = "42";
+      },
+      ["manifest_type"],
+    ],
+    [
+      "unresolved quote source",
+      (m: Record<string, unknown>) => {
+        m.quotes = [{ text: "The tide table is no longer a planning guide.", source: "S9" }];
+      },
+      ["quote_source"],
+    ],
+    [
+      "impossible as_of date",
+      (m: Record<string, unknown>) => {
+        m.as_of = "2026-02-30";
+      },
+      ["manifest_date"],
+    ],
+    [
+      "non-leap Feb 29",
+      (m: Record<string, unknown>) => {
+        m.as_of = "2025-02-29";
+      },
+      ["manifest_date"],
+    ],
+    [
+      "short date form",
+      (m: Record<string, unknown>) => {
+        m.as_of = "2026-1-5";
+      },
+      ["manifest_date"],
+    ],
+    [
+      "year zero",
+      (m: Record<string, unknown>) => {
+        m.as_of = "0000-01-01";
+      },
+      ["manifest_date"],
+    ],
+    [
+      "month 13",
+      (m: Record<string, unknown>) => {
+        m.as_of = "2026-13-01";
+      },
+      ["manifest_date"],
+    ],
+    [
+      "valid leap day",
+      (m: Record<string, unknown>) => {
+        m.as_of = "2024-02-29";
+      },
+      [],
+    ],
+    [
+      "invalid claim status",
+      (m: Record<string, unknown>) => {
+        (m.brief_claims as Array<Record<string, unknown>>)[0]!.status = "maybe";
+      },
+      ["claim_status"],
+    ],
+    [
+      "missing title",
+      (m: Record<string, unknown>) => {
+        delete m.title;
+      },
+      ["manifest_field"],
+    ],
+    [
+      "non-string title",
+      (m: Record<string, unknown>) => {
+        m.title = 5;
+      },
+      ["manifest_type"],
+    ],
+    [
+      "whitespace-only title",
+      (m: Record<string, unknown>) => {
+        m.title = "   ";
+      },
+      ["manifest_type"],
+    ],
+    [
+      "non-array quotes",
+      (m: Record<string, unknown>) => {
+        m.quotes = {};
+      },
+      ["manifest_type"],
+    ],
+    [
+      "non-array sources suppresses semantic checks",
+      (m: Record<string, unknown>) => {
+        m.sources = {};
+      },
+      ["manifest_type"],
+    ],
+    [
+      "missing sources suppresses semantic checks",
+      (m: Record<string, unknown>) => {
+        delete m.sources;
+      },
+      ["manifest_field"],
+    ],
+    [
+      "malformed quote entry",
+      (m: Record<string, unknown>) => {
+        m.quotes = [{ text: 5, source: "S1" }];
+      },
+      ["manifest_type"],
+    ],
+    [
+      "malformed claim entry",
+      (m: Record<string, unknown>) => {
+        m.brief_claims = [{ status: "unsupported" }];
+      },
+      ["manifest_type"],
+    ],
+    [
+      "empty claim status",
+      (m: Record<string, unknown>) => {
+        (m.brief_claims as Array<Record<string, unknown>>)[0]!.status = "";
+      },
+      ["manifest_type"],
+    ],
+    [
+      "malformed source entry",
+      (m: Record<string, unknown>) => {
+        m.sources = [{ id: "S1" }];
+      },
+      ["manifest_type"],
+    ],
+    [
+      "zero target_length",
+      (m: Record<string, unknown>) => {
+        m.target_length = 0;
+      },
+      ["manifest_type"],
+    ],
+    [
+      "out-of-range tolerance",
+      (m: Record<string, unknown>) => {
+        m.tolerance = 1.5;
+      },
+      ["manifest_type"],
+    ],
+    [
+      "ftp source url",
+      (m: Record<string, unknown>) => {
+        (m.sources as Array<Record<string, unknown>>)[0]!.url = "ftp://x";
+      },
+      ["source_invalid", "unlinked_source"],
+    ],
+    [
+      "url with empty host",
+      (m: Record<string, unknown>) => {
+        (m.sources as Array<Record<string, unknown>>)[0]!.url = "https://?x";
+      },
+      ["source_invalid", "unlinked_source"],
+    ],
+    [
+      "url with space",
+      (m: Record<string, unknown>) => {
+        (m.sources as Array<Record<string, unknown>>)[0]!.url = "https://example.com junk";
+      },
+      ["source_invalid", "unlinked_source"],
+    ],
+    [
+      "duplicate source id",
+      (m: Record<string, unknown>) => {
+        m.sources = [
+          ...(m.sources as Array<Record<string, unknown>>),
+          { id: "S1", url: "https://example.com/harbor-report" },
+        ];
+      },
+      ["source_duplicate"],
+    ],
+    [
+      "duplicate id with missing url",
+      (m: Record<string, unknown>) => {
+        m.sources = [...(m.sources as Array<Record<string, unknown>>), { id: "S1" }];
+      },
+      ["manifest_type"],
+    ],
+  ])("classifies %s", (_label, mutate, codes) => {
+    expect(errorCodes(withManifest(mutate))).toEqual(codes);
   });
 });
