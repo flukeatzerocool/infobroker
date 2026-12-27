@@ -422,11 +422,11 @@ retrieval. Cited sources are copied as hashed snapshots, so a report can be
 rechecked after pages change. Deep reading reports a snapshot hash, freshness
 tier, basis, and truncation per page. An archived report carries a
 receipt, graded on structural failures plus the share of claims backed by a
-document rather than a snippet; ingest and `verify_report` return `meta.grade`
+document, not a snippet; ingest and `verify_report` return `meta.grade`
 and `meta.verification` (verdict claims, ledger matches, unbacked). No stored
 sources means ungraded, not ungrounded. Read with `manage_kb` action=claims,
-filtered by `query` or `source_url`, capped at `max_results` (8-50); the
-ledger seals at rest under encryption.
+filtered by `query` or `source_url`, capped at `max_results` (default 8, max
+50); the ledger seals under encryption.
 
 `npm run monitor-watchlist` records due-topic claim deltas, retains a topic's
 claims across a failed or empty result, and advances `last_run`; cron owns the
