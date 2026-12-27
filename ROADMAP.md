@@ -14,6 +14,13 @@
   `## Scope Non-goals` block in DECISIONS.md.
 -->
 
+## Harden Article / Editorial skills
+
+- Execute the approved four-increment plan `.opencode/plans/2026-12-27-editorial-skills-hardening/plan.md` (approved sha256 `08c65d03b67a1a9d40761761c3e1a057bf9de2779bfdb78de0e972ba1d36956c`): shared audience vocabulary and manifest validation, broader style warnings, editorial skill and template standards, and Article / Editorial persona/scenario coverage with roadmap follow-ups.
+- Land Increments 1–4 locally with their targeted tests, `typecheck`, and `validate-spec`; close with the full `npm run check`, a `LOOP PAUSED` AAR, and remove this roadmap section when the plan ships.
+
+**Trigger:** the approved plan starts execution in a fresh AIP session; closes when Increments 1–4 land and `npm run check` passes.
+
 ## Non-goals
 
 Open-web scope boundary; the authoritative list lives in `DECISIONS.md`
