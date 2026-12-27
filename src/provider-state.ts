@@ -6,10 +6,10 @@
 // server keeps serving.
 import { chmodSync, existsSync, mkdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { resolveStateDir } from "./config-diagnostics.js";
 import { audit } from "./audit-log.js";
+import { sanitizeErrorMessage } from "./lib/sanitize-error.js";
 
 export interface ProviderRuntimeRow {
   provider: string;
@@ -27,7 +27,6 @@ export interface ProviderRuntimeRow {
 }
 
 const HALF_OPEN_LEASE_MS = 30_000;
-const OWNER = randomUUID();
 
 let db: DatabaseSync | null = null;
 let mode: "uninitialized" | "sqlite" | "memory" = "uninitialized";
@@ -137,53 +136,107 @@ function readRow(provider: string): ProviderRuntimeRow {
 function writeRow(row: ProviderRuntimeRow): void {
   ensureStore();
   if (mode === "sqlite" && db) {
-    try {
-      db.prepare(`INSERT INTO provider_runtime (
-        provider, last_call_ms, minute_window_start_ms, minute_count,
-        cooldown_until_ms, cooldown_class, circuit_opens, failure_streak,
-        last_error_class, half_open_lease_until_ms, in_flight, in_flight_updated_ms
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(provider) DO UPDATE SET
-        last_call_ms = excluded.last_call_ms,
-        minute_window_start_ms = excluded.minute_window_start_ms,
-        minute_count = excluded.minute_count,
-        cooldown_until_ms = excluded.cooldown_until_ms,
-        cooldown_class = excluded.cooldown_class,
-        circuit_opens = excluded.circuit_opens,
-        failure_streak = excluded.failure_streak,
-        last_error_class = excluded.last_error_class,
-        half_open_lease_until_ms = excluded.half_open_lease_until_ms,
-        in_flight = excluded.in_flight,
-        in_flight_updated_ms = excluded.in_flight_updated_ms`).run(
-        row.provider, row.last_call_ms, row.minute_window_start_ms, row.minute_count,
-        row.cooldown_until_ms, row.cooldown_class, row.circuit_opens, row.failure_streak,
-        row.last_error_class, row.half_open_lease_until_ms, row.in_flight, row.in_flight_updated_ms,
-      );
-      return;
-    } catch (error) {
-      audit("provider_state_write_failed", error instanceof Error ? error.message : String(error));
-      mode = "memory";
-      db = null;
-    }
+    db.prepare(`INSERT INTO provider_runtime (
+      provider, last_call_ms, minute_window_start_ms, minute_count,
+      cooldown_until_ms, cooldown_class, circuit_opens, failure_streak,
+      last_error_class, half_open_lease_until_ms, in_flight, in_flight_updated_ms
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(provider) DO UPDATE SET
+      last_call_ms = excluded.last_call_ms,
+      minute_window_start_ms = excluded.minute_window_start_ms,
+      minute_count = excluded.minute_count,
+      cooldown_until_ms = excluded.cooldown_until_ms,
+      cooldown_class = excluded.cooldown_class,
+      circuit_opens = excluded.circuit_opens,
+      failure_streak = excluded.failure_streak,
+      last_error_class = excluded.last_error_class,
+      half_open_lease_until_ms = excluded.half_open_lease_until_ms,
+      in_flight = excluded.in_flight,
+      in_flight_updated_ms = excluded.in_flight_updated_ms`).run(
+      row.provider, row.last_call_ms, row.minute_window_start_ms, row.minute_count,
+      row.cooldown_until_ms, row.cooldown_class, row.circuit_opens, row.failure_streak,
+      row.last_error_class, row.half_open_lease_until_ms, row.in_flight, row.in_flight_updated_ms,
+    );
+    return;
   }
   memoryRows.set(row.provider, { ...row });
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+function isBusyError(error: unknown): boolean {
+  const candidate = (error ?? {}) as { code?: unknown; errcode?: unknown };
+  const code = String(candidate.code ?? "");
+  const errcode = String(candidate.errcode ?? "");
+  const message = errorText(error);
+  return (
+    code === "SQLITE_BUSY" ||
+    code === "SQLITE_LOCKED" ||
+    errcode === "SQLITE_BUSY" ||
+    errcode === "SQLITE_LOCKED" ||
+    /SQLITE_BUSY|SQLITE_LOCKED|database (?:table )?is locked|database is busy/i.test(message)
+  );
+}
+
+function isSqliteStoreError(error: unknown): boolean {
+  if (isBusyError(error)) return true;
+  const candidate = (error ?? {}) as { code?: unknown; errcode?: unknown };
+  const codes = `${String(candidate.code ?? "")} ${String(candidate.errcode ?? "")}`;
+  return /SQLITE/i.test(codes) || /database|constraint|readonly|disk i\/o/i.test(errorText(error));
 }
 
 function transaction<T>(fn: () => T): T {
   ensureStore();
   if (mode === "sqlite" && db) {
-    try {
-      db.exec("BEGIN IMMEDIATE");
-      const result = fn();
-      db.exec("COMMIT");
-      return result;
-    } catch (error) {
+    const backoffs = [25, 50];
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const handle = db;
+      if (!handle || mode !== "sqlite") break;
+      let began = false;
       try {
-        db?.exec("ROLLBACK");
-      } catch {
-        // rollback after a failed BEGIN is not an error worth masking
+        handle.exec("BEGIN IMMEDIATE");
+        began = true;
+        const result = fn();
+        if (!db || mode !== "sqlite") return result;
+        db.exec("COMMIT");
+        return result;
+      } catch (error) {
+        lastError = error;
+        if (began) {
+          try {
+            handle.exec("ROLLBACK");
+          } catch {
+            // rollback after a failed statement is not an error worth masking
+          }
+        }
+        if (isBusyError(error)) {
+          if (attempt < backoffs.length) {
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, backoffs[attempt]!);
+            continue;
+          }
+          break;
+        }
+        if (isSqliteStoreError(error)) break;
+        throw error;
       }
-      throw error;
+    }
+    if (lastError !== undefined && (isBusyError(lastError) || isSqliteStoreError(lastError))) {
+      const message = sanitizeErrorMessage(errorText(lastError));
+      if (db) {
+        try {
+          db.close();
+        } catch {
+          // closing a handle that failed mid-transaction is best effort
+        }
+        db = null;
+      }
+      mode = "memory";
+      audit("provider_state_fallback", message);
+      return fn();
     }
   }
   return fn();
@@ -265,7 +318,8 @@ export function sharedMarkCircuitSuccess(provider: string): void {
       last_call_ms: row.last_call_ms,
       minute_window_start_ms: row.minute_window_start_ms,
       minute_count: row.minute_count,
-      last_error_class: row.last_error_class,
+      in_flight: row.in_flight,
+      in_flight_updated_ms: row.in_flight_updated_ms,
     };
     writeRow(cleared);
   });
@@ -356,10 +410,6 @@ export function providerStateMode(): "sqlite" | "memory" {
 
 export function providerStatePath(): string {
   return statePath();
-}
-
-export function providerStateOwner(): string {
-  return OWNER;
 }
 
 /** Test seam: reset the store and re-open at the current environment path. */

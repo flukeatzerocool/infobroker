@@ -1,14 +1,18 @@
 // @implements REQ-030 REQ-033 REQ-038 REQ-038a
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
+const auditMock = vi.hoisted(() => vi.fn());
+vi.mock("./audit-log.js", () => ({ audit: auditMock }));
+
 import {
   acquireConcurrencySlot,
   bumpFailureStreakShared,
   claimHalfOpenLease,
   getFailureStreakShared,
+  getProviderRuntime,
   openProviderCircuit,
   providerStateMode,
   resetProviderStateForTests,
@@ -17,7 +21,7 @@ import {
   sharedCircuitOpenCount,
   sharedInCooldown,
 } from "./provider-state.js";
-import { markCooldown, circuitState, markCircuitSuccess, inCooldown } from "./cooldown.js";
+import { markCooldown, circuitState, markCircuitSuccess, inCooldown, claimProbe } from "./cooldown.js";
 
 const dir = mkdtempSync(join(tmpdir(), "ib-pstate-"));
 let stateFile = join(dir, "provider-state.sqlite");
@@ -134,4 +138,48 @@ describe("shared provider runtime state (REQ-030, REQ-033, REQ-038)", () => {
     expect(providerStateMode()).toBe("memory");
     expect(bumpFailureStreakShared("mem")).toBe(1);
   });
+});
+
+describe("provider-state hardening (CR-13, CR-18)", () => {
+  it("preserves in-flight and pacing fields when a success closes the circuit", () => {
+    const now = 4_000_000;
+    markCooldown("keep-fields", 1_000, now);
+    expect(acquireConcurrencySlot("keep-fields", now, 2)).toBe(true);
+    const rate = reserveSharedRate("keep-fields", now, { perSecond: 10, perMinute: 5 });
+    expect(rate.acquired).toBe(true);
+    expect(claimProbe("keep-fields", now + 1_000)).toEqual({ allowed: true, leased: true });
+    markCircuitSuccess("keep-fields");
+    const row = getProviderRuntime("keep-fields");
+    expect(row.circuit_opens).toBe(0);
+    expect(row.cooldown_until_ms).toBe(0);
+    expect(row.half_open_lease_until_ms).toBeNull();
+    expect(row.in_flight).toBe(1);
+    expect(row.in_flight_updated_ms).toBe(now);
+    expect(row.last_call_ms).toBe(now);
+    expect(row.minute_window_start_ms).toBe(now);
+    expect(row.minute_count).toBe(1);
+    releaseConcurrencySlot("keep-fields", now + 5);
+  });
+
+  it("falls back to memory with one audit when the state file stays busy", () => {
+    auditMock.mockClear();
+    // Create the state file in sqlite mode first.
+    expect(bumpFailureStreakShared("warm")).toBe(1);
+    expect(providerStateMode()).toBe("sqlite");
+    const holder = new DatabaseSync(stateFile);
+    holder.exec("BEGIN IMMEDIATE");
+    try {
+      expect(bumpFailureStreakShared("locked")).toBe(1);
+      expect(providerStateMode()).toBe("memory");
+      const fallbackCalls = auditMock.mock.calls.filter(([event]) => event === "provider_state_fallback");
+      expect(fallbackCalls).toHaveLength(1);
+      expect(String(fallbackCalls[0]?.[1] ?? "")).toMatch(/busy|locked/i);
+    } finally {
+      holder.exec("ROLLBACK");
+      holder.close();
+    }
+    expect(getFailureStreakShared("locked")).toBe(1);
+    expect(bumpFailureStreakShared("locked")).toBe(2);
+    expect(providerStateMode()).toBe("memory");
+  }, 15_000);
 });

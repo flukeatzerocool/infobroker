@@ -2,6 +2,19 @@
 
 ## Active Decisions
 
+### D-227: Bounded State-File Retry, Memory Fallback, and Truthful Quota Reports (CR-13, CR-14, CR-17, CR-18; 2026-12-27)
+
+Provider-state transactions retry SQLite busy/locked errors up to three total
+tries with 25 ms and 50 ms synchronous backoffs, then close the handle, audit
+`provider_state_fallback`, and execute the operation against the in-memory
+rows; a write or commit store failure takes the same fallback once. Circuit
+success resets circuit fields while preserving in-flight, pacing, and
+last-call fields, and the unused owner export is gone. Reloading configuration
+deletes rate-limit entries for disabled, removed, or unconstrained providers.
+Quota consumption reports the true post-consumption report, including
+`exhausted: true` with zero remaining on the last allowed slot, and the dead
+debounce/flush path is removed because writes are synchronous.
+
 ### D-226: Half-Open Probe Leases Gate Every Dispatch Path (CR-7; 2026-12-27)
 
 A half-open circuit no longer admits concurrent probes. Every dispatch path —

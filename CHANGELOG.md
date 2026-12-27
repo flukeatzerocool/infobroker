@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026.12.27 — 
+- Provider-state transactions retry SQLite busy/locked errors briefly then fall back to memory with an audit record; circuit success preserves in-flight and pacing fields, config reload clears removed rate limits, and quota consumption reports the truthful final-slot exhaustion (dead debounce path removed).
 - Half-open provider circuits now grant one probe lease across processes; concurrent search, fetch, citation, and verification attempts skip dispatch without spending quota, and the lease releases on success, failure, cancellation, or timeout.
 - Batch merges now use the configured source-quality weight and per-query semantic relevance for search while fetch batches preserve input order; source-quality tier and score share one precedence (`who.int` resolves primary), and domain authority overrides align trusted (≥ 0.9) and low-quality (≤ 0.2) lists.
 - Provider concurrency slots now accept an abort signal and stop waiting or reject with a cancellation error when a hedge loses or a timeout fires; provider timeouts abort the in-flight request and any slot wait across search, fetch, citation, and verification paths.
